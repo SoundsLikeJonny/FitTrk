@@ -17,17 +17,19 @@ export async function PUT(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const body = await request.json()
+  // Same whitelist for both paths: the client may send id/userId, which must never be written.
+  const fields = {
+    weightLb: body.weightLb ?? undefined, mode: body.mode ?? undefined,
+    cutDeficit: body.cutDeficit ?? undefined, bulkSurplus: body.bulkSurplus ?? undefined,
+    calMultiplier: body.calMultiplier ?? undefined, proteinMultiplier: body.proteinMultiplier ?? undefined,
+    proteinMinMultiplier: body.proteinMinMultiplier ?? undefined,
+    fatMinMultiplier: body.fatMinMultiplier ?? undefined,
+    weightUnit: body.weightUnit ?? undefined, restTimerDefault: body.restTimerDefault ?? undefined,
+  }
   const settings = await prisma.userSettings.upsert({
     where: { userId: session.user.id },
-    update: {
-      weightLb: body.weightLb ?? undefined, mode: body.mode ?? undefined,
-      cutDeficit: body.cutDeficit ?? undefined, bulkSurplus: body.bulkSurplus ?? undefined,
-      calMultiplier: body.calMultiplier ?? undefined, proteinMultiplier: body.proteinMultiplier ?? undefined,
-      proteinMinMultiplier: body.proteinMinMultiplier ?? undefined,
-      fatMinMultiplier: body.fatMinMultiplier ?? undefined,
-      weightUnit: body.weightUnit ?? undefined, restTimerDefault: body.restTimerDefault ?? undefined,
-    },
-    create: { userId: session.user.id, ...body },
+    update: fields,
+    create: { ...fields, userId: session.user.id },
   })
   return NextResponse.json(settings)
 }

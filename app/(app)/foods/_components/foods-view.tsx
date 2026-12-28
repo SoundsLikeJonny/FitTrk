@@ -113,8 +113,12 @@ export function FoodsView() {
                 {Math.round(f.typicalG)}g · {Math.round((f.cal / (f.amountG || 1)) * f.typicalG)} cal · {Math.round((f.proteinG / (f.amountG || 1)) * f.typicalG)}g P
               </p>
             </div>
-            <button onClick={() => openEdit(f)} className="p-2 text-muted-foreground hover:text-primary" title="Edit"><Pencil className="w-4 h-4" /></button>
-            <button onClick={() => remove(f)} className="p-2 text-muted-foreground hover:text-destructive" title="Delete"><Trash2 className="w-4 h-4" /></button>
+            {f.isCustom && (
+              <>
+                <button onClick={() => openEdit(f)} className="p-2 text-muted-foreground hover:text-primary" title="Edit"><Pencil className="w-4 h-4" /></button>
+                <button onClick={() => remove(f)} className="p-2 text-muted-foreground hover:text-destructive" title="Delete"><Trash2 className="w-4 h-4" /></button>
+              </>
+            )}
           </div>
         ))}
         {filtered.length === 0 && <p className="text-center text-muted-foreground text-sm py-8">No foods found</p>}
