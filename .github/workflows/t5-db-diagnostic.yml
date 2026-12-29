@@ -40,5 +40,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           echo "--- stderr ---"
           cat /tmp/diff.err
+          echo "--- diff.sql (stdout) ---"
+          cat /tmp/diff.sql
           echo "--- DROP statements (data-loss trigger) ---"
           grep -icE '^\s*(DROP|ALTER TABLE .* DROP)' /tmp/diff.sql || echo "0"
