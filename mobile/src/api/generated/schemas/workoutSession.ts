@@ -14,5 +14,7 @@ export interface WorkoutSession {
   durationSec?: number | null;
   /** @nullable */
   notes?: string | null;
+  /** @nullable */
+  coopSessionId?: string | null;
   setLogs: SetLog[];
 }

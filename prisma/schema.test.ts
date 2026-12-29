@@ -37,6 +37,44 @@ function attributeLines(name: string): string[] {
     .filter((line) => line.startsWith('@@'))
 }
 
+/**
+ * Field lines of a model block grouped the way `prisma format` groups them for column alignment:
+ * a blank line closes the current group. Comments and block attributes take no part.
+ */
+function alignmentGroups(name: string): string[][] {
+  const groups: string[][] = [[]]
+  for (const raw of modelBlock(name).split('\n')) {
+    const line = raw.replace(/\s+$/, '')
+    const trimmed = line.trim()
+    if (trimmed.length === 0) {
+      if (groups[groups.length - 1].length > 0) groups.push([])
+      continue
+    }
+    if (trimmed.startsWith('//') || trimmed.startsWith('@@')) continue
+    groups[groups.length - 1].push(line)
+  }
+  return groups.filter((group) => group.length > 0)
+}
+
+/** Start column of the name token, of the type token and of the attribute token on a field line. */
+function columns(line: string): {
+  nameCol: number
+  nameLen: number
+  attrCol: number
+  typeLen: number
+} {
+  const match = /^(\s*)(\S+)(\s+)(\S+)(\s*)(\S*)/.exec(line)
+  if (!match) throw new Error(`not a field line: ${JSON.stringify(line)}`)
+  const [, indent, fieldName, gap, fieldType, typeGap] = match
+  const nameCol = indent.length + fieldName.length + gap.length
+  return {
+    nameCol,
+    nameLen: fieldName.length,
+    attrCol: nameCol + fieldType.length + typeGap.length,
+    typeLen: fieldType.length,
+  }
+}
+
 describe('model Partnership', () => {
   it('declares exactly the eleven expected fields', () => {
     expect(fieldNames('Partnership')).toEqual([
@@ -174,20 +212,6 @@ const OTHER_MODEL_BASELINE: Record<string, { fields: string[]; attributes: strin
     ],
     attributes: ['@@index([templateId])', '@@index([exerciseId])'],
   },
-  WorkoutSession: {
-    fields: [
-      'id', 'userId', 'user', 'templateId', 'template', 'name', 'startedAt', 'finishedAt',
-      'durationSec', 'notes', 'setLogs',
-    ],
-    attributes: ['@@index([userId])', '@@index([templateId])'],
-  },
-  SetLog: {
-    fields: [
-      'id', 'sessionId', 'session', 'exerciseId', 'exercise', 'order', 'setNumber', 'weight',
-      'reps', 'completed', 'rpe',
-    ],
-    attributes: ['@@index([sessionId])', '@@index([exerciseId])'],
-  },
   Food: {
     fields: [
       'id', 'name', 'amountG', 'cal', 'fatG', 'carbG', 'proteinG', 'typicalG', 'isCustom',
@@ -259,6 +283,112 @@ describe('model FoodEntry', () => {
 
   it('stores the co-op group as a nullable String', () => {
     expect(fieldLine('FoodEntry', 'coopGroupId')).toBe('coopGroupId String?')
+  })
+})
+
+// The WorkoutSession block as committed before T7, in order. T7 appends three fields and one
+// block attribute and must not move any of these.
+const WORKOUT_SESSION_BASELINE_FIELDS = [
+  'id', 'userId', 'user', 'templateId', 'template', 'name', 'startedAt', 'finishedAt',
+  'durationSec', 'notes', 'setLogs',
+]
+
+describe('model WorkoutSession', () => {
+  it('appends the twin link after setLogs without moving an existing field', () => {
+    expect(fieldNames('WorkoutSession')).toEqual([
+      ...WORKOUT_SESSION_BASELINE_FIELDS,
+      'coopSessionId',
+      'coopSession',
+      'twinSessions',
+    ])
+  })
+
+  it('keeps the two existing indexes first and appends the twin index', () => {
+    expect(attributeLines('WorkoutSession')).toEqual([
+      '@@index([userId])',
+      '@@index([templateId])',
+      '@@index([coopSessionId])',
+    ])
+  })
+
+  it('stores the twin link as a nullable String', () => {
+    expect(fieldLine('WorkoutSession', 'coopSessionId')).toBe('coopSessionId String?')
+  })
+
+  // Cascade here would cycle: deleting a User cascades both twins at once, and the twin link would
+  // cascade back into the row being deleted.
+  it('links the twin with SetNull, never Cascade', () => {
+    const line = fieldLine('WorkoutSession', 'coopSession')
+    expect(line).toContain('@relation("SessionTwin"')
+    expect(line).toContain('onDelete: SetNull')
+    expect(line).not.toContain('onDelete: Cascade')
+  })
+
+  it('does not declare a unique constraint on the twin link', () => {
+    expect(attributeLines('WorkoutSession').some((line) => line.startsWith('@@unique'))).toBe(false)
+  })
+})
+
+// The SetLog block as committed before T7, in order. T7 appends three fields and one block
+// attribute and must not move any of these.
+const SET_LOG_BASELINE_FIELDS = [
+  'id', 'sessionId', 'session', 'exerciseId', 'exercise', 'order', 'setNumber', 'weight',
+  'reps', 'completed', 'rpe',
+]
+
+describe('model SetLog', () => {
+  it('appends the twin link after rpe without moving an existing field', () => {
+    expect(fieldNames('SetLog')).toEqual([
+      ...SET_LOG_BASELINE_FIELDS,
+      'coopSetId',
+      'coopSet',
+      'twinSets',
+    ])
+  })
+
+  it('keeps the two existing indexes first and appends the twin index', () => {
+    expect(attributeLines('SetLog')).toEqual([
+      '@@index([sessionId])',
+      '@@index([exerciseId])',
+      '@@index([coopSetId])',
+    ])
+  })
+
+  it('stores the twin link as a nullable String', () => {
+    expect(fieldLine('SetLog', 'coopSetId')).toBe('coopSetId String?')
+  })
+
+  // SetLog.session is Cascade, so a Cascade twin link would cascade a session delete into the
+  // partner's set rows and back again — a cycle Postgres rejects.
+  it('links the twin with SetNull, never Cascade', () => {
+    const line = fieldLine('SetLog', 'coopSet')
+    expect(line).toContain('@relation("SetTwin"')
+    expect(line).toContain('onDelete: SetNull')
+    expect(line).not.toContain('onDelete: Cascade')
+  })
+
+  it('does not declare a unique constraint on the twin link', () => {
+    expect(attributeLines('SetLog').some((line) => line.startsWith('@@unique'))).toBe(false)
+  })
+
+  // `prisma format` pads each blank-line-separated group to its longest name plus one space, and
+  // its type column to the longest type plus one space. The twin block sat one space wide of that,
+  // so `prisma format` rewrote it; this pins the block against that rewrite.
+  it('keeps every alignment group padded the way prisma format pads it', () => {
+    for (const group of alignmentGroups('SetLog')) {
+      const cells = group.map(columns)
+      const nameCol = 2 + Math.max(...cells.map((cell) => cell.nameLen)) + 1
+      expect(cells.map((cell) => cell.nameCol)).toEqual(cells.map(() => nameCol))
+
+      // Only lines carrying an attribute pad the attribute column; a trailing type is not padded.
+      const attributed = group
+        .filter((line) => line.trim().split(/\s+/).length > 2)
+        .map(columns)
+      if (attributed.length > 0) {
+        const attrCol = nameCol + Math.max(...attributed.map((cell) => cell.typeLen)) + 1
+        expect(attributed.map((cell) => cell.attrCol)).toEqual(attributed.map(() => attrCol))
+      }
+    }
   })
 })
 

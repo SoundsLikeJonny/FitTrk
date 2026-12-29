@@ -1890,6 +1890,9 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
                   }
                 }
               }
@@ -3146,6 +3149,10 @@
             "type": "number",
             "nullable": true
           },
+          "coopSetId": {
+            "type": "string",
+            "nullable": true
+          },
           "exercise": {
             "$ref": "#/components/schemas/Exercise"
           }
@@ -3191,6 +3198,10 @@
             "nullable": true
           },
           "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "coopSessionId": {
             "type": "string",
             "nullable": true
           },

@@ -3,4 +3,5 @@
 export type StartSessionBody = {
   templateId?: string;
   name?: string;
+  sessionId?: string;
 };

@@ -130,8 +130,13 @@ model WorkoutSession {
 
   setLogs SetLog[]
 
+  coopSessionId String?
+  coopSession   WorkoutSession?  @relation("SessionTwin", fields: [coopSessionId], references: [id], onDelete: SetNull)
+  twinSessions  WorkoutSession[] @relation("SessionTwin")
+
   @@index([userId])
   @@index([templateId])
+  @@index([coopSessionId])
 }
 
 model SetLog {
@@ -147,8 +152,13 @@ model SetLog {
   completed  Boolean        @default(false)
   rpe        Float?
 
+  coopSetId String?
+  coopSet   SetLog?  @relation("SetTwin", fields: [coopSetId], references: [id], onDelete: SetNull)
+  twinSets  SetLog[] @relation("SetTwin")
+
   @@index([sessionId])
   @@index([exerciseId])
+  @@index([coopSetId])
 }
 
 model Food {
