@@ -5,7 +5,39 @@ import { prisma } from '@/lib/db'
 import { acceptedPartnerId, exercisesUsable, notFound } from '@/lib/ownership'
 
 const ownedSession = (id: string, userId: string) =>
-  prisma.workoutSession.findFirst({ where: { id, userId }, select: { id: true } })
+  prisma.workoutSession.findFirst({
+    where: { id, userId },
+    select: { id: true, coopSessionId: true },
+  })
+
+// The twin session is the caller's coopSessionId, re-scoped to the resolved partner. No finishedAt
+// filter: a twin whose partner already finished still receives the mirror, and the caller's write
+// still succeeds.
+const twinSessionFor = async (coopSessionId: string | null, partnerId: string | null) => {
+  if (!coopSessionId || !partnerId) return null
+  const twin = await prisma.workoutSession.findFirst({
+    where: { id: coopSessionId, userId: partnerId },
+    select: { id: true },
+  })
+  return twin?.id ?? null
+}
+
+type SetLogReader = { setLog: { findFirst: typeof prisma.setLog.findFirst } }
+
+// One order per (session, exercise): keep the exercise's existing position, else append.
+const orderFor = async (tx: SetLogReader, sessionId: string, exerciseId: string) => {
+  const existing = await tx.setLog.findFirst({
+    where: { sessionId, exerciseId },
+    select: { order: true },
+  })
+  if (existing) return existing.order
+  const last = await tx.setLog.findFirst({
+    where: { sessionId },
+    orderBy: { order: 'desc' },
+    select: { order: true },
+  })
+  return (last?.order ?? -1) + 1
+}
 
 export async function POST(
   request: NextRequest,
@@ -18,39 +50,52 @@ export async function POST(
   const body = await request.json()
   const { exerciseId, setNumber, weight, reps } = body ?? {}
 
-  if (!(await ownedSession(id, session.user.id))) return notFound()
+  const owned = await ownedSession(id, session.user.id)
+  if (!owned) return notFound()
   const partnerId = await acceptedPartnerId(session.user.id)
   if (!(await exercisesUsable([exerciseId], session.user.id, partnerId))) {
     return NextResponse.json({ error: 'Exercise not found' }, { status: 404 })
   }
 
-  // Keep the exercise's existing position, or append a newly added exercise to the end.
-  const existing = await prisma.setLog.findFirst({
-    where: { sessionId: id, exerciseId },
-    select: { order: true },
-  })
-  let order = existing?.order
-  if (order === undefined) {
-    const last = await prisma.setLog.findFirst({
-      where: { sessionId: id },
-      orderBy: { order: 'desc' },
-      select: { order: true },
-    })
-    order = (last?.order ?? -1) + 1
+  const twinSessionId = await twinSessionFor(owned.coopSessionId, partnerId)
+  const data = {
+    exerciseId,
+    setNumber: setNumber ?? 1,
+    weight: weight ?? 0,
+    reps: reps ?? 0,
+    completed: false,
   }
 
-  const setLog = await prisma.setLog.create({
-    data: {
-      sessionId: id,
-      exerciseId,
-      order,
-      setNumber: setNumber ?? 1,
-      weight: weight ?? 0,
-      reps: reps ?? 0,
-      completed: false,
+  if (!twinSessionId) {
+    const order = await orderFor(prisma, id, exerciseId)
+    const setLog = await prisma.setLog.create({
+      data: { sessionId: id, ...data, order, coopSetId: null },
+      include: { exercise: true },
+    })
+    return NextResponse.json(setLog)
+  }
+
+  // Interactive callback, not the array form: the caller's new id must be written onto the twin
+  // and the twin's new id back onto the caller's row.
+  const setLog = await prisma.$transaction(
+    async (tx) => {
+      const order = await orderFor(tx, id, exerciseId)
+      const callerSet = await tx.setLog.create({
+        data: { sessionId: id, ...data, order },
+        include: { exercise: true },
+      })
+      const twinOrder = await orderFor(tx, twinSessionId, exerciseId)
+      const twinSet = await tx.setLog.create({
+        data: { sessionId: twinSessionId, ...data, order: twinOrder, coopSetId: callerSet.id },
+      })
+      await tx.setLog.updateMany({
+        where: { id: callerSet.id, sessionId: id },
+        data: { coopSetId: twinSet.id },
+      })
+      return { ...callerSet, coopSetId: twinSet.id }
     },
-    include: { exercise: true },
-  })
+    { timeout: 15000 }
+  )
   return NextResponse.json(setLog)
 }
 
@@ -65,9 +110,28 @@ export async function DELETE(
   const url = new URL(request.url)
   const exerciseId = url.searchParams.get('exerciseId')
   if (!exerciseId) return NextResponse.json({ error: 'exerciseId required' }, { status: 400 })
-  if (!(await ownedSession(id, session.user.id))) return notFound()
+  const owned = await ownedSession(id, session.user.id)
+  if (!owned) return notFound()
 
-  await prisma.setLog.deleteMany({ where: { sessionId: id, exerciseId } })
+  const callerSets = await prisma.setLog.findMany({
+    where: { sessionId: id, exerciseId },
+    select: { id: true, coopSetId: true },
+  })
+  const twinIds = callerSets.map((s) => s.coopSetId).filter((v): v is string => v !== null)
+
+  const partnerId = twinIds.length > 0 ? await acceptedPartnerId(session.user.id) : null
+  const twinSessionId =
+    twinIds.length > 0 ? await twinSessionFor(owned.coopSessionId, partnerId) : null
+
+  if (twinIds.length === 0 || !twinSessionId) {
+    await prisma.setLog.deleteMany({ where: { sessionId: id, exerciseId } })
+    return NextResponse.json({ success: true })
+  }
+
+  await prisma.$transaction([
+    prisma.setLog.deleteMany({ where: { sessionId: id, exerciseId } }),
+    prisma.setLog.deleteMany({ where: { id: { in: twinIds }, sessionId: twinSessionId } }),
+  ])
   return NextResponse.json({ success: true })
 }
 
@@ -85,19 +149,40 @@ export async function PUT(
   if (!setId) return NextResponse.json({ error: 'setId required' }, { status: 400 })
   const owned = await prisma.setLog.findFirst({
     where: { id: setId, sessionId: id, session: { userId: session.user.id } },
-    select: { id: true },
+    select: { id: true, coopSetId: true, session: { select: { coopSessionId: true } } },
   })
   if (!owned) return notFound()
 
-  const updated = await prisma.setLog.update({
-    where: { id: setId },
-    data: {
-      weight: weight !== undefined ? weight : undefined,
-      reps: reps !== undefined ? reps : undefined,
-      completed: completed !== undefined ? completed : undefined,
-      rpe: rpe !== undefined ? rpe : undefined,
-    },
-    include: { exercise: true },
-  })
+  const data = {
+    weight: weight !== undefined ? weight : undefined,
+    reps: reps !== undefined ? reps : undefined,
+    completed: completed !== undefined ? completed : undefined,
+    rpe: rpe !== undefined ? rpe : undefined,
+  }
+
+  const partnerId = owned.coopSetId ? await acceptedPartnerId(session.user.id) : null
+  const twinSessionId = owned.coopSetId
+    ? await twinSessionFor(owned.session.coopSessionId, partnerId)
+    : null
+  // A body carrying only setId leaves every field undefined; mirroring that would reach the twin as
+  // updateMany({ data: {} }), so take the single-row path instead.
+  const hasChanges = Object.values(data).some((value) => value !== undefined)
+
+  if (!owned.coopSetId || !twinSessionId || !hasChanges) {
+    const updated = await prisma.setLog.update({
+      where: { id: setId },
+      data,
+      include: { exercise: true },
+    })
+    return NextResponse.json(updated)
+  }
+
+  const [updated] = await prisma.$transaction([
+    prisma.setLog.update({ where: { id: setId }, data, include: { exercise: true } }),
+    prisma.setLog.updateMany({
+      where: { id: owned.coopSetId, sessionId: twinSessionId },
+      data,
+    }),
+  ])
   return NextResponse.json(updated)
 }
