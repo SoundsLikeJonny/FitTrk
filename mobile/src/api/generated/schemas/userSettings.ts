@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { UserSettingsSex } from './userSettingsSex';
 
 export interface UserSettings {
   id: string;
@@ -14,4 +15,5 @@ export interface UserSettings {
   fatMinMultiplier: number;
   weightUnit: string;
   restTimerDefault: number;
+  sex?: UserSettingsSex;
 }

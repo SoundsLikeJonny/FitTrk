@@ -4,6 +4,7 @@ import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Sav
 import { calcEntryNutrition, calcTargets } from '@/lib/nutrition'
 import { cn, localDateStr } from '@/lib/utils'
 import Link from 'next/link'
+import { MacroBar } from './macro-bar'
 
 interface FoodItem {
   id: string; name: string; amountG: number; cal: number; fatG: number; carbG: number; proteinG: number; typicalG: number; presets: string | null
@@ -111,22 +112,6 @@ export function TodayView() {
     if (searchListRef.current) searchListRef.current.scrollTop = 0
   }, [search])
 
-  const Bar = ({ value, target, label, color }: { value: number; target: number; label: string; color: string }) => {
-    const pct = target > 0 ? Math.min((value / target) * 100, 100) : 0
-    const over = target > 0 && value > target
-    return (
-      <div className="space-y-1">
-        <div className="flex justify-between text-xs">
-          <span className="text-muted-foreground">{label}</span>
-          <span className={cn('font-mono font-medium', over ? 'text-destructive' : '')}>{Math.round(value)}/{Math.round(target)}</span>
-        </div>
-        <div className="h-2 rounded-full bg-muted overflow-hidden">
-          <div className={cn('h-full rounded-full transition-all', over ? 'bg-destructive' : color)} style={{ width: `${pct}%` }} />
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="max-w-lg mx-auto px-4 pt-4">
       <div className="flex items-center justify-between mb-4">
@@ -141,10 +126,10 @@ export function TodayView() {
       </div>
       {targets && (
         <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
-          <Bar value={totals.cal} target={targets.calorieMax} label="Calories" color="bg-primary" />
-          <Bar value={totals.proteinG} target={targets.proteinTarget} label="Protein (g)" color="bg-blue-500" />
-          <Bar value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-yellow-500" />
-          <Bar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
+          <MacroBar value={totals.cal} target={targets.calorieMax} label="Calories" color="bg-primary" />
+          <MacroBar value={totals.proteinG} target={targets.proteinTarget} label="Protein" unit="g" min={targets.proteinMin} color="bg-blue-500" />
+          <MacroBar value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-yellow-500" />
+          <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
         </div>
       )}
       <div className="space-y-2 mb-4">

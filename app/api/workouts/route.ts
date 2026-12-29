@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
-import { exercisesUsable } from '@/lib/ownership'
+import { acceptedPartnerId, exercisesUsable } from '@/lib/ownership'
 
 export async function GET() {
   const session = await auth()
@@ -31,7 +31,8 @@ export async function POST(request: NextRequest) {
   if (!name) {
     return NextResponse.json({ error: 'Name is required' }, { status: 400 })
   }
-  if (!(await exercisesUsable((exercises ?? []).map((ex: any) => ex?.exerciseId), session.user.id))) {
+  const partnerId = await acceptedPartnerId(session.user.id)
+  if (!(await exercisesUsable((exercises ?? []).map((ex: any) => ex?.exerciseId), session.user.id, partnerId))) {
     return NextResponse.json({ error: 'Exercise not found' }, { status: 404 })
   }
 

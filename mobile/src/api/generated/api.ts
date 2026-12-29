@@ -19,6 +19,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AcceptPartnerInvite200,
+  AcceptPartnerInviteBody,
   AddFoodEntryBody,
   AddSessionSetBody,
   CheckCredentialsBody,
@@ -28,6 +30,8 @@ import type {
   CreatePresignedUploadBody,
   CreateWorkoutBody,
   DailyLog,
+  DeclinePartnerInvite200,
+  DeclinePartnerInviteBody,
   Error,
   Exercise,
   Food,
@@ -35,6 +39,9 @@ import type {
   GetDailyLogParams,
   GetMobileAuthMe200,
   GetMobileAuthMe401,
+  GetPartner200,
+  InvitePartner200,
+  InvitePartnerBody,
   ListFoodsParams,
   ListSessionsParams,
   ListWeightLogsParams,
@@ -48,6 +55,7 @@ import type {
   MobileSignup409,
   MobileSignup500,
   MobileSignupBody,
+  PartnerInviteConflict,
   PublicUser,
   ScanLabelBody,
   SetLog,
@@ -57,6 +65,8 @@ import type {
   UpdateExerciseBody,
   UpdateFoodBody,
   UpdateFoodEntryBody,
+  UpdatePartnerPermissions200,
+  UpdatePartnerPermissionsBody,
   UpdateSessionBody,
   UpdateSessionSetBody,
   UpdateSettingsBody,
@@ -884,6 +894,387 @@ export const useUpdateSettings = <TError = ErrorType<Error>,
         TContext
       > => {
       return useMutation(getUpdateSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetPartnerUrl = () => {
+
+
+
+
+  return `/api/partner`
+}
+
+/**
+ * @summary Get the caller's partnership, or null
+ */
+export const getPartner = async ( options?: RequestInit): Promise<GetPartner200> => {
+
+  return customFetch<GetPartner200>(getGetPartnerUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerQueryKey = () => {
+    return [
+    `/api/partner`
+    ] as const;
+    }
+
+
+export const getGetPartnerQueryOptions = <TData = Awaited<ReturnType<typeof getPartner>>, TError = ErrorType<Error>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartner>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartner>>> = ({ signal }) => getPartner({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartner>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerQueryResult = NonNullable<Awaited<ReturnType<typeof getPartner>>>
+export type GetPartnerQueryError = ErrorType<Error>
+
+
+export function useGetPartner<TData = Awaited<ReturnType<typeof getPartner>>, TError = ErrorType<Error>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartner>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartner>>,
+          TError,
+          Awaited<ReturnType<typeof getPartner>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartner<TData = Awaited<ReturnType<typeof getPartner>>, TError = ErrorType<Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartner>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartner>>,
+          TError,
+          Awaited<ReturnType<typeof getPartner>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartner<TData = Awaited<ReturnType<typeof getPartner>>, TError = ErrorType<Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartner>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the caller's partnership, or null
+ */
+
+export function useGetPartner<TData = Awaited<ReturnType<typeof getPartner>>, TError = ErrorType<Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartner>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getInvitePartnerUrl = () => {
+
+
+
+
+  return `/api/partner`
+}
+
+/**
+ * @summary Invite a partner by email
+ */
+export const invitePartner = async (invitePartnerBody: InvitePartnerBody, options?: RequestInit): Promise<InvitePartner200> => {
+
+  return customFetch<InvitePartner200>(getInvitePartnerUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(invitePartnerBody)
+  }
+);}
+
+
+
+
+export const getInvitePartnerMutationOptions = <TError = ErrorType<Error | PartnerInviteConflict>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitePartner>>, TError,{data: BodyType<InvitePartnerBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof invitePartner>>, TError,{data: BodyType<InvitePartnerBody>}, TContext> => {
+
+const mutationKey = ['invitePartner'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof invitePartner>>, {data: BodyType<InvitePartnerBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  invitePartner(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type InvitePartnerMutationResult = NonNullable<Awaited<ReturnType<typeof invitePartner>>>
+    export type InvitePartnerMutationBody = BodyType<InvitePartnerBody>
+    export type InvitePartnerMutationError = ErrorType<Error | PartnerInviteConflict>
+
+    /**
+ * @summary Invite a partner by email
+ */
+export const useInvitePartner = <TError = ErrorType<Error | PartnerInviteConflict>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitePartner>>, TError,{data: BodyType<InvitePartnerBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof invitePartner>>,
+        TError,
+        {data: BodyType<InvitePartnerBody>},
+        TContext
+      > => {
+      return useMutation(getInvitePartnerMutationOptions(options), queryClient);
+    }
+
+export const getAcceptPartnerInviteUrl = () => {
+
+
+
+
+  return `/api/partner/accept`
+}
+
+/**
+ * @summary Accept an incoming partner invite
+ */
+export const acceptPartnerInvite = async (acceptPartnerInviteBody: AcceptPartnerInviteBody, options?: RequestInit): Promise<AcceptPartnerInvite200> => {
+
+  return customFetch<AcceptPartnerInvite200>(getAcceptPartnerInviteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(acceptPartnerInviteBody)
+  }
+);}
+
+
+
+
+export const getAcceptPartnerInviteMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptPartnerInvite>>, TError,{data: BodyType<AcceptPartnerInviteBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptPartnerInvite>>, TError,{data: BodyType<AcceptPartnerInviteBody>}, TContext> => {
+
+const mutationKey = ['acceptPartnerInvite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptPartnerInvite>>, {data: BodyType<AcceptPartnerInviteBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  acceptPartnerInvite(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptPartnerInviteMutationResult = NonNullable<Awaited<ReturnType<typeof acceptPartnerInvite>>>
+    export type AcceptPartnerInviteMutationBody = BodyType<AcceptPartnerInviteBody>
+    export type AcceptPartnerInviteMutationError = ErrorType<Error>
+
+    /**
+ * @summary Accept an incoming partner invite
+ */
+export const useAcceptPartnerInvite = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptPartnerInvite>>, TError,{data: BodyType<AcceptPartnerInviteBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptPartnerInvite>>,
+        TError,
+        {data: BodyType<AcceptPartnerInviteBody>},
+        TContext
+      > => {
+      return useMutation(getAcceptPartnerInviteMutationOptions(options), queryClient);
+    }
+
+export const getDeclinePartnerInviteUrl = () => {
+
+
+
+
+  return `/api/partner/decline`
+}
+
+/**
+ * @summary Decline an incoming partner invite
+ */
+export const declinePartnerInvite = async (declinePartnerInviteBody: DeclinePartnerInviteBody, options?: RequestInit): Promise<DeclinePartnerInvite200> => {
+
+  return customFetch<DeclinePartnerInvite200>(getDeclinePartnerInviteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(declinePartnerInviteBody)
+  }
+);}
+
+
+
+
+export const getDeclinePartnerInviteMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof declinePartnerInvite>>, TError,{data: BodyType<DeclinePartnerInviteBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof declinePartnerInvite>>, TError,{data: BodyType<DeclinePartnerInviteBody>}, TContext> => {
+
+const mutationKey = ['declinePartnerInvite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof declinePartnerInvite>>, {data: BodyType<DeclinePartnerInviteBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  declinePartnerInvite(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeclinePartnerInviteMutationResult = NonNullable<Awaited<ReturnType<typeof declinePartnerInvite>>>
+    export type DeclinePartnerInviteMutationBody = BodyType<DeclinePartnerInviteBody>
+    export type DeclinePartnerInviteMutationError = ErrorType<Error>
+
+    /**
+ * @summary Decline an incoming partner invite
+ */
+export const useDeclinePartnerInvite = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof declinePartnerInvite>>, TError,{data: BodyType<DeclinePartnerInviteBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof declinePartnerInvite>>,
+        TError,
+        {data: BodyType<DeclinePartnerInviteBody>},
+        TContext
+      > => {
+      return useMutation(getDeclinePartnerInviteMutationOptions(options), queryClient);
+    }
+
+export const getUpdatePartnerPermissionsUrl = () => {
+
+
+
+
+  return `/api/partner/permissions`
+}
+
+/**
+ * @summary Set whether the partner may edit the caller's library
+ */
+export const updatePartnerPermissions = async (updatePartnerPermissionsBody: UpdatePartnerPermissionsBody, options?: RequestInit): Promise<UpdatePartnerPermissions200> => {
+
+  return customFetch<UpdatePartnerPermissions200>(getUpdatePartnerPermissionsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updatePartnerPermissionsBody)
+  }
+);}
+
+
+
+
+export const getUpdatePartnerPermissionsMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePartnerPermissions>>, TError,{data: BodyType<UpdatePartnerPermissionsBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePartnerPermissions>>, TError,{data: BodyType<UpdatePartnerPermissionsBody>}, TContext> => {
+
+const mutationKey = ['updatePartnerPermissions'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePartnerPermissions>>, {data: BodyType<UpdatePartnerPermissionsBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updatePartnerPermissions(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePartnerPermissionsMutationResult = NonNullable<Awaited<ReturnType<typeof updatePartnerPermissions>>>
+    export type UpdatePartnerPermissionsMutationBody = BodyType<UpdatePartnerPermissionsBody>
+    export type UpdatePartnerPermissionsMutationError = ErrorType<Error>
+
+    /**
+ * @summary Set whether the partner may edit the caller's library
+ */
+export const useUpdatePartnerPermissions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePartnerPermissions>>, TError,{data: BodyType<UpdatePartnerPermissionsBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updatePartnerPermissions>>,
+        TError,
+        {data: BodyType<UpdatePartnerPermissionsBody>},
+        TContext
+      > => {
+      return useMutation(getUpdatePartnerPermissionsMutationOptions(options), queryClient);
     }
 
 export const getListWeightLogsUrl = (params?: ListWeightLogsParams,) => {

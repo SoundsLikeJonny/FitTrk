@@ -1,14 +1,33 @@
 import { NextResponse } from 'next/server'
+import type { Partnership } from '@prisma/client'
 import { prisma } from '@/lib/db'
+import type { LibraryOwner } from '@/lib/library-owner'
 
 // Foods and exercises are either shared starter rows (userId null, isCustom false), readable and
 // usable by everyone, or private rows owned by one user. Matches the GET /api/foods and
-// GET /api/exercises list filters.
-export const usableBy = (userId: string) => ({
-  OR: [{ userId: null, isCustom: false }, { userId }],
+// GET /api/exercises list filters. An accepted partner's rows join the caller's own when the
+// caller passes the partner id resolved once per request by acceptedPartnerId.
+export const usableBy = (userId: string, partnerId?: string | null) => ({
+  OR: [
+    { userId: null, isCustom: false },
+    { userId },
+    ...(partnerId && partnerId !== userId ? [{ userId: partnerId }] : []),
+  ],
 })
 
 export const notFound = () => NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+/** Where a food or exercise row came from, from the caller's point of view. */
+export type { LibraryOwner } from '@/lib/library-owner'
+
+/**
+ * Provenance of a library row for the caller. Takes no partner id: the list queries already
+ * guarantee the only non-caller owner present is the accepted partner.
+ */
+export function libraryOwner(row: { userId: string | null }, userId: string): LibraryOwner {
+  if (row.userId === null) return 'starter'
+  return row.userId === userId ? 'mine' : 'partner'
+}
 
 export const sharedReadOnly = (kind: 'food' | 'exercise') =>
   NextResponse.json(
@@ -16,26 +35,172 @@ export const sharedReadOnly = (kind: 'food' | 'exercise') =>
     { status: 403 }
   )
 
+/** The caller's write access to one library row, resolved once per request. */
+export type WriteAccess = { partnerId: string | null; canWritePartner: boolean }
+
+export const partnerReadOnly = (kind: 'food' | 'exercise') =>
+  NextResponse.json(
+    { error: `Your partner hasn't allowed you to edit their ${kind === 'food' ? 'food' : 'exercise'} library.` },
+    { status: 403 }
+  )
+
+/**
+ * Resolve the caller's write access to a row owned by `ownerId`, once per request. A null or
+ * self owner, a partnership that is not accepted, and a failed lookup all deny without naming a
+ * partner, so the guard falls through to its 404.
+ */
+export async function writeAccessFor(
+  callerId: string,
+  ownerId: string | null
+): Promise<WriteAccess> {
+  if (ownerId === null || ownerId === callerId) return { partnerId: null, canWritePartner: false }
+  try {
+    const row = await getPartnership(callerId, ownerId)
+    if (!row || row.status !== 'accepted') return { partnerId: null, canWritePartner: false }
+    return { partnerId: ownerId, canWritePartner: canWriteOnRow(row, callerId) }
+  } catch {
+    return { partnerId: null, canWritePartner: false }
+  }
+}
+
 /**
  * Decide whether the caller may edit/delete a food or exercise row.
  * Returns null when allowed, otherwise the response to send.
+ *
+ * `access` carries the already-resolved partnership answer so the guard stays synchronous and
+ * pure. It names the partner id as well as the flag: with a bare boolean the guard could not tell
+ * "the accepted partner's row, flag off" (403) from "a third user's row" (404), and it would allow
+ * a third user's row whenever a caller passed `true`.
  */
 export function writeGuard(
   row: { userId: string | null } | null,
   userId: string,
-  kind: 'food' | 'exercise'
+  kind: 'food' | 'exercise',
+  access?: WriteAccess
 ): NextResponse | null {
   if (!row) return notFound()
   if (row.userId === null) return sharedReadOnly(kind)
-  if (row.userId !== userId) return notFound()
-  return null
+  if (row.userId === userId) return null
+  if (access && access.partnerId === row.userId) {
+    return access.canWritePartner ? null : partnerReadOnly(kind)
+  }
+  return notFound()
 }
 
-/** True when every exercise id is a shared starter exercise or one of the caller's own. */
-export async function exercisesUsable(ids: unknown[], userId: string): Promise<boolean> {
+/** True when every exercise id is a shared starter exercise, the caller's own, or the accepted partner's. */
+export async function exercisesUsable(
+  ids: unknown[],
+  userId: string,
+  partnerId?: string | null
+): Promise<boolean> {
   if (!ids.every((id) => typeof id === 'string' && id.length > 0)) return false
   const unique = Array.from(new Set(ids as string[]))
   if (unique.length === 0) return true
-  const count = await prisma.exercise.count({ where: { id: { in: unique }, ...usableBy(userId) } })
+  const count = await prisma.exercise.count({
+    where: { id: { in: unique }, ...usableBy(userId, partnerId) },
+  })
   return count === unique.length
+}
+
+// --- Partnerships -------------------------------------------------------------------------
+// One row per user pair, stored with userAId < userBId so a reversed duplicate is impossible.
+
+export const PARTNERSHIP_STATUSES = ['pending', 'accepted', 'declined'] as const
+export type PartnershipStatus = (typeof PARTNERSHIP_STATUSES)[number]
+
+/** Orders a pair so the same two users always map to the same row. */
+export function canonicalPair(a: string, b: string): { userAId: string; userBId: string } {
+  if (a === b) throw new Error('A partnership needs two different users')
+  return a < b ? { userAId: a, userBId: b } : { userAId: b, userBId: a }
+}
+
+/** The mutable columns of a partnership row. `id`, the two user ids and the timestamps are not. */
+export type PartnershipWrite = {
+  status?: PartnershipStatus
+  canWriteAtoB?: boolean
+  canWriteBtoA?: boolean
+  /** Who sent the invite. Nullable so a legacy row with no recorded inviter stays writable. */
+  invitedById?: string | null
+}
+
+/**
+ * The only sanctioned write path for a Partnership row. Every create/update must go through it:
+ * it runs the pair through canonicalPair and upserts on the `userAId_userBId` compound key, so a
+ * reversed duplicate (`{ userAId: 'b', userBId: 'a' }` next to `{ userAId: 'a', userBId: 'b' }`)
+ * cannot be inserted even though `@@unique([userAId, userBId])` only constrains the ordered pair.
+ * A same-user pair throws from canonicalPair and writes nothing.
+ */
+export async function upsertPartnership(
+  userId: string,
+  partnerId: string,
+  data: PartnershipWrite
+): Promise<Partnership> {
+  const { userAId, userBId } = canonicalPair(userId, partnerId)
+  return prisma.partnership.upsert({
+    where: { userAId_userBId: { userAId, userBId } },
+    create: { userAId, userBId, ...data },
+    update: data,
+  })
+}
+
+/** The partnership row for a pair, in either argument order, whatever its status. */
+export async function getPartnership(
+  userId: string,
+  partnerId: string
+): Promise<Partnership | null> {
+  // Asking about yourself is not a pair. Return null instead of letting canonicalPair's invariant
+  // throw, so a self-id from a request body is a 404 rather than a 500.
+  if (userId === partnerId) return null
+  const { userAId, userBId } = canonicalPair(userId, partnerId)
+  return prisma.partnership.findUnique({ where: { userAId_userBId: { userAId, userBId } } })
+}
+
+/**
+ * The other user's id when the caller has an accepted partnership, else null. Newest row wins so
+ * the answer is deterministic if more than one accepted row exists.
+ */
+export async function acceptedPartnerId(userId: string): Promise<string | null> {
+  const row = await prisma.partnership.findFirst({
+    where: { status: 'accepted', OR: [{ userAId: userId }, { userBId: userId }] },
+    orderBy: { updatedAt: 'desc' },
+  })
+  if (!row || row.status !== 'accepted') return null
+  return row.userAId === userId ? row.userBId : row.userAId
+}
+
+/**
+ * `acceptedPartnerId`, but a failed partnership lookup degrades to "no partner" instead of
+ * failing the whole read. A caller whose partnership query errors still gets their own rows.
+ */
+export async function acceptedPartnerIdOrNull(userId: string): Promise<string | null> {
+  try {
+    return await acceptedPartnerId(userId)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The caller→owner write flag on a partnership row, read from the caller's side. The one place the
+ * direction is decided, so a reversed read cannot appear in one caller and not the other.
+ */
+export function canWriteOnRow(row: Partnership, callerId: string): boolean {
+  return row.userAId === callerId ? row.canWriteAtoB : row.canWriteBtoA
+}
+
+/**
+ * True only when the caller has an accepted partnership with the owner and the caller-to-owner
+ * write flag is set. Asking about your own library is always false and never queries.
+ *
+ * Retained for the mobile/parity contract (spec §2.2): it is the exported predicate the generated
+ * mobile client and the parity tests read, so it must keep its signature and behaviour. It has no
+ * web product caller — the route-level path is `writeAccessFor`, which resolves the same flag once
+ * per request and hands it to `writeGuard`. Do not delete it, and do not add a second direction
+ * read here: `canWriteOnRow` stays the only place the direction is decided.
+ */
+export async function canWritePartnerLibrary(callerId: string, ownerId: string): Promise<boolean> {
+  if (callerId === ownerId) return false
+  const row = await getPartnership(callerId, ownerId)
+  if (!row || row.status !== 'accepted') return false
+  return canWriteOnRow(row, callerId)
 }

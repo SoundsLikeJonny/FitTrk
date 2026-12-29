@@ -3,6 +3,7 @@ import Google from 'next-auth/providers/google'
 import Credentials from 'next-auth/providers/credentials'
 import { PrismaAdapter } from '@auth/prisma-adapter'
 import { prisma } from '@/lib/db'
+import { normaliseEmail } from '@/lib/auth-email'
 import bcrypt from 'bcryptjs'
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -25,7 +26,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: 'Password', type: 'password' },
       },
       async authorize(credentials) {
-        const email = credentials?.email as string | undefined
+        // Signup stores the address trimmed and lowercased and `User.email` compares
+        // case-sensitively, so the lookup has to normalise the same way or a mixed-case
+        // login never matches the stored row.
+        const email = normaliseEmail(credentials?.email)
         const password = credentials?.password as string | undefined
         if (!email || !password) return null
 

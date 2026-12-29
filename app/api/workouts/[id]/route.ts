@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
-import { exercisesUsable, notFound } from '@/lib/ownership'
+import { acceptedPartnerId, exercisesUsable, notFound } from '@/lib/ownership'
 
 export async function GET(
   request: NextRequest,
@@ -69,7 +69,8 @@ export async function PUT(
 
   const owned = await prisma.workoutTemplate.findFirst({ where: { id, userId: session.user.id }, select: { id: true } })
   if (!owned) return notFound()
-  if (!(await exercisesUsable((exercises ?? []).map((ex: any) => ex?.exerciseId), session.user.id))) {
+  const partnerId = await acceptedPartnerId(session.user.id)
+  if (!(await exercisesUsable((exercises ?? []).map((ex: any) => ex?.exerciseId), session.user.id, partnerId))) {
     return NextResponse.json({ error: 'Exercise not found' }, { status: 404 })
   }
 

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { UpdateSettingsBodySex } from './updateSettingsBodySex';
 
 export type UpdateSettingsBody = {
   weightLb?: number;
@@ -12,4 +13,5 @@ export type UpdateSettingsBody = {
   fatMinMultiplier?: number;
   weightUnit?: string;
   restTimerDefault?: number;
+  sex?: UpdateSettingsBodySex;
 };

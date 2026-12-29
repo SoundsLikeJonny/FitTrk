@@ -1,8 +1,9 @@
 export const dynamic = 'force-dynamic'
+import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
-import { usableBy } from '@/lib/ownership'
+import { acceptedPartnerId, usableBy } from '@/lib/ownership'
 
 export async function GET(request: NextRequest) {
   const session = await auth()
@@ -14,8 +15,10 @@ export async function GET(request: NextRequest) {
     include: { entries: { include: { food: true }, orderBy: { order: 'asc' } } },
   })
   if (!log) {
-    log = await prisma.dailyLog.create({
-      data: { userId: session.user.id, date },
+    log = await prisma.dailyLog.upsert({
+      where: { userId_date: { userId: session.user.id, date } },
+      create: { userId: session.user.id, date },
+      update: {},
       include: { entries: { include: { food: true }, orderBy: { order: 'asc' } } },
     })
   }
@@ -26,24 +29,68 @@ export async function POST(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const body = await request.json()
-  const { date, foodId, multiplier, amountG } = body ?? {}
+  const { date, foodId, multiplier, amountG, coop, coopGroupId } = body ?? {}
   if (typeof foodId !== 'string' || !foodId) return NextResponse.json({ error: 'foodId required' }, { status: 400 })
-  const food = await prisma.food.findFirst({ where: { id: foodId, ...usableBy(session.user.id) }, select: { id: true } })
+  const partnerId = await acceptedPartnerId(session.user.id)
+  const food = await prisma.food.findFirst({ where: { id: foodId, ...usableBy(session.user.id, partnerId) }, select: { id: true } })
   if (!food) return NextResponse.json({ error: 'Food not found' }, { status: 404 })
   const d = new Date((date ?? new Date().toISOString().slice(0, 10)) + 'T00:00:00.000Z')
-  let log = await prisma.dailyLog.findUnique({
+
+  const log = await prisma.dailyLog.upsert({
     where: { userId_date: { userId: session.user.id, date: d } },
+    create: { userId: session.user.id, date: d },
+    update: {},
   })
-  if (!log) {
-    log = await prisma.dailyLog.create({ data: { userId: session.user.id, date: d } })
-  }
   const count = await prisma.foodEntry.count({ where: { dailyLogId: log.id } })
-  const entry = await prisma.foodEntry.create({
-    data: {
-      dailyLogId: log.id, foodId, multiplier: multiplier ?? 1,
-      amountG: amountG ?? null, order: count,
-    },
+  const data = { foodId, multiplier: multiplier ?? 1, amountG: amountG ?? null }
+
+  const groupId = coop === true
+    ? (typeof coopGroupId === 'string' && coopGroupId ? coopGroupId : randomUUID())
+    : null
+
+  if (!groupId || !partnerId) {
+    const entry = await prisma.foodEntry.create({
+      data: { dailyLogId: log.id, ...data, order: count, coopGroupId: null },
+      include: { food: true },
+    })
+    return NextResponse.json(entry)
+  }
+
+  const partnerLog = await prisma.dailyLog.upsert({
+    where: { userId_date: { userId: partnerId, date: d } },
+    create: { userId: partnerId, date: d },
+    update: {},
+  })
+  const partnerCount = await prisma.foodEntry.count({ where: { dailyLogId: partnerLog.id } })
+
+  // Idempotency is a pre-check, not a unique constraint: `prisma db push` refuses to add a unique
+  // constraint to a table that already has rows without --accept-data-loss, and vercel.json must not
+  // carry that flag. The P2002 catch below stays as a safety net if one is ever added.
+  const existing = await prisma.foodEntry.findFirst({
+    where: { dailyLogId: log.id, coopGroupId: groupId },
     include: { food: true },
   })
-  return NextResponse.json(entry)
+  if (existing) return NextResponse.json(existing)
+
+  try {
+    const [entry] = await prisma.$transaction([
+      prisma.foodEntry.create({
+        data: { dailyLogId: log.id, ...data, order: count, coopGroupId: groupId },
+        include: { food: true },
+      }),
+      prisma.foodEntry.create({
+        data: { dailyLogId: partnerLog.id, ...data, order: partnerCount, coopGroupId: groupId },
+        include: { food: true },
+      }),
+    ])
+    return NextResponse.json(entry)
+  } catch (err) {
+    if ((err as { code?: string })?.code !== 'P2002') throw err
+    const existing = await prisma.foodEntry.findFirst({
+      where: { dailyLogId: log.id, coopGroupId: groupId },
+      include: { food: true },
+    })
+    if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    return NextResponse.json(existing)
+  }
 }
