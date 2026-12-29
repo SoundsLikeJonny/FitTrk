@@ -94,7 +94,7 @@ export `AUTH_SECRET` before running the suite.
 - `auth.ts` reads `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, while `GITHUB_SETUP.md` and CI set `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`. Set the names the code reads.
 - `next.config.js` hardcodes `allowedDevOrigins` preview hosts. A new preview host must be added or the page renders without hydrating (no console error).
 - `mobile/.api/openapi.json` is not committed; `npx orval` fails until root `openapi.json` is copied there.
-- The APK workflow defaults `EXPO_PUBLIC_API_URL` to `https://fittracker.abacusai.app`; `GITHUB_SETUP.md` says `https://fit-trk.vercel.app`. The workflow is authoritative.
+- The APK workflow and `GITHUB_SETUP.md` both default `EXPO_PUBLIC_API_URL` to `https://fit-trk.vercel.app`. Keep them in step: the APK bakes this value into the JS bundle at build time, so a wrong host ships a build that talks to the wrong deployment.
 - `scripts/safe-seed.ts` aborts if `scripts/seed.ts` contains `prisma.*.delete(` or `deleteMany(` — production and dev may share a database.
 - `/api/scan-label` streams SSE from `routellm.abacus.ai` using `ABACUSAI_API_KEY`. React Native's Hermes has no `ReadableStream`; use `customFetchStream` (XHR-based), never `response.body.getReader()`.
 - `DailyLog` and `WeightLog` are unique per `(userId, date)`; upsert instead of create when writing a day.
