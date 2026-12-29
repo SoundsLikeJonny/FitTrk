@@ -15,11 +15,17 @@ import type { SetLog } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { formatDuration } from '@/src/utils/format';
 
+const SESSION_POLL_INTERVAL_MS = 3000;
+
 export default function ActiveSessionScreen() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { data: session, isLoading, refetch } = useGetSession(id, {
-    query: { enabled: !!id },
+    query: {
+      enabled: !!id,
+      refetchInterval: (query) =>
+        query.state.data?.finishedAt ? false : SESSION_POLL_INTERVAL_MS,
+    },
   });
   const { data: settings } = useGetSettings();
   const addSetMutation = useAddSessionSet();
