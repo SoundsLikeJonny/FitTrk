@@ -184,7 +184,7 @@ model FoodEntry {
 
   @@index([dailyLogId])
   @@index([foodId])
-  @@unique([dailyLogId, coopGroupId])
+  @@index([dailyLogId, coopGroupId])
   @@index([coopGroupId])
 }
 

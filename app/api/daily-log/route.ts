@@ -63,6 +63,15 @@ export async function POST(request: NextRequest) {
   })
   const partnerCount = await prisma.foodEntry.count({ where: { dailyLogId: partnerLog.id } })
 
+  // Idempotency is a pre-check, not a unique constraint: `prisma db push` refuses to add a unique
+  // constraint to a table that already has rows without --accept-data-loss, and vercel.json must not
+  // carry that flag. The P2002 catch below stays as a safety net if one is ever added.
+  const existing = await prisma.foodEntry.findFirst({
+    where: { dailyLogId: log.id, coopGroupId: groupId },
+    include: { food: true },
+  })
+  if (existing) return NextResponse.json(existing)
+
   try {
     const [entry] = await prisma.$transaction([
       prisma.foodEntry.create({

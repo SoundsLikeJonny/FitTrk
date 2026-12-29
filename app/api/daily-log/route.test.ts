@@ -309,9 +309,8 @@ describe('POST /api/daily-log — idempotency', () => {
       .mockResolvedValueOnce({ id: 'l2' } as never)
   })
 
-  it('returns the existing entry when the unique index rejects the group', async () => {
+  it('returns the existing entry from the pre-check without writing', async () => {
     const existing = { id: 'fe1', coopGroupId: 'g1', food: FOOD }
-    transaction.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
     findFirstEntry.mockResolvedValue(existing as never)
 
     const res = await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopGroupId: 'g1' }))
@@ -322,6 +321,19 @@ describe('POST /api/daily-log — idempotency', () => {
       where: { dailyLogId: 'l1', coopGroupId: 'g1' },
       include: { food: true },
     })
+    expect(transaction).not.toHaveBeenCalled()
+    expect(createEntry).not.toHaveBeenCalled()
+  })
+
+  it('still returns the existing entry if a unique index rejects the group', async () => {
+    const existing = { id: 'fe1', coopGroupId: 'g1', food: FOOD }
+    findFirstEntry.mockResolvedValueOnce(null).mockResolvedValueOnce(existing as never)
+    transaction.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+
+    const res = await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopGroupId: 'g1' }))
+
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toEqual(existing)
     expect(createEntry).toHaveBeenCalledTimes(2)
   })
 

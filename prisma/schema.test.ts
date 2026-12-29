@@ -246,9 +246,15 @@ describe('model FoodEntry', () => {
     expect(attributeLines('FoodEntry')).toEqual([
       '@@index([dailyLogId])',
       '@@index([foodId])',
-      '@@unique([dailyLogId, coopGroupId])',
+      '@@index([dailyLogId, coopGroupId])',
       '@@index([coopGroupId])',
     ])
+  })
+
+  // A unique constraint here would make `prisma db push` refuse the deploy: it treats adding one to
+  // a table that already has rows as data loss, and vercel.json must not carry --accept-data-loss.
+  it('does not declare a unique constraint on the co-op group', () => {
+    expect(attributeLines('FoodEntry').some((line) => line.startsWith('@@unique'))).toBe(false)
   })
 
   it('stores the co-op group as a nullable String', () => {
