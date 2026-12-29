@@ -13,6 +13,7 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DIRECT_URL: ${{ secrets.DIRECT_URL }}
+      DEPLOYMENT: dpl_GjSYexN11R5ez5Rpf7yUWMrGipzi
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,9 +29,19 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
 
+      - name: Vercel deployment logs
+        if: always()
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          echo "--- vercel inspect --logs ---"
+          npx --yes vercel@latest inspect "$DEPLOYMENT" --logs --token "$VERCEL_TOKEN" 2>&1 | tail -150 || echo "INSPECT_EXIT=$?"
+
       - name: Diff live database against the committed schema
         run: |
-          echo "### migrate diff --from-url -> --to-schema" >> "$GITHUB_STEP_SUMMARY"
+          echo "### migrate diff --from-config-datasource -> --to-schema" >> "$GITHUB_STEP_SUMMARY"
           npx prisma migrate diff \
             --from-config-datasource \
             --to-schema prisma/schema.prisma \
