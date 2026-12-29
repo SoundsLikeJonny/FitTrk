@@ -90,3 +90,22 @@ export async function createFood(context: BrowserContext, name: string) {
   expect(res.status(), `create food: ${await res.text()}`).toBe(200)
   return (await res.json()) as { id: string; name: string }
 }
+
+/**
+ * Links two signed-in contexts as partners through the API.
+ *
+ * `toPartnerState` reports `partnerId` as the *other* party relative to the caller
+ * (`lib/partner.ts:32`), so B must read its own state to learn A's id. Reading it from A's state
+ * yields B's own id, and `accept` then looks for a partnership B has with itself — a 404.
+ */
+export async function linkPartners(ctxA: BrowserContext, ctxB: BrowserContext, bEmail: string) {
+  const invite = await ctxA.request.post('/api/partner', { data: { email: bEmail } })
+  expect(invite.status(), `invite: ${await invite.text()}`).toBe(200)
+
+  const state = await (await ctxB.request.get('/api/partner')).json()
+  const partnerId = state?.partnership?.partnerId
+  expect(partnerId, 'B sees a pending invite from A').toBeTruthy()
+
+  const accept = await ctxB.request.post('/api/partner/accept', { data: { partnerId } })
+  expect(accept.status(), `accept: ${await accept.text()}`).toBe(200)
+}
