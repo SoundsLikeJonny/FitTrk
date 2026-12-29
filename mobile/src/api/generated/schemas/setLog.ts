@@ -11,5 +11,7 @@ export interface SetLog {
   completed: boolean;
   /** @nullable */
   rpe?: number | null;
+  /** @nullable */
+  coopSetId?: string | null;
   exercise: Exercise;
 }
