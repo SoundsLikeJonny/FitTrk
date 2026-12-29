@@ -32,7 +32,7 @@ jobs:
         run: |
           echo "### migrate diff --from-url -> --to-schema" >> "$GITHUB_STEP_SUMMARY"
           npx prisma migrate diff \
-            --from-url "$DIRECT_URL" \
+            --from-config-datasource \
             --to-schema prisma/schema.prisma \
             --script > /tmp/diff.sql 2>/tmp/diff.err || echo "DIFF_EXIT=$?" >> "$GITHUB_STEP_SUMMARY"
           echo '```sql' >> "$GITHUB_STEP_SUMMARY"
