@@ -19,7 +19,7 @@
 | T12 | Two-account co-op smoke script covering prereqs 1-6 | T4, T6, T8, T10, T14 | done | `.agents/specs/T12.md` |
 | T13b | Twin finish propagation: `PUT /api/sessions/[id]` finishes the twin in the same transaction, and closes rather than overwrites an already-finished twin | T7, T13 | done | `.agents/specs/T13b.md` |
 | T16 | History view: a rejected `/api/sessions` fetch clears `loading` and renders a failure state instead of a permanently blank list | - | done | `.agents/specs/T16.md` |
-| T17 | Mobile history: shared badge on rows whose session carries a `coopSessionId`, matching the web `CoopBadge` | T7, T8 | todo | `.agents/specs/T17.md` |
+| T17 | Mobile history: shared badge on rows whose session carries a `coopSessionId`, matching the web `CoopBadge` | T7, T8 | done | `.agents/specs/T17.md` |
 | T18 | Orphaned-twin cross-user read: `GET /api/daily-log` stops exposing a revoked partner's `food.userId` | T5 | todo | `.agents/specs/T18.md` |
 
 ## Order
