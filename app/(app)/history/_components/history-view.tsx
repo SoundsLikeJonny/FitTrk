@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { History, Clock, Dumbbell, ChevronDown, ChevronUp } from 'lucide-react'
+import { CoopBadge } from '@/components/coop-badge'
 
 export function HistoryView() {
   const [sessions, setSessions] = useState<any[]>([])
@@ -32,8 +33,11 @@ export function HistoryView() {
         return (
           <div key={s.id} className="bg-card rounded-xl mb-3" style={{ boxShadow: 'var(--shadow-sm)' }}>
             <button onClick={() => setExpanded(isOpen ? null : s.id)} className="w-full p-4 flex items-center justify-between">
-              <div className="text-left">
-                <p className="font-medium">{s?.name}</p>
+              <div className="text-left min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <p className="font-medium truncate">{s?.name}</p>
+                  {s?.coopSessionId ? <CoopBadge /> : null}
+                </div>
                 <p className="text-xs text-muted-foreground flex items-center gap-2">
                   <span>{new Date(s?.startedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
                   <Clock className="w-3 h-3" /><span>{formatDur(s?.durationSec)}</span>

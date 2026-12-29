@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save, Users } from 'lucide-react'
+import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save } from 'lucide-react'
+import { CoopBadge } from '@/components/coop-badge'
 import { Switch } from '@/components/ui/switch'
 import { calcEntryNutrition, calcTargets } from '@/lib/nutrition'
 import type { PartnerState } from '@/lib/partner'
@@ -13,18 +14,6 @@ interface FoodItem {
 }
 interface Entry {
   id: string; foodId: string; multiplier: number; amountG: number | null; order: number; coopGroupId: string | null; food: FoodItem
-}
-
-function CoopBadge() {
-  return (
-    <span
-      data-coop-badge="true"
-      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-    >
-      <Users className="w-3 h-3" aria-hidden="true" />
-      Shared
-    </span>
-  )
 }
 
 export function TodayView() {

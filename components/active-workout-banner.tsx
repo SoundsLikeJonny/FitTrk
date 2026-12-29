@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { Dumbbell, ChevronRight } from 'lucide-react'
+import { CoopBadge } from '@/components/coop-badge'
 
 export function ActiveWorkoutBanner() {
   const [session, setSession] = useState<any>(null)
@@ -59,6 +60,8 @@ export function ActiveWorkoutBanner() {
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="font-medium text-sm truncate">{session?.name ?? 'Active Workout'}</span>
+          {' '}
+          {session?.coopSessionId ? <CoopBadge tone="inherit" /> : null}
           <span className="text-xs font-mono opacity-80 shrink-0">{formatTime(elapsed)}</span>
           {totalCount > 0 && (
             <span className="text-xs opacity-80 shrink-0">{completedCount}/{totalCount}</span>
