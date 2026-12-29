@@ -17,6 +17,10 @@ npm run dev            # next dev
 npm run build          # next build
 npm start              # next start
 npm run lint           # eslint . — currently exits 1 on pre-existing errors (see Gotchas)
+npm test               # vitest run — unit + integration
+npm run test:coverage  # vitest run --coverage
+npm run test:e2e       # playwright test — starts the dev server itself
+npx vitest run lib/utils.test.ts   # one test file
 npx eslint app/api/foods/route.ts   # lint one file instead of the whole repo
 npx eslint -c eslint.ssr.config.mjs .   # SSR/hydration-safety lint (also run by the platform after builds)
 npx tsc --noEmit 2>&1 | grep -v '^mobile/'   # web type check — the build ignores TS errors (see Gotchas)
@@ -45,7 +49,9 @@ mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json
 cd mobile && npx orval     # writes src/api/generated/** from orval.config.ts
 ```
 
-There is no test script or test runner configured in either package.
+Vitest covers unit and integration tests (`vitest.config.mts`, node environment, `@/*` alias,
+`lib/**`, `app/api/**`, `components/**` in coverage). Playwright covers E2E (`playwright.config.ts`,
+`e2e/`, starts `npm run dev` on port 3000 unless `E2E_BASE_URL` is set). `mobile/` has no runner.
 
 ## Layout
 
@@ -56,6 +62,7 @@ There is no test script or test runner configured in either package.
 - `lib/` — `db.ts` (Prisma + pg adapter), `nutrition.ts` (macro/target math), `s3.ts`/`aws-config.ts`, `mobile-auth.ts`/`mobile-bridge.ts` (system-managed), `utils.ts` (`cn`, `localDateStr`, `formatDuration`).
 - `components/ui/` — shadcn primitives; `components/layouts/` — `Container`, `Section`, `PageHeader`, `AppShell`, `AuthLayout`; `components/client-only.tsx` + `safe-format.tsx` — SSR-safe primitives.
 - `prisma/schema.prisma` — data model; `scripts/` — seed + auth smoke test.
+- `.agents/agents/*.md` — six subagent definitions (`orchestrator`, `planner`, `spec`, `tdd`, `testing`, `review`) loaded by the CLI as `subagent_type` values; `.agents/README.md` documents the frontmatter rules. `scripts/agents/pane.sh` opens one cmux pane per subagent in the Orchestrator workspace, capped at 9.
 - `mobile/app/` — expo-router screens; `mobile/src/api/generated/` — generated client (never edit); `mobile/src/api/customFetch.ts` — auth header + SSE transport.
 - `.github/workflows/` — active CI; `ci/github-workflows/` — staged duplicate (see Gotchas).
 
@@ -86,3 +93,6 @@ There is no test script or test runner configured in either package.
 - `scripts/safe-seed.ts` aborts if `scripts/seed.ts` contains `prisma.*.delete(` or `deleteMany(` — production and dev may share a database.
 - `/api/scan-label` streams SSE from `routellm.abacus.ai` using `ABACUSAI_API_KEY`. React Native's Hermes has no `ReadableStream`; use `customFetchStream` (XHR-based), never `response.body.getReader()`.
 - `DailyLog` and `WeightLog` are unique per `(userId, date)`; upsert instead of create when writing a day.
+- Node is not on `PATH` in this WSL shell by default. It lives at `/home/jonev/.local/node/bin`; prefix commands with `export PATH=/home/jonev/.local/node/bin:$PATH` or nothing that needs npm will run.
+- `vitest` needs `vite` and `@testing-library/dom` installed explicitly under `--legacy-peer-deps`; npm does not pull them as peers here. Both are in `devDependencies` now — do not remove them.
+- `.agents/agents/*.md` `tools:` must be a YAML block list, and the allowlist rejects `task`, `task_followup`, `todo_write`, `batch_file_read` and `stop` as unknown tool names. A rejected definition is skipped silently apart from a warning in the debug log.

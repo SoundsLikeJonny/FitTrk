@@ -24,6 +24,9 @@ model User {
   dailyLogs        DailyLog[]
   weightLogs       WeightLog[]
   settings         UserSettings?
+
+  partnershipsAsA Partnership[] @relation("PartnershipUserA")
+  partnershipsAsB Partnership[] @relation("PartnershipUserB")
 }
 
 model Account {
@@ -169,17 +172,20 @@ model Food {
 }
 
 model FoodEntry {
-  id         String   @id @default(cuid())
-  dailyLogId String
-  dailyLog   DailyLog @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
-  foodId     String
-  food       Food     @relation(fields: [foodId], references: [id])
-  multiplier Float    @default(1)
-  amountG    Float?
-  order      Int      @default(0)
+  id          String   @id @default(cuid())
+  dailyLogId  String
+  dailyLog    DailyLog @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+  foodId      String
+  food        Food     @relation(fields: [foodId], references: [id])
+  multiplier  Float    @default(1)
+  amountG     Float?
+  order       Int      @default(0)
+  coopGroupId String?
 
   @@index([dailyLogId])
   @@index([foodId])
+  @@unique([dailyLogId, coopGroupId])
+  @@index([coopGroupId])
 }
 
 model DailyLog {
@@ -219,4 +225,33 @@ model UserSettings {
   fatMinMultiplier     Float  @default(0.3)
   weightUnit           String @default("lb")
   restTimerDefault     Int    @default(90)
+  // "male" | "female". String, not a Prisma enum: every other closed set in this schema
+  // (mode, weightUnit, Partnership.status) is a String with a default, and a Prisma enum adds a
+  // Postgres type that db push cannot widen without a data-loss prompt. Validated in
+  // app/api/settings/route.ts against SEXES in lib/nutrition.ts.
+  sex                  String @default("male")
+}
+
+// One row per user pair. userAId < userBId by string comparison (lib/ownership.ts canonicalPair),
+// so a reversed duplicate pair is impossible here as well as at the application layer.
+model Partnership {
+  id           String   @id @default(cuid())
+  userAId      String
+  userBId      String
+  status       String   @default("pending")
+  canWriteAtoB Boolean  @default(true)
+  canWriteBtoA Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  // Who sent the invite. Nullable and additive: a row with no recorded inviter is treated as
+  // incoming by both accept and decline (see app/api/partner/route.ts PartnerState.direction).
+  invitedById  String?
+  userA        User     @relation("PartnershipUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB        User     @relation("PartnershipUserB", fields: [userBId], references: [id], onDelete: Cascade)
+
+  @@unique([userAId, userBId])
+  // Deliberate redundancy: the leading column of @@unique already covers userAId. Kept because
+  // the spec asks for an index on each side explicitly and the table is tiny.
+  @@index([userAId])
+  @@index([userBId])
 }

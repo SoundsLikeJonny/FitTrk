@@ -9,5 +9,7 @@ export interface FoodEntry {
   /** @nullable */
   amountG?: number | null;
   order: number;
+  /** @nullable */
+  coopGroupId?: string | null;
   food: Food;
 }

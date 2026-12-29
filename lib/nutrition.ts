@@ -28,6 +28,21 @@ export function calcEntryNutrition(entry: EntryData) {
   }
 }
 
+export const SEXES = ['male', 'female'] as const
+export type Sex = (typeof SEXES)[number]
+export const DEFAULT_SEX: Sex = 'male'
+
+export function isSex(value: unknown): value is Sex {
+  return typeof value === 'string' && (SEXES as readonly string[]).includes(value)
+}
+
+// Per-sex adjustment factors applied inside calcTargets. Starting defaults, not clinical
+// claims; the user can override the underlying multipliers in Settings.
+export const SEX_FACTORS: Record<Sex, { cal: number; protein: number }> = {
+  male: { cal: 1, protein: 1 },
+  female: { cal: 0.9, protein: 0.85 },
+}
+
 export interface SettingsData {
   weightLb: number
   mode: string
@@ -37,10 +52,13 @@ export interface SettingsData {
   proteinMultiplier: number
   proteinMinMultiplier: number
   fatMinMultiplier: number
+  sex?: string
 }
 
 export function calcTargets(s: SettingsData) {
-  const maintenance = s.weightLb * s.calMultiplier
+  const sex: Sex = isSex(s.sex) ? s.sex : DEFAULT_SEX
+  const f = SEX_FACTORS[sex]
+  const maintenance = s.weightLb * s.calMultiplier * f.cal
   let calorieMax: number
 
   if (s.mode === 'cut') {
@@ -51,8 +69,10 @@ export function calcTargets(s: SettingsData) {
     calorieMax = maintenance
   }
 
-  const proteinTarget = s.weightLb * s.proteinMultiplier
-  const proteinMin = s.weightLb * s.proteinMinMultiplier
+  const proteinTarget = s.weightLb * s.proteinMultiplier * f.protein
+  const proteinMin = s.weightLb * s.proteinMinMultiplier * f.protein
+  // Deliberately unscaled: fatMinMultiplier is a hormone-health floor, and scaling it down for a
+  // female profile would move in the wrong direction.
   const fatMin = s.weightLb * s.fatMinMultiplier
   const carbTarget = (calorieMax - (proteinTarget * 4 + fatMin * 9)) / 4
 

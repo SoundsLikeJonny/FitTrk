@@ -10,6 +10,7 @@ import { useGetSettings, useUpdateSettings, useGetMobileAuthMe } from '@/src/api
 import { getErrorMessage } from '@/src/api/customFetch';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
+import { isSex, DEFAULT_SEX } from '@/src/utils/macros';
 import type { UserSettings } from '@/src/api/generated/schemas';
 
 export default function SettingsScreen() {
@@ -18,6 +19,7 @@ export default function SettingsScreen() {
   const updateMutation = useUpdateSettings();
 
   const [mode, setMode] = useState('cut');
+  const [sex, setSex] = useState<'male' | 'female'>(DEFAULT_SEX);
   const [weightLb, setWeightLb] = useState('');
   const [cutDeficit, setCutDeficit] = useState('');
   const [bulkSurplus, setBulkSurplus] = useState('');
@@ -37,6 +39,7 @@ export default function SettingsScreen() {
   useEffect(() => {
     if (settings) {
       setMode(settings?.mode ?? 'cut');
+      setSex(isSex(settings?.sex) ? settings.sex : DEFAULT_SEX);
       setWeightLb(String(settings?.weightLb ?? 150));
       setCutDeficit(String(settings?.cutDeficit ?? 500));
       setBulkSurplus(String(settings?.bulkSurplus ?? 300));
@@ -54,6 +57,10 @@ export default function SettingsScreen() {
       await updateMutation.mutateAsync({
         data: {
           mode,
+          // Only sent once the row has loaded: a failed GET leaves `settings` undefined and the
+          // form seeded with DEFAULT_SEX, so an unconditional `sex` would overwrite a stored
+          // 'female' with 'male' and move her targets.
+          ...(settings ? { sex } : {}),
           weightLb: parseFloat(weightLb) || 150,
           cutDeficit: parseFloat(cutDeficit) || 500,
           bulkSurplus: parseFloat(bulkSurplus) || 300,
@@ -126,6 +133,25 @@ export default function SettingsScreen() {
               { value: 'cut', label: 'Cut', checkedColor: Colors.primary },
               { value: 'bulk', label: 'Bulk', checkedColor: Colors.primary },
               { value: 'maintain', label: 'Maintain', checkedColor: Colors.primary },
+            ]}
+            style={styles.segmented}
+            theme={{
+              colors: {
+                secondaryContainer: Colors.dark.muted,
+                onSecondaryContainer: Colors.primary,
+                onSurface: Colors.dark.foreground,
+                outline: Colors.dark.border,
+              },
+            }}
+          />
+
+          <Text style={styles.sectionTitle}>Sex</Text>
+          <SegmentedButtons
+            value={sex}
+            onValueChange={setSex}
+            buttons={[
+              { value: 'male', label: 'Male', checkedColor: Colors.primary },
+              { value: 'female', label: 'Female', checkedColor: Colors.primary },
             ]}
             style={styles.segmented}
             theme={{
@@ -251,9 +277,9 @@ export default function SettingsScreen() {
           />
 
           <Pressable
-            style={[styles.saveButton, saving && styles.disabledButton]}
+            style={[styles.saveButton, (saving || !settings) && styles.disabledButton]}
             onPress={handleSave}
-            disabled={saving}
+            disabled={saving || !settings}
           >
             {saving ? (
               <ActivityIndicator color="#fff" />

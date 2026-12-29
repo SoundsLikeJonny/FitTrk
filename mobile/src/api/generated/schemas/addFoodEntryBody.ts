@@ -6,4 +6,6 @@ export type AddFoodEntryBody = {
   multiplier?: number;
   /** @nullable */
   amountG?: number | null;
+  coop?: boolean;
+  coopGroupId?: string;
 };

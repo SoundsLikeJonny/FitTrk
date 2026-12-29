@@ -35,5 +35,16 @@ next-env.d.ts
 .cache/
 *.tmp
 
+# Subagent run artifacts
+.agents/runs/
+
+# Test output
+coverage/
+test-results/
+playwright-report/
+
+# Orval input copy
+mobile/.api/
+
 # IDE
 .idea/

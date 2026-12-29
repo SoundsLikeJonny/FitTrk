@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { FoodOwner } from './foodOwner';
 
 export interface Food {
   id: string;
@@ -17,4 +18,5 @@ export interface Food {
      * @nullable
      */
   presets?: string | null;
+  owner?: FoodOwner;
 }

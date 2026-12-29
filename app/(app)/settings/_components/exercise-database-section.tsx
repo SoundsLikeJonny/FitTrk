@@ -3,10 +3,14 @@ import { useState, useEffect, useCallback } from 'react'
 import { Plus, Search, Pencil, Trash2, X, Save, Loader2, Dumbbell } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import type { LibraryOwner } from '@/lib/library-owner'
+import { partnerRowsEditable } from '@/lib/partner'
+import type { PartnerState } from '@/lib/partner'
 
 interface Exercise {
   id: string; name: string; bodyPart: string; category: string; weightType: string
   restSeconds: number; defaultSets: number; defaultReps: number; isCustom: boolean
+  owner: LibraryOwner
 }
 interface FormState {
   name: string; bodyPart: string; category: string; weightType: string
@@ -57,6 +61,8 @@ export function ExerciseDatabaseSection() {
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [partnership, setPartnership] = useState<PartnerState | null>(null)
+  const [partnershipLoaded, setPartnershipLoaded] = useState(false)
 
   const fetchExercises = useCallback(async () => {
     setLoading(true)
@@ -65,6 +71,22 @@ export function ExerciseDatabaseSection() {
     setLoading(false)
   }, [])
   useEffect(() => { fetchExercises() }, [fetchExercises])
+
+  // Fail closed: while this is in flight, or if it fails, partner rows render without controls.
+  const fetchPartnership = useCallback(async () => {
+    try {
+      const res = await fetch('/api/partner')
+      if (res.ok) setPartnership((await res.json())?.partnership ?? null)
+    } catch {
+      setPartnership(null)
+    } finally {
+      setPartnershipLoaded(true)
+    }
+  }, [])
+  useEffect(() => { fetchPartnership() }, [fetchPartnership])
+
+  const editable = (owner: LibraryOwner) =>
+    owner === 'mine' || (owner === 'partner' && partnerRowsEditable(partnership))
 
   const toPayload = () => ({
     name: form.name.trim(),
@@ -110,7 +132,7 @@ export function ExerciseDatabaseSection() {
   })
 
   return (
-    <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
+    <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }} data-partnership-loaded={partnershipLoaded ? 'true' : 'false'}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Dumbbell className="w-4 h-4 text-primary" />
@@ -147,15 +169,15 @@ export function ExerciseDatabaseSection() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5">
                 <p className="text-sm font-medium truncate">{e.name}</p>
-                <span className={cn('text-[9px] px-1 py-0.5 rounded-full font-medium shrink-0 capitalize', e.isCustom ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
-                  {e.isCustom ? 'Custom' : 'DB'}
+                <span className={cn('text-[9px] px-1 py-0.5 rounded-full font-medium shrink-0 capitalize', e.owner === 'mine' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
+                  {e.owner === 'mine' ? 'Custom' : e.owner === 'partner' ? 'Partner' : 'DB'}
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground capitalize">
                 {e.bodyPart} · {e.category} · {e.weightType} · {e.defaultSets}×{e.defaultReps} · {e.restSeconds}s rest
               </p>
             </div>
-            {e.isCustom && (
+            {editable(e.owner) && (
               <>
                 <button onClick={() => openEdit(e)} className="p-1.5 text-muted-foreground hover:text-primary" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>
                 <button onClick={() => remove(e)} className="p-1.5 text-muted-foreground hover:text-destructive" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>

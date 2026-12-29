@@ -3,10 +3,13 @@ import { useState, useEffect, useCallback } from 'react'
 import { Plus, Search, Pencil, Trash2, X, Save, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import type { LibraryOwner } from '@/lib/library-owner'
+import { partnerRowsEditable } from '@/lib/partner'
+import type { PartnerState } from '@/lib/partner'
 
 interface Food {
   id: string; name: string; amountG: number; cal: number; fatG: number; carbG: number; proteinG: number;
-  typicalG: number; isCustom: boolean; presets: string | null
+  typicalG: number; isCustom: boolean; presets: string | null; owner: LibraryOwner
 }
 interface FormState { name: string; amountG: string; cal: string; fatG: string; carbG: string; proteinG: string; typicalG: string }
 
@@ -34,12 +37,30 @@ export function FoodsView() {
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
   const [dupes, setDupes] = useState<Food[] | null>(null)
+  const [partnership, setPartnership] = useState<PartnerState | null>(null)
+  const [partnershipLoaded, setPartnershipLoaded] = useState(false)
 
   const fetchFoods = useCallback(async () => {
     const res = await fetch('/api/foods')
     if (res.ok) setFoods(await res.json())
   }, [])
   useEffect(() => { fetchFoods() }, [fetchFoods])
+
+  // Fail closed: while this is in flight, or if it fails, partner rows render without controls.
+  const fetchPartnership = useCallback(async () => {
+    try {
+      const res = await fetch('/api/partner')
+      if (res.ok) setPartnership((await res.json())?.partnership ?? null)
+    } catch {
+      setPartnership(null)
+    } finally {
+      setPartnershipLoaded(true)
+    }
+  }, [])
+  useEffect(() => { fetchPartnership() }, [fetchPartnership])
+
+  const editable = (owner: LibraryOwner) =>
+    owner === 'mine' || (owner === 'partner' && partnerRowsEditable(partnership))
 
   const toPayload = (force: boolean) => ({
     name: form.name.trim(),
@@ -87,7 +108,7 @@ export function FoodsView() {
   const filtered = foods.filter(f => f.name.toLowerCase().includes(search.toLowerCase()))
 
   return (
-    <div className="max-w-lg mx-auto px-4 pt-4">
+    <div className="max-w-lg mx-auto px-4 pt-4" data-partnership-loaded={partnershipLoaded ? 'true' : 'false'}>
       <h1 className="font-display font-bold text-xl mb-4">Foods</h1>
       <div className="flex gap-2 mb-4">
         <div className="flex-1 relative">
@@ -105,15 +126,15 @@ export function FoodsView() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <p className="font-medium text-sm truncate">{f.name}</p>
-                <span className={cn('text-[10px] px-1.5 py-0.5 rounded-full font-medium shrink-0', f.isCustom ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary')}>
-                  {f.isCustom ? 'Custom' : 'Database'}
+                <span className={cn('text-[10px] px-1.5 py-0.5 rounded-full font-medium shrink-0', f.owner === 'starter' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
+                  {f.owner === 'mine' ? 'Custom' : f.owner === 'partner' ? 'Partner' : 'Database'}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
                 {Math.round(f.typicalG)}g · {Math.round((f.cal / (f.amountG || 1)) * f.typicalG)} cal · {Math.round((f.proteinG / (f.amountG || 1)) * f.typicalG)}g P
               </p>
             </div>
-            {f.isCustom && (
+            {editable(f.owner) && (
               <>
                 <button onClick={() => openEdit(f)} className="p-2 text-muted-foreground hover:text-primary" title="Edit"><Pencil className="w-4 h-4" /></button>
                 <button onClick={() => remove(f)} className="p-2 text-muted-foreground hover:text-destructive" title="Delete"><Trash2 className="w-4 h-4" /></button>

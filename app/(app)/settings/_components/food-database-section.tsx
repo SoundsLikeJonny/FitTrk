@@ -3,10 +3,13 @@ import { useState, useEffect, useCallback } from 'react'
 import { Plus, Search, Pencil, Trash2, X, Save, Loader2, Database } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import type { LibraryOwner } from '@/lib/library-owner'
+import { partnerRowsEditable } from '@/lib/partner'
+import type { PartnerState } from '@/lib/partner'
 
 interface Food {
   id: string; name: string; amountG: number; cal: number; fatG: number; carbG: number; proteinG: number;
-  typicalG: number; isCustom: boolean; presets: string | null
+  typicalG: number; isCustom: boolean; presets: string | null; owner: LibraryOwner
 }
 interface FormState { name: string; amountG: string; cal: string; fatG: string; carbG: string; proteinG: string; typicalG: string }
 
@@ -37,6 +40,8 @@ export function FoodDatabaseSection() {
   const [saving, setSaving] = useState(false)
   const [dupes, setDupes] = useState<Food[] | null>(null)
   const [loading, setLoading] = useState(true)
+  const [partnership, setPartnership] = useState<PartnerState | null>(null)
+  const [partnershipLoaded, setPartnershipLoaded] = useState(false)
 
   const fetchFoods = useCallback(async () => {
     setLoading(true)
@@ -45,6 +50,22 @@ export function FoodDatabaseSection() {
     setLoading(false)
   }, [])
   useEffect(() => { fetchFoods() }, [fetchFoods])
+
+  // Fail closed: while this is in flight, or if it fails, partner rows render without controls.
+  const fetchPartnership = useCallback(async () => {
+    try {
+      const res = await fetch('/api/partner')
+      if (res.ok) setPartnership((await res.json())?.partnership ?? null)
+    } catch {
+      setPartnership(null)
+    } finally {
+      setPartnershipLoaded(true)
+    }
+  }, [])
+  useEffect(() => { fetchPartnership() }, [fetchPartnership])
+
+  const editable = (owner: LibraryOwner) =>
+    owner === 'mine' || (owner === 'partner' && partnerRowsEditable(partnership))
 
   const toPayload = (force: boolean) => ({
     name: form.name.trim(),
@@ -90,9 +111,11 @@ export function FoodDatabaseSection() {
   const close = () => { if (saving) return; setOpen(false); setDupes(null) }
 
   const filtered = foods.filter(f => f.name.toLowerCase().includes(search.toLowerCase()))
+  const ownCount = foods.filter(f => f.owner === 'mine').length
+  const partnerCount = foods.filter(f => f.owner === 'partner').length
 
   return (
-    <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
+    <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }} data-partnership-loaded={partnershipLoaded ? 'true' : 'false'}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Database className="w-4 h-4 text-primary" />
@@ -103,7 +126,12 @@ export function FoodDatabaseSection() {
         </button>
       </div>
       <p className="text-xs text-muted-foreground -mt-1">
-        Manually add foods or edit nutrition data. {foods.length} foods in your database.
+        Manually add foods or edit nutrition data.{' '}
+        <span>
+          {partnerCount === 0
+            ? `${ownCount} foods in your database.`
+            : `${foods.length} foods available.`}
+        </span>
       </p>
 
       <div className="relative">
@@ -122,13 +150,13 @@ export function FoodDatabaseSection() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5">
                 <p className="text-sm font-medium truncate">{f.name}</p>
-                <span className={cn('text-[9px] px-1 py-0.5 rounded-full font-medium shrink-0', f.isCustom ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary')}>
-                  {f.isCustom ? 'Custom' : 'DB'}
+                <span className={cn('text-[9px] px-1 py-0.5 rounded-full font-medium shrink-0', f.owner === 'starter' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
+                  {f.owner === 'mine' ? 'Custom' : f.owner === 'partner' ? 'Partner' : 'DB'}
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground">{Math.round(f.typicalG)}g · {calPerTypical(f)} cal · {proteinPerTypical(f)}g P</p>
             </div>
-            {f.isCustom && (
+            {editable(f.owner) && (
               <>
                 <button onClick={() => openEdit(f)} className="p-1.5 text-muted-foreground hover:text-primary" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>
                 <button onClick={() => remove(f)} className="p-1.5 text-muted-foreground hover:text-destructive" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>

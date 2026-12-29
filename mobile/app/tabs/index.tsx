@@ -11,7 +11,15 @@ import { getErrorMessage } from '@/src/api/customFetch';
 import type { FoodEntry } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { calcEntryMacros, calcDayTotals, calcTargets } from '@/src/utils/macros';
-import { MACROS } from '@/src/types';
+import { MACROS, type MacroInfo } from '@/src/types';
+
+const TARGET_KEY = { protein: 'proteinTarget', carbs: 'carbTarget', fat: 'fatMin' } as const;
+
+type MacroTargetKey = keyof typeof TARGET_KEY;
+
+// filter() alone does not narrow m.key, so the predicate is explicit: TARGET_KEY is total over
+// the three non-calorie macros and indexing it with a MacroKey would not type-check.
+const isMacroTarget = (m: MacroInfo): m is MacroInfo & { key: MacroTargetKey } => m.key !== 'cal';
 
 function todayStr() {
   const d = new Date();
@@ -22,14 +30,17 @@ export default function TodayScreen() {
   const router = useRouter();
   const dateStr = todayStr();
   const { data: dailyLog, isLoading, refetch, error: logError } = useGetDailyLog({ date: dateStr });
-  const { data: settings } = useGetSettings();
+  const { data: settings, refetch: refetchSettings } = useGetSettings();
   const deleteMutation = useDeleteFoodEntry();
   const [refreshing, setRefreshing] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       refetch();
-    }, [refetch]),
+      // Settings are refetched too: a sex change made on the Settings tab must reach this card
+      // on focus rather than waiting for the tab to remount.
+      refetchSettings();
+    }, [refetch, refetchSettings]),
   );
 
   const entries = dailyLog?.entries ?? [];
@@ -117,31 +128,31 @@ export default function TodayScreen() {
           <View style={styles.summaryCard}>
             <View style={styles.calRow}>
               <Text style={styles.calNumber}>{totals.cal}</Text>
-              <Text style={styles.calLabel}> / {targets.cal} kcal</Text>
+              <Text style={styles.calLabel}> / {targets.calorieMax} kcal</Text>
             </View>
             <View style={styles.progressBarContainer}>
               <View
                 style={[
                   styles.progressBarFill,
-                  { width: `${Math.min(100, targets.cal > 0 ? (totals.cal / targets.cal) * 100 : 0)}%` },
+                  { width: `${Math.min(100, targets.calorieMax > 0 ? (totals.cal / targets.calorieMax) * 100 : 0)}%` },
                 ]}
               />
             </View>
             <View style={styles.macroRow}>
-              {MACROS.filter((m) => m.key !== 'cal').map((m) => (
+              {MACROS.filter(isMacroTarget).map((m) => (
                 <View key={m.key} style={styles.macroItem}>
                   <Text style={styles.macroLabel}>{m.label}</Text>
                   <Text style={[styles.macroValue, { color: m.color }]}>
                     {totals[m.key]}g
                   </Text>
-                  <Text style={styles.macroTarget}>/ {targets[m.key]}g</Text>
+                  <Text style={styles.macroTarget}>/ {targets[TARGET_KEY[m.key]]}g</Text>
                   <View style={styles.macroBar}>
                     <View
                       style={[
                         styles.macroBarFill,
                         {
                           backgroundColor: m.color,
-                          width: `${Math.min(100, targets[m.key] > 0 ? (totals[m.key] / targets[m.key]) * 100 : 0)}%`,
+                          width: `${Math.min(100, targets[TARGET_KEY[m.key]] > 0 ? (totals[m.key] / targets[TARGET_KEY[m.key]]) * 100 : 0)}%`,
                         },
                       ]}
                     />
