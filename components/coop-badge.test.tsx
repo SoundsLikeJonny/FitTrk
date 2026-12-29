@@ -73,4 +73,26 @@ describe('CoopBadge', () => {
     expect(lucideImport).toBeTruthy()
     expect(lucideImport).not.toContain('Users')
   })
+
+  it('is imported by the mobile history screen instead of being duplicated there', () => {
+    const mobileHistorySource = readSource('mobile/app/tabs/history.tsx')
+
+    expect(mobileHistorySource).toContain("import { CoopBadge } from '@/src/components/CoopBadge'")
+    expect(mobileHistorySource).toContain('<CoopBadge />')
+    expect(mobileHistorySource).toContain('session?.coopSessionId ?')
+    expect(mobileHistorySource).not.toContain('function CoopBadge')
+  })
+
+  it('ships a mobile component that is presentational and token-only', () => {
+    const source = readSource('mobile/src/components/CoopBadge.tsx')
+
+    expect(source).toContain('export function CoopBadge')
+    expect(source).toContain('Shared')
+    expect(source).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    expect(source).not.toMatch(/rgba?\(/i)
+    expect(source).not.toContain('window.')
+    expect(source).not.toContain('localStorage')
+    expect(source).not.toContain('Date.now(')
+    expect(source).not.toContain('Math.random(')
+  })
 })
