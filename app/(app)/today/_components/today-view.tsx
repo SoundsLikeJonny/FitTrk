@@ -1,7 +1,9 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save } from 'lucide-react'
+import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save, Users } from 'lucide-react'
+import { Switch } from '@/components/ui/switch'
 import { calcEntryNutrition, calcTargets } from '@/lib/nutrition'
+import type { PartnerState } from '@/lib/partner'
 import { cn, localDateStr } from '@/lib/utils'
 import Link from 'next/link'
 import { MacroBar } from './macro-bar'
@@ -10,7 +12,19 @@ interface FoodItem {
   id: string; name: string; amountG: number; cal: number; fatG: number; carbG: number; proteinG: number; typicalG: number; presets: string | null
 }
 interface Entry {
-  id: string; foodId: string; multiplier: number; amountG: number | null; order: number; food: FoodItem
+  id: string; foodId: string; multiplier: number; amountG: number | null; order: number; coopGroupId: string | null; food: FoodItem
+}
+
+function CoopBadge() {
+  return (
+    <span
+      data-coop-badge="true"
+      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+    >
+      <Users className="w-3 h-3" aria-hidden="true" />
+      Shared
+    </span>
+  )
 }
 
 export function TodayView() {
@@ -30,6 +44,8 @@ export function TodayView() {
   const [weightInput, setWeightInput] = useState('')
   const [editingEntry, setEditingEntry] = useState<Entry | null>(null)
   const [detailEntry, setDetailEntry] = useState<Entry | null>(null)
+  const [partnership, setPartnership] = useState<PartnerState | null>(null)
+  const [coop, setCoop] = useState(false)
   const searchListRef = useRef<HTMLDivElement>(null)
 
   const fetchData = useCallback(async () => {
@@ -46,25 +62,39 @@ export function TodayView() {
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  const addEntry = async (food: FoodItem, mult = 1, amountG?: number) => {
+  useEffect(() => {
+    let active = true
+    fetch('/api/partner')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => { if (active) setPartnership(data?.partnership ?? null) })
+      .catch(() => { if (active) setPartnership(null) })
+    return () => { active = false }
+  }, [])
+
+  const addEntry = async (food: FoodItem, mult = 1, amountG?: number, coop = false) => {
     await fetch('/api/daily-log', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date, foodId: food.id, multiplier: mult, amountG: amountG ?? null }),
+      body: JSON.stringify({ date, foodId: food.id, multiplier: mult, amountG: amountG ?? null, ...(coop ? { coop: true } : {}) }),
     })
-    setShowAdd(false); setSearch(''); setSelectedFood(null); setMultInput('1'); setWeightInput(''); setEditingEntry(null); fetchData()
+    setShowAdd(false); setSearch(''); setSelectedFood(null); setMultInput('1'); setWeightInput(''); setEditingEntry(null); setCoop(false); fetchData()
   }
 
   const selectFood = (f: FoodItem) => {
     setSelectedFood(f)
     setMultInput('1')
     setWeightInput(String(f.typicalG))
+    setCoop(false)
+  }
+
+  const closeAddSheet = () => {
+    setShowAdd(false); setSelectedFood(null); setEditingEntry(null); setCoop(false)
   }
 
   const confirmAdd = () => {
     if (!selectedFood) return
     const mult = parseFloat(multInput) || 1
     const weight = parseFloat(weightInput) || selectedFood.typicalG
-    addEntry(selectedFood, mult, weight)
+    addEntry(selectedFood, mult, weight, coop)
   }
 
   const startEdit = (entry: Entry) => {
@@ -138,7 +168,10 @@ export function TodayView() {
           return (
             <button key={e.id} onClick={() => setDetailEntry(e)} className="w-full text-left bg-card rounded-xl p-3 flex items-center justify-between" style={{ boxShadow: 'var(--shadow-sm)' }}>
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
+                  {e.coopGroupId ? <CoopBadge /> : null}
+                </div>
                 <p className="text-xs text-muted-foreground">
                   {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e?.amountG ?? e?.food?.typicalG ?? 0)}g · {Math.round(n.cal)} cal · {Math.round(n.proteinG)}g P
                 </p>
@@ -186,17 +219,17 @@ export function TodayView() {
         )
       })()}
       {showAdd && (
-        <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => { setShowAdd(false); setSelectedFood(null); setEditingEntry(null) }}>
+        <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={closeAddSheet}>
           <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
             {selectedFood ? (
               <div className="p-4 pb-6 space-y-4 overflow-y-auto">
                 <div className="flex items-center gap-2">
-                  <button onClick={() => { if (editingEntry) { setShowAdd(false); setSelectedFood(null); setEditingEntry(null) } else setSelectedFood(null) }} className="p-1 rounded-lg hover:bg-accent"><ChevronLeft className="w-5 h-5" /></button>
+                  <button onClick={() => { if (editingEntry) closeAddSheet(); else setSelectedFood(null) }} className="p-1 rounded-lg hover:bg-accent"><ChevronLeft className="w-5 h-5" /></button>
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-sm truncate">{selectedFood.name}</p>
                     <p className="text-xs text-muted-foreground">{Math.round(selectedFood.typicalG)}g typical · {Math.round((selectedFood.cal / (selectedFood.amountG || 1)) * selectedFood.typicalG)} cal</p>
                   </div>
-                  <button onClick={() => { setShowAdd(false); setSelectedFood(null); setEditingEntry(null) }}><X className="w-5 h-5 text-muted-foreground" /></button>
+                  <button onClick={closeAddSheet}><X className="w-5 h-5 text-muted-foreground" /></button>
                 </div>
                 <div>
                   <label className="text-xs text-muted-foreground">Multiplier</label>
@@ -214,6 +247,12 @@ export function TodayView() {
                     className="w-full mt-1 rounded-lg border border-input bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
                   <p className="text-[10px] text-muted-foreground mt-1">Defaults to typical serving ({Math.round(selectedFood.typicalG)}g)</p>
                 </div>
+                {partnership?.status === 'accepted' && !editingEntry && (
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="coop-share" id="coop-share-label" className="text-sm">Share with partner</label>
+                    <Switch id="coop-share" aria-labelledby="coop-share-label" checked={coop} onCheckedChange={setCoop} />
+                  </div>
+                )}
                 {(() => {
                   const n = calcEntryNutrition({ multiplier: parseFloat(multInput) || 1, amountG: parseFloat(weightInput) || selectedFood.typicalG, food: selectedFood })
                   return (
@@ -232,7 +271,7 @@ export function TodayView() {
                 <div className="p-4 border-b border-border flex items-center gap-2">
                   <Search className="w-4 h-4 text-muted-foreground" />
                   <input autoFocus type="text" placeholder="Search foods..." value={search} onChange={e => setSearch(e.target.value)} className="flex-1 bg-transparent text-sm focus:outline-none" />
-                  <button onClick={() => { setShowAdd(false); setEditingEntry(null) }}><X className="w-5 h-5 text-muted-foreground" /></button>
+                  <button onClick={closeAddSheet}><X className="w-5 h-5 text-muted-foreground" /></button>
                 </div>
                 <div ref={searchListRef} className="overflow-y-auto flex-1 p-2 pb-32" style={{ WebkitOverflowScrolling: 'touch' }}>
                   {filteredFoods.map(f => (

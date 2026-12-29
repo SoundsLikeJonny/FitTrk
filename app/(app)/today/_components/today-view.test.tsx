@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { AnchorHTMLAttributes, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 vi.mock('next/link', () => ({
   default: ({
@@ -69,15 +69,48 @@ const settings = {
   sex: 'male',
 }
 
+const foods = [dailyLog.entries[0].food]
+
+const accepted = {
+  partnerId: 'u2',
+  partnerName: 'Wife',
+  status: 'accepted',
+  direction: 'incoming',
+  canWritePartnerLibrary: true,
+  partnerCanWriteMyLibrary: true,
+}
+
+function dispatcher(partnership: unknown, log: typeof dailyLog = dailyLog) {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.startsWith('/api/daily-log')) {
+      // POST /api/daily-log answers with a single FoodEntry (app/api/daily-log/route.ts:96), not the
+      // whole log, so the mock must not hand the component a log-shaped body for a write.
+      if (init?.method === 'POST') return jsonResponse(log.entries[0])
+      return jsonResponse(log)
+    }
+    if (url === '/api/settings') return jsonResponse(settings)
+    if (url === '/api/foods') return jsonResponse(foods)
+    if (url === '/api/partner') return jsonResponse({ partnership })
+    return jsonResponse({})
+  }
+}
+
+function mockPartner(partnership: unknown) {
+  fetchMock.mockImplementation(dispatcher(partnership))
+}
+
+function logWith(coopGroupId: string | null) {
+  return { ...dailyLog, entries: [{ ...dailyLog.entries[0], coopGroupId }] }
+}
+
+function mockLog(coopGroupId: string | null) {
+  fetchMock.mockImplementation(dispatcher(null, logWith(coopGroupId)))
+}
+
 beforeEach(() => {
   fetchMock.mockReset()
-  fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
-    const url = String(input)
-    if (url.startsWith('/api/daily-log')) return jsonResponse(dailyLog)
-    if (url === '/api/settings') return jsonResponse(settings)
-    if (url === '/api/foods') return jsonResponse([])
-    return jsonResponse({})
-  })
+  fetchMock.mockImplementation(dispatcher(null))
   vi.stubGlobal('fetch', fetchMock)
 })
 
@@ -89,6 +122,61 @@ function barRow(label: string) {
   const row = screen.getByText(label).closest('[data-state]')
   if (!(row instanceof HTMLElement)) throw new Error(`no bar row for ${label}`)
   return row
+}
+
+function postBody() {
+  const call = fetchMock.mock.calls.find(
+    ([input, init]) =>
+      String(input) === '/api/daily-log' && (init as RequestInit | undefined)?.method === 'POST',
+  )
+  if (!call) throw new Error('no POST /api/daily-log')
+  return JSON.parse(String((call[1] as RequestInit).body))
+}
+
+async function openAddSheet() {
+  fireEvent.click(await screen.findByRole('button', { name: /Add Food/ }))
+  // 'Chicken' names both the logged row and the food-list row, so pick the list row: it is the
+  // one wrapped in the sheet's clickable `cursor-pointer` div.
+  const matches = await screen.findAllByText('Chicken')
+  const row = matches.find((el) => el.closest('.cursor-pointer'))
+  if (!row) throw new Error('no Chicken row in the food list')
+  fireEvent.click(row)
+}
+
+function shareSwitch() {
+  return screen.getByRole('switch', { name: 'Share with partner' })
+}
+
+function partnerCalls() {
+  return fetchMock.mock.calls.filter(([input]) => String(input) === '/api/partner')
+}
+
+function addSheet() {
+  const el = document.querySelector('.fixed.inset-0')
+  if (!(el instanceof HTMLElement)) throw new Error('no add-sheet backdrop')
+  return el
+}
+
+function iconButton(icon: string) {
+  const svg = addSheet().querySelector(`.lucide-${icon}`)
+  const btn = svg?.closest('button')
+  if (!(btn instanceof HTMLElement)) throw new Error(`no ${icon} button in the add sheet`)
+  return btn
+}
+
+// The sheet holds two number inputs: the multiplier field first, the weight field second.
+function weightSpinbutton() {
+  const input = within(addSheet()).getAllByRole('spinbutton').at(-1)
+  if (!(input instanceof HTMLInputElement)) throw new Error('no weight spinbutton')
+  return input
+}
+
+// The header's next-day control precedes the entry list in document order, so it is the first
+// chevron-right in the tree.
+function nextDayButton() {
+  const btn = document.querySelector('.lucide-chevron-right')?.closest('button')
+  if (!(btn instanceof HTMLElement)) throw new Error('no next-day button')
+  return btn
 }
 
 describe('TodayView — protein minimum', () => {
@@ -143,5 +231,328 @@ describe('TodayView — other bars unchanged', () => {
     for (const label of ['Calories', 'Fat (g) min', 'Carbs (g)']) {
       expect(barRow(label).textContent).not.toContain('(min')
     }
+  })
+})
+
+describe('TodayView — share toggle', () => {
+  it('renders one Share with partner switch for an accepted partnership', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    expect(screen.getAllByRole('switch', { name: 'Share with partner' })).toHaveLength(1)
+  })
+
+  it('names the switch explicitly with aria-labelledby', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    const sw = screen.getByRole('switch', { name: 'Share with partner' })
+    expect(sw).toHaveAttribute('aria-labelledby', 'coop-share-label')
+    expect(document.getElementById('coop-share-label')?.textContent).toBe('Share with partner')
+  })
+
+  it('sits after the Weight (g) input and before the nutrition preview', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    // Anchored on the input itself, not on its label, so a control wedged between the two fails.
+    const weight = weightSpinbutton()
+    expect(weight).toHaveValue(100)
+    const preview = screen.getByText('cal').closest('.grid')
+    if (!(preview instanceof HTMLElement)) throw new Error('no nutrition preview grid')
+    const sw = shareSwitch()
+
+    expect(weight.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(sw.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('is unchecked on first render', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    expect(shareSwitch()).not.toBeChecked()
+  })
+
+  it('returns to unchecked after the sheet is closed and reopened', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    const sw = shareSwitch()
+    fireEvent.click(sw)
+    expect(sw).toBeChecked()
+
+    const backdrop = sw.closest('.fixed')
+    if (!(backdrop instanceof HTMLElement)) throw new Error('no sheet backdrop')
+    fireEvent.click(backdrop)
+
+    await openAddSheet()
+    expect(shareSwitch()).not.toBeChecked()
+  })
+
+  it('resets the toggle when the sheet is closed by any of its close controls', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+
+    const closePaths: Array<[string, () => void]> = [
+      ['backdrop', () => fireEvent.click(addSheet())],
+      ['header X', () => fireEvent.click(iconButton('x'))],
+      ['back chevron', () => fireEvent.click(iconButton('chevron-left'))],
+      [
+        'list X',
+        () => {
+          fireEvent.click(iconButton('chevron-left'))
+          fireEvent.click(iconButton('x'))
+        },
+      ],
+    ]
+
+    for (const [name, close] of closePaths) {
+      await openAddSheet()
+      fireEvent.click(shareSwitch())
+      expect(shareSwitch(), name).toBeChecked()
+
+      close()
+      await waitFor(() => expect(screen.queryByRole('switch'), name).toBeNull())
+
+      await openAddSheet()
+      expect(shareSwitch(), name).not.toBeChecked()
+
+      fireEvent.click(addSheet())
+      await waitFor(() => expect(screen.queryByRole('switch'), name).toBeNull())
+    }
+  })
+
+  it('renders no switch without a partnership', async () => {
+    mockPartner(null)
+    render(<TodayView />)
+    await openAddSheet()
+
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('renders no switch while the partnership is pending', async () => {
+    mockPartner({ ...accepted, status: 'pending' })
+    render(<TodayView />)
+    await openAddSheet()
+
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('renders no switch when the partnership is declined', async () => {
+    mockPartner({ ...accepted, status: 'declined' })
+    render(<TodayView />)
+    await openAddSheet()
+
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('renders no switch and no crash when the partner fetch rejects', async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith('/api/daily-log')) return jsonResponse(dailyLog)
+      if (url === '/api/settings') return jsonResponse(settings)
+      if (url === '/api/foods') return jsonResponse(foods)
+      if (url === '/api/partner') throw new TypeError('Failed to fetch')
+      return jsonResponse({})
+    })
+
+    render(<TodayView />)
+    await openAddSheet()
+
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByRole('button', { name: /Add to Log/ })).toBeInTheDocument()
+  })
+
+  it('renders no switch in edit mode', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+
+    fireEvent.click(await screen.findByText('Chicken'))
+    fireEvent.click(await screen.findByRole('button', { name: /Edit/ }))
+
+    expect(screen.getByText('Save Changes')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('reads the partnership exactly once per mount', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([input]) => String(input) === '/api/partner'),
+      ).toHaveLength(1),
+    )
+  })
+
+  it('does not refetch the partnership when the date changes', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    await waitFor(() => expect(partnerCalls()).toHaveLength(1))
+
+    const before = screen.getByRole('heading', { level: 1 }).textContent
+    fireEvent.click(nextDayButton())
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1 }).textContent).not.toBe(before),
+    )
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([input]) =>
+          String(input).startsWith('/api/daily-log?date='),
+        ).length,
+      ).toBeGreaterThan(1),
+    )
+
+    expect(partnerCalls()).toHaveLength(1)
+  })
+})
+
+describe('TodayView — coop request shape', () => {
+  it('sends coop: true when the toggle is on', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    fireEvent.click(shareSwitch())
+    fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
+
+    await waitFor(() => expect(postBody().coop).toBe(true))
+  })
+
+  it('omits the coop key when the toggle is untouched', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
+
+    await waitFor(() => expect('coop' in postBody()).toBe(false))
+  })
+
+  it('still sends date, foodId, multiplier and amountG in both cases', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
+    await waitFor(() => expect(postBody()).toBeTruthy())
+
+    const off = postBody()
+    expect(off.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(off.foodId).toBe('f1')
+    expect(off.multiplier).toBe(1)
+    expect(off.amountG).toBe(100)
+
+    cleanup()
+    fetchMock.mockClear()
+
+    render(<TodayView />)
+    await openAddSheet()
+
+    fireEvent.click(shareSwitch())
+    fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
+    await waitFor(() => expect(postBody()).toBeTruthy())
+
+    const on = postBody()
+    expect(on.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(on.foodId).toBe('f1')
+    expect(on.multiplier).toBe(1)
+    expect(on.amountG).toBe(100)
+  })
+})
+
+describe('TodayView — shared badge', () => {
+  it('renders a Shared badge for an entry with a coopGroupId', async () => {
+    mockLog('g1')
+    render(<TodayView />)
+
+    expect((await screen.findByText('Shared')).textContent).toBe('Shared')
+  })
+
+  it('renders no Shared badge for an entry without a coopGroupId', async () => {
+    mockLog(null)
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(screen.queryByText('Shared')).toBeNull()
+  })
+
+  it('builds the badge from design tokens only', async () => {
+    mockLog('g1')
+    render(<TodayView />)
+
+    const className = (await screen.findByText('Shared')).className
+    expect(className).toContain('border-border')
+    expect(className).toContain('text-muted-foreground')
+    expect(className).not.toContain('bg-card')
+    expect(className).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    expect(className).not.toMatch(/rgba?\(/i)
+  })
+
+  it('hides the badge icon from assistive tech', async () => {
+    mockLog('g1')
+    render(<TodayView />)
+
+    const badge = await screen.findByText('Shared')
+    expect(badge.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    expect(badge.textContent).toBe('Shared')
+  })
+})
+
+describe('TodayView — no-partner degrade', () => {
+  it('shows no badge and no error when the route degrades to a single row', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, logWith(null)))
+
+    render(<TodayView />)
+    await openAddSheet()
+
+    fireEvent.click(shareSwitch())
+    fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
+
+    await waitFor(() => expect(postBody().coop).toBe(true))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Add to Log/ })).toBeNull())
+    expect(screen.queryByText('Shared')).toBeNull()
+    expect(screen.queryByText(/failed|error/i)).toBeNull()
+  })
+})
+
+describe('TodayView — source', () => {
+  it('declares coopGroupId on Entry alongside the existing fields', () => {
+    expect(todayViewSource).toContain('coopGroupId: string | null')
+    for (const field of [
+      'id: string',
+      'foodId: string',
+      'multiplier: number',
+      'amountG: number | null',
+      'order: number',
+      'food: FoodItem',
+    ]) {
+      expect(todayViewSource).toContain(field)
+    }
+  })
+
+  it('keeps the new state deterministic and free of browser globals', () => {
+    expect(todayViewSource).not.toContain('Date.now(')
+    expect(todayViewSource).not.toContain('Math.random(')
+    expect(todayViewSource).not.toContain('window.')
+    expect(todayViewSource).not.toContain('localStorage')
+    expect(todayViewSource).toContain('useState<PartnerState | null>(null)')
+    expect(todayViewSource).toContain('const [coop, setCoop] = useState(false)')
+  })
+
+  it('resets the coop toggle inside the shared close helper', () => {
+    const helper = todayViewSource.match(/const closeAddSheet = \(\) => \{[\s\S]*?\n  \}/)?.[0] ?? ''
+    expect(helper).toContain('setShowAdd(false)')
+    expect(helper).toContain('setCoop(false)')
+    // one definition plus four close controls: backdrop, header X, back chevron, list X
+    expect(todayViewSource.match(/closeAddSheet/g) ?? []).toHaveLength(5)
   })
 })

@@ -6,7 +6,7 @@
 | T2 | Partner invite/accept/per-direction permission API and Settings partner section | T1 | done | `.agents/specs/T2.md` |
 | T3 | Shared library reads: `usableBy` includes accepted partner rows | T1, T2 | done | `.agents/specs/T3.md` |
 | T4 | Shared library writes: per-direction `canWrite` in `writeGuard` | T1, T2, T3 | done | `.agents/specs/T4.md` |
-| T5 | Co-op meal: `FoodEntry` twin link, mirror-on-write, propagation | T1, T2, T3 | todo | - |
+| T5 | Co-op meal: `FoodEntry` twin link, mirror-on-write, propagation | T1, T2, T3 | done | `.agents/specs/T5.md` |
 | T6 | Co-op meal UI: share toggle and shared badge on Today | T5 | todo | - |
 | T7 | Live co-op session: `WorkoutSession` twin link, partner join, 409 rework in `app/api/sessions/route.ts` | T1, T2, T3 | todo | - |
 | T8 | Co-op workout UI: shared badge in history and session list | T7 | todo | - |
