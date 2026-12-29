@@ -1,11 +1,12 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Plus, Timer, Square, ChevronLeft, ChevronUp, ChevronDown, X, Trash2, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
 const REST_PRESETS = [30, 60, 90, 120, 180]
+const POLL_INTERVAL_MS = 3000
 
 export function SessionView({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState<any>(null)
@@ -21,12 +22,40 @@ export function SessionView({ sessionId }: { sessionId: string }) {
   const [templateChanged, setTemplateChanged] = useState(false)
   const router = useRouter()
 
+  const requestRef = useRef<AbortController | null>(null)
+  const inFlightRef = useRef(false)
+  const [notFound, setNotFound] = useState(false)
+
   const fetchSession = useCallback(async () => {
-    const res = await fetch(`/api/sessions/${sessionId}`)
-    if (res.ok) setSession(await res.json())
+    requestRef.current?.abort()
+    const controller = new AbortController()
+    requestRef.current = controller
+    inFlightRef.current = true
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}`, { signal: controller.signal })
+      if (res.ok) setSession(await res.json())
+      else if (res.status === 404) setNotFound(true)
+    } catch {
+      // A superseded, aborted or failed request keeps the last rendered session.
+    } finally {
+      if (requestRef.current === controller) inFlightRef.current = false
+    }
   }, [sessionId])
 
   useEffect(() => { fetchSession() }, [fetchSession])
+  useEffect(() => () => { requestRef.current?.abort() }, [])
+
+  const finished = Boolean(session?.finishedAt)
+  useEffect(() => {
+    if (finished || notFound) return
+    // Skip a tick while a request is still in flight: aborting it would starve a poll slower than
+    // the interval and live updates would never land.
+    const i = setInterval(() => {
+      if (inFlightRef.current) return
+      fetchSession()
+    }, POLL_INTERVAL_MS)
+    return () => clearInterval(i)
+  }, [fetchSession, finished, notFound])
   useEffect(() => {
     if (!session?.startedAt) return
     const startedMs = new Date(session.startedAt).getTime()

@@ -7,13 +7,13 @@
 | T3 | Shared library reads: `usableBy` includes accepted partner rows | T1, T2 | done | `.agents/specs/T3.md` |
 | T4 | Shared library writes: per-direction `canWrite` in `writeGuard` | T1, T2, T3 | done | `.agents/specs/T4.md` |
 | T5 | Co-op meal: `FoodEntry` twin link, mirror-on-write, propagation | T1, T2, T3 | done | `.agents/specs/T5.md` |
-| T6 | Co-op meal UI: share toggle and shared badge on Today | T5 | todo | - |
-| T7 | Live co-op session: `WorkoutSession` twin link, partner join, 409 rework in `app/api/sessions/route.ts` | T1, T2, T3 | todo | - |
-| T8 | Co-op workout UI: shared badge in history and session list | T7 | todo | - |
+| T6 | Co-op meal UI: share toggle and shared badge on Today | T5 | done | `.agents/specs/T6.md` |
+| T7 | Live co-op session: `WorkoutSession` twin link, partner join, 409 rework in `app/api/sessions/route.ts` | T1, T2, T3 | done | `.agents/specs/T7.md` |
+| T8 | Co-op workout UI: shared badge in history and session list | T7 | done | `.agents/specs/T8.md` |
 | T9 | Protein minimum indicator on the Today progress bar | - | done | `.agents/specs/T9.md` |
 | T10 | `sex` field on `UserSettings` and sex-aware targets in `lib/nutrition.ts` | T2 | done | `.agents/specs/T10.md` |
 | T11 | Mobile target parity for `sex` in `mobile/src/utils/macros.ts` | T10 | done | `.agents/specs/T11.md` |
-| T13 | Live set propagation: mirror every set write to the twin session in one transaction | T7 | todo | - |
+| T13 | Live set propagation: mirror every set write to the twin session in one transaction | T7 | done | `.agents/specs/T13.md` |
 | T14 | Web live session UI: 3s poll of the caller's own session, partner sets appear without refresh | T13 | todo | - |
 | T15 | Mobile live session: `refetchInterval` on the session query in the mobile session screen | T13 | todo | - |
 | T12 | Two-account co-op smoke script covering prereqs 1-6 | T4, T6, T8, T10, T14 | todo | - |
