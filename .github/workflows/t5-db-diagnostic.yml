@@ -2,7 +2,8 @@ name: T5 db push diagnostic
 
 # Temporary, read-only diagnostic. Deleted once the Vercel failure is understood.
 on:
-  workflow_dispatch:
+  push:
+    branches: [feat/coop-partnership-wave]
 
 jobs:
   diff:
