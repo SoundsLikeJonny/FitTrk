@@ -2,7 +2,19 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
-import { notFound } from '@/lib/ownership'
+import { acceptedPartnerId, notFound } from '@/lib/ownership'
+
+// The twin session is the caller's coopSessionId, re-scoped to the resolved partner. No finishedAt
+// filter: an already-finished twin is still resolved, and the write below is what declines to touch
+// it, so the caller's own update never depends on the twin's state.
+const twinSessionFor = async (coopSessionId: string | null, partnerId: string | null) => {
+  if (!coopSessionId || !partnerId) return null
+  const twin = await prisma.workoutSession.findFirst({
+    where: { id: coopSessionId, userId: partnerId },
+    select: { id: true },
+  })
+  return twin?.id ?? null
+}
 
 export async function GET(
   _request: NextRequest,
@@ -30,7 +42,10 @@ export async function PUT(
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id } = await params
 
-  const owned = await prisma.workoutSession.findFirst({ where: { id, userId: session.user.id }, select: { id: true } })
+  const owned = await prisma.workoutSession.findFirst({
+    where: { id, userId: session.user.id },
+    select: { id: true, coopSessionId: true },
+  })
   if (!owned) return notFound()
 
   const body = await request.json()
@@ -66,17 +81,41 @@ export async function PUT(
     }
   }
 
-  const updated = await prisma.workoutSession.update({
-    where: { id },
-    data: {
-      finishedAt: finishedAt ? new Date(finishedAt) : undefined,
-      durationSec: durationSec ?? undefined,
-      notes: notes ?? undefined,
+  const data = {
+    finishedAt: finishedAt ? new Date(finishedAt) : undefined,
+    durationSec: durationSec ?? undefined,
+    notes: notes ?? undefined,
+  }
+  const include = {
+    setLogs: {
+      include: { exercise: true },
+      orderBy: [{ order: 'asc' as const }, { setNumber: 'asc' as const }],
     },
-    include: {
-      setLogs: { include: { exercise: true }, orderBy: [{ order: 'asc' }, { setNumber: 'asc' }] },
-    },
-  })
+  }
+
+  // A notes-only PUT must not finish the twin: the twin write is gated on the caller's finish, and
+  // a session with no twin link never pays for the partnership lookup.
+  const partnerId =
+    finishedAt && owned.coopSessionId ? await acceptedPartnerId(session.user.id) : null
+  const twinSessionId = finishedAt ? await twinSessionFor(owned.coopSessionId, partnerId) : null
+
+  if (!twinSessionId || !partnerId) {
+    const updated = await prisma.workoutSession.update({ where: { id }, data, include })
+    return NextResponse.json(updated)
+  }
+
+  // `finishedAt: null` in the twin's where is what makes "closed rather than written to" a database
+  // decision: a twin the partner already finished matches 0 rows and keeps its own values.
+  const [updated] = await prisma.$transaction(
+    [
+      prisma.workoutSession.update({ where: { id }, data, include }),
+      prisma.workoutSession.updateMany({
+        where: { id: twinSessionId, userId: partnerId, finishedAt: null },
+        data: { finishedAt: data.finishedAt, durationSec: data.durationSec },
+      }),
+    ],
+    { timeout: 15000 }
+  )
   return NextResponse.json(updated)
 }
 
