@@ -165,16 +165,21 @@ export default function FoodsScreen() {
         </View>
         <Text style={styles.foodMeta}>{item.typicalG}g · {typicalCal(item)} cal · {typicalProtein(item)}g P</Text>
       </View>
-      <Pressable onPress={() => openEdit(item)} hitSlop={8} style={styles.iconButton}>
-        <Ionicons name="pencil" size={18} color={Colors.dark.mutedForeground} />
-      </Pressable>
-      <Pressable onPress={() => handleDelete(item)} hitSlop={8} style={styles.iconButton}>
-        {deletingId === item.id ? (
-          <ActivityIndicator size="small" color={Colors.destructive} />
-        ) : (
-          <Ionicons name="trash-outline" size={18} color={Colors.destructive} />
-        )}
-      </Pressable>
+      {/* Shared starter foods are read-only; only the user's own foods can be edited or deleted. */}
+      {item.isCustom && (
+        <>
+          <Pressable onPress={() => openEdit(item)} hitSlop={8} style={styles.iconButton}>
+            <Ionicons name="pencil" size={18} color={Colors.dark.mutedForeground} />
+          </Pressable>
+          <Pressable onPress={() => handleDelete(item)} hitSlop={8} style={styles.iconButton}>
+            {deletingId === item.id ? (
+              <ActivityIndicator size="small" color={Colors.destructive} />
+            ) : (
+              <Ionicons name="trash-outline" size={18} color={Colors.destructive} />
+            )}
+          </Pressable>
+        </>
+      )}
     </View>
   );
 

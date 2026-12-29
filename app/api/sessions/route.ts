@@ -64,6 +64,8 @@ export async function POST(request: NextRequest) {
       where: { id: templateId, userId: session.user.id },
       include: { exercises: { include: { exercise: true }, orderBy: { order: 'asc' } } },
     })
+    // Never link a session to a template the caller doesn't own.
+    if (!template) return NextResponse.json({ error: 'Template not found' }, { status: 404 })
     if (template) {
       workoutName = template.name
       // Get previous performance for each exercise

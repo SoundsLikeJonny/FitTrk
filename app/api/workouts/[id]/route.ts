@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
+import { exercisesUsable, notFound } from '@/lib/ownership'
 
 export async function GET(
   request: NextRequest,
@@ -66,6 +67,12 @@ export async function PUT(
   const body = await request.json()
   const { name, exercises } = body ?? {}
 
+  const owned = await prisma.workoutTemplate.findFirst({ where: { id, userId: session.user.id }, select: { id: true } })
+  if (!owned) return notFound()
+  if (!(await exercisesUsable((exercises ?? []).map((ex: any) => ex?.exerciseId), session.user.id))) {
+    return NextResponse.json({ error: 'Exercise not found' }, { status: 404 })
+  }
+
   // Delete existing exercises and recreate
   await prisma.templateExercise.deleteMany({ where: { templateId: id } })
 
@@ -98,6 +105,7 @@ export async function DELETE(
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id } = await params
 
-  await prisma.workoutTemplate.delete({ where: { id } })
+  const { count } = await prisma.workoutTemplate.deleteMany({ where: { id, userId: session.user.id } })
+  if (count === 0) return notFound()
   return NextResponse.json({ success: true })
 }

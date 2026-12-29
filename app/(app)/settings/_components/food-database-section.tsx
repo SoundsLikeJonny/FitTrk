@@ -128,8 +128,12 @@ export function FoodDatabaseSection() {
               </div>
               <p className="text-[11px] text-muted-foreground">{Math.round(f.typicalG)}g · {calPerTypical(f)} cal · {proteinPerTypical(f)}g P</p>
             </div>
-            <button onClick={() => openEdit(f)} className="p-1.5 text-muted-foreground hover:text-primary" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>
-            <button onClick={() => remove(f)} className="p-1.5 text-muted-foreground hover:text-destructive" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
+            {f.isCustom && (
+              <>
+                <button onClick={() => openEdit(f)} className="p-1.5 text-muted-foreground hover:text-primary" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>
+                <button onClick={() => remove(f)} className="p-1.5 text-muted-foreground hover:text-destructive" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
+              </>
+            )}
           </div>
         ))}
       </div>
