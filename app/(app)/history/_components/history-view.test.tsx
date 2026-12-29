@@ -138,6 +138,79 @@ describe('HistoryView — shared badge', () => {
         .filter((line) => !line.includes("from 'react'"))
         .join('\n')
         .match(/\buseState\s*[<(]/g) ?? []
-    expect(stateCalls).toHaveLength(3)
+    expect(stateCalls).toHaveLength(4)
+  })
+})
+
+describe('HistoryView — rejected sessions fetch', () => {
+  function rejectSessions(error: unknown = new TypeError('Failed to fetch')) {
+    fetchMock.mockImplementation(async () => {
+      throw error
+    })
+  }
+
+  it('clears loading and renders the failure state instead of an empty body', async () => {
+    rejectSessions()
+    render(<HistoryView />)
+
+    await screen.findByText("Couldn't load your history")
+    expect(screen.queryByText('No completed workouts yet')).toBeNull()
+  })
+
+  it('renders no list and no badge when the request rejects', async () => {
+    rejectSessions()
+    render(<HistoryView />)
+
+    await screen.findByText("Couldn't load your history")
+    expect(screen.queryByText('Bench Press')).toBeNull()
+    expect(screen.queryByText('Shared')).toBeNull()
+    expect(document.querySelector('[data-coop-badge]')).toBeNull()
+  })
+
+  it('keeps the empty state and never the failure state for a resolved ok:false response', async () => {
+    mockSessions([], false, 500)
+    render(<HistoryView />)
+
+    await screen.findByText('No completed workouts yet')
+    expect(screen.queryByText("Couldn't load your history")).toBeNull()
+  })
+
+  it('renders the list and neither terminal state on success', async () => {
+    mockSessions([session])
+    render(<HistoryView />)
+
+    await screen.findByText('Bench Press')
+    expect(screen.queryByText("Couldn't load your history")).toBeNull()
+    expect(screen.queryByText('No completed workouts yet')).toBeNull()
+  })
+
+  it('issues exactly one sessions request per mount when the request rejects', async () => {
+    rejectSessions()
+    render(<HistoryView />)
+
+    await screen.findByText("Couldn't load your history")
+    expect(fetchMock.mock.calls).toHaveLength(1)
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions?limit=50')
+  })
+
+  it('writes no state after unmount', async () => {
+    rejectSessions()
+    const { unmount } = render(<HistoryView />)
+    unmount()
+
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fetchMock.mock.calls).toHaveLength(1)
+  })
+
+  it('builds the failure state from design tokens only', async () => {
+    rejectSessions()
+    render(<HistoryView />)
+
+    const text = await screen.findByText("Couldn't load your history")
+    const block = text.parentElement as HTMLElement
+    expect(block.className).toContain('text-muted-foreground')
+    expect(block.className).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    expect(block.className).not.toMatch(/rgba?\(/i)
   })
 })
