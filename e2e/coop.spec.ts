@@ -5,6 +5,7 @@ import {
   coopSkipReason,
   createFood,
   joinSession,
+  linkPartners,
   makeAccount,
   signIn,
   signUp,
@@ -59,11 +60,7 @@ test('E2: a co-op meal carries the shared badge on both accounts', async ({ brow
   await signIn(ctxB, b)
 
   // Partnership through the API: E1 already covers the invite UI, and this test is about the meal.
-  const invite = await ctxA.request.post('/api/partner', { data: { email: b.email } })
-  expect(invite.status(), await invite.text()).toBe(200)
-  const partnerId = (await (await ctxA.request.get('/api/partner')).json()).partnership.partnerId
-  const accept = await ctxB.request.post('/api/partner/accept', { data: { partnerId } })
-  expect(accept.status(), await accept.text()).toBe(200)
+  await linkPartners(ctxA, ctxB, b.email)
 
   const food = await createFood(ctxA, `Coop Meal ${Date.now()}`)
 
@@ -100,11 +97,7 @@ test('E3: a joined co-op workout carries the shared badge in the active banner',
   await signIn(ctxA, a)
   await signIn(ctxB, b)
 
-  const invite = await ctxA.request.post('/api/partner', { data: { email: b.email } })
-  expect(invite.status(), await invite.text()).toBe(200)
-  const partnerId = (await (await ctxA.request.get('/api/partner')).json()).partnership.partnerId
-  const accept = await ctxB.request.post('/api/partner/accept', { data: { partnerId } })
-  expect(accept.status(), await accept.text()).toBe(200)
+  await linkPartners(ctxA, ctxB, b.email)
 
   const sessionA = await startSession(ctxA, 'Coop Workout')
   const twin = await joinSession(ctxB, sessionA.id)
@@ -136,11 +129,7 @@ test('E4: a set written by one partner reaches the other within the poll window'
   await signIn(ctxA, a)
   await signIn(ctxB, b)
 
-  const invite = await ctxA.request.post('/api/partner', { data: { email: b.email } })
-  expect(invite.status(), await invite.text()).toBe(200)
-  const partnerId = (await (await ctxA.request.get('/api/partner')).json()).partnership.partnerId
-  const accept = await ctxB.request.post('/api/partner/accept', { data: { partnerId } })
-  expect(accept.status(), await accept.text()).toBe(200)
+  await linkPartners(ctxA, ctxB, b.email)
 
   const exerciseName = `Coop Press ${Date.now()}`
   const exerciseRes = await ctxA.request.post('/api/exercises', {
@@ -183,11 +172,7 @@ test('E5: finishing one side finishes the twin and badges the partner history ro
   await signIn(ctxA, a)
   await signIn(ctxB, b)
 
-  const invite = await ctxA.request.post('/api/partner', { data: { email: b.email } })
-  expect(invite.status(), await invite.text()).toBe(200)
-  const partnerId = (await (await ctxA.request.get('/api/partner')).json()).partnership.partnerId
-  const accept = await ctxB.request.post('/api/partner/accept', { data: { partnerId } })
-  expect(accept.status(), await accept.text()).toBe(200)
+  await linkPartners(ctxA, ctxB, b.email)
 
   const sessionA = await startSession(ctxA, 'Coop Workout')
   await joinSession(ctxB, sessionA.id)
