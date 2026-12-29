@@ -14,7 +14,7 @@
 | T10 | `sex` field on `UserSettings` and sex-aware targets in `lib/nutrition.ts` | T2 | done | `.agents/specs/T10.md` |
 | T11 | Mobile target parity for `sex` in `mobile/src/utils/macros.ts` | T10 | done | `.agents/specs/T11.md` |
 | T13 | Live set propagation: mirror every set write to the twin session in one transaction | T7 | done | `.agents/specs/T13.md` |
-| T14 | Web live session UI: 3s poll of the caller's own session, partner sets appear without refresh | T13 | todo | - |
+| T14 | Web live session UI: 3s poll of the caller's own session, partner sets appear without refresh | T13 | done | `.agents/specs/T14.md` |
 | T15 | Mobile live session: `refetchInterval` on the session query in the mobile session screen | T13 | todo | - |
 | T12 | Two-account co-op smoke script covering prereqs 1-6 | T4, T6, T8, T10, T14 | todo | - |
 
