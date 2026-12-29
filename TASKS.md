@@ -21,7 +21,7 @@
 | T16 | History view: a rejected `/api/sessions` fetch clears `loading` and renders a failure state instead of a permanently blank list | - | done | `.agents/specs/T16.md` |
 | T17 | Mobile history: shared badge on rows whose session carries a `coopSessionId`, matching the web `CoopBadge` | T7, T8 | done | `.agents/specs/T17.md` |
 | T18 | Orphaned-twin cross-user read: `GET /api/daily-log` stops exposing a revoked partner's `food.userId` | T5 | done | `.agents/specs/T18.md` |
-| T19 | Co-op E2E: two-account Playwright suite over the partnership, co-op meal, co-op workout, live poll and twin finish | T5, T7, T13, T13b, T14 | todo | `.agents/specs/T19.md` |
+| T19 | Co-op E2E: two-account Playwright suite over the partnership, co-op meal, co-op workout, live poll and twin finish | T5, T7, T13, T13b, T14 | done | `.agents/specs/T19.md` |
 
 ## Order
 
