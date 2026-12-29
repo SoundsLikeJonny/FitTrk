@@ -7,9 +7,14 @@ export function HistoryView() {
   const [sessions, setSessions] = useState<any[]>([])
   const [expanded, setExpanded] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    fetch('/api/sessions?limit=50').then(async r => { if (r.ok) setSessions(await r.json()); setLoading(false) })
+    let active = true
+    fetch('/api/sessions?limit=50')
+      .then(async r => { if (r.ok) setSessions(await r.json()); if (active) setLoading(false) })
+      .catch(() => { if (active) { setFailed(true); setLoading(false) } })
+    return () => { active = false }
   }, [])
 
   const formatDur = (s: number | null) => {
@@ -65,8 +70,11 @@ export function HistoryView() {
           </div>
         )
       })}
-      {!loading && sessions.length === 0 && (
+      {!loading && !failed && sessions.length === 0 && (
         <div className="text-center py-12 text-muted-foreground"><History className="w-12 h-12 mx-auto mb-3 opacity-30" /><p>No completed workouts yet</p></div>
+      )}
+      {!loading && failed && (
+        <div className="text-center py-12 text-muted-foreground"><History className="w-12 h-12 mx-auto mb-3 opacity-30" /><p>Couldn&apos;t load your history</p></div>
       )}
     </div>
   )
