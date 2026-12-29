@@ -3,13 +3,16 @@ import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
-import { acceptedPartnerId, usableBy } from '@/lib/ownership'
+import { acceptedPartnerId, acceptedPartnerIdOrNull, redactForeignFoodOwners, usableBy } from '@/lib/ownership'
 
 export async function GET(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const dateStr = new URL(request.url).searchParams.get('date') ?? new Date().toISOString().slice(0, 10)
   const date = new Date(dateStr + 'T00:00:00.000Z')
+  // A co-op twin keeps the partner's foodId after the partnership is revoked, so the food include can
+  // still name an ex-partner. Resolve the partner once and redact any owner the caller may not read.
+  const partnerId = await acceptedPartnerIdOrNull(session.user.id)
   let log = await prisma.dailyLog.findUnique({
     where: { userId_date: { userId: session.user.id, date } },
     include: { entries: { include: { food: true }, orderBy: { order: 'asc' } } },
@@ -22,7 +25,7 @@ export async function GET(request: NextRequest) {
       include: { entries: { include: { food: true }, orderBy: { order: 'asc' } } },
     })
   }
-  return NextResponse.json(log)
+  return NextResponse.json(redactForeignFoodOwners(log, session.user.id, partnerId))
 }
 
 export async function POST(request: NextRequest) {

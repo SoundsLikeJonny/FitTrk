@@ -427,6 +427,103 @@ describe('GET /api/daily-log', () => {
   })
 })
 
+describe('GET /api/daily-log — orphaned twin redaction', () => {
+  it('redacts the owner of a food the caller may no longer read', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(null)
+    findUniqueLog.mockResolvedValue({
+      id: 'l1',
+      entries: [{ id: 'fe1', coopGroupId: 'g1', food: { id: 'f1', name: 'Ex private', userId: PARTNER } }],
+    } as never)
+
+    const res = await GET(getRequest())
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.entries[0].food.userId).toBeNull()
+    expect(body.entries[0].food.name).toBe('Ex private')
+    expect(body.entries[0].coopGroupId).toBe('g1')
+  })
+
+  it('keeps the accepted partner food owner intact', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    findUniqueLog.mockResolvedValue({
+      id: 'l1',
+      entries: [{ id: 'fe1', coopGroupId: 'g1', food: { id: 'f2', name: 'Partner oats', userId: PARTNER } }],
+    } as never)
+
+    const res = await GET(getRequest())
+
+    const body = await res.json()
+    expect(body.entries[0].food.userId).toBe(PARTNER)
+  })
+
+  it('keeps the caller own food and a shared starter food intact', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(null)
+    findUniqueLog.mockResolvedValue({
+      id: 'l1',
+      entries: [
+        { id: 'fe1', food: { id: 'f1', name: 'Mine', userId: CALLER } },
+        { id: 'fe2', food: { id: 'f2', name: 'Starter', userId: null } },
+      ],
+    } as never)
+
+    const res = await GET(getRequest())
+
+    const body = await res.json()
+    expect(body.entries.map((e: { food: { userId: string | null } }) => e.food.userId)).toEqual([
+      CALLER,
+      null,
+    ])
+  })
+
+  it('redacts on the upsert branch too', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(null)
+    findUniqueLog.mockResolvedValue(null)
+    upsertLog.mockResolvedValue({
+      id: 'l1',
+      userId: CALLER,
+      date: DAY,
+      entries: [{ id: 'fe1', food: { id: 'f1', name: 'Ex private', userId: PARTNER } }],
+    } as never)
+
+    const res = await GET(getRequest())
+
+    const body = await res.json()
+    expect(body.entries[0].food.userId).toBeNull()
+    expect(body.entries[0].food.name).toBe('Ex private')
+  })
+
+  it('scopes the partnership lookup to the caller and leaves the day queries unchanged', async () => {
+    signedIn()
+    findUniqueLog.mockResolvedValue({ id: 'l1', entries: [] } as never)
+
+    await GET(getRequest())
+
+    expect(findFirstPartnership).toHaveBeenCalledWith({
+      where: { status: 'accepted', OR: [{ userAId: CALLER }, { userBId: CALLER }] },
+      orderBy: { updatedAt: 'desc' },
+    })
+    expect(findUniqueLog).toHaveBeenCalledWith({
+      where: { userId_date: { userId: CALLER, date: DAY } },
+      include: { entries: { include: { food: true }, orderBy: { order: 'asc' } } },
+    })
+  })
+
+  it('returns 401 without a session and queries nothing', async () => {
+    authMock.mockResolvedValue(null as never)
+
+    const res = await GET(getRequest())
+
+    expect(res.status).toBe(401)
+    expect(findUniqueLog).not.toHaveBeenCalled()
+    expect(findFirstPartnership).not.toHaveBeenCalled()
+  })
+})
+
 describe('openapi.json /api/daily-log', () => {
   const spec = JSON.parse(
     readFileSync(new URL('../../../openapi.json', import.meta.url), 'utf8')
