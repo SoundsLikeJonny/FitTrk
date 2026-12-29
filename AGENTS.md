@@ -53,6 +53,8 @@ cd mobile && npx orval     # writes src/api/generated/** from orval.config.ts
 Vitest covers unit and integration tests (`vitest.config.mts`, node environment, `@/*` alias,
 `lib/**`, `app/api/**`, `components/**` in coverage). Playwright covers E2E (`playwright.config.ts`,
 `e2e/`, starts `npm run dev` on port 3000 unless `E2E_BASE_URL` is set). `mobile/` has no runner.
+The Playwright browser binary is not installed by `npm install`; run `npx playwright install chromium`
+once per machine before `npm run test:e2e` (see Gotchas).
 
 ## Layout
 
@@ -96,4 +98,5 @@ Vitest covers unit and integration tests (`vitest.config.mts`, node environment,
 - `DailyLog` and `WeightLog` are unique per `(userId, date)`; upsert instead of create when writing a day.
 - Node is not on `PATH` in this WSL shell by default. It lives at `/home/jonev/.local/node/bin`; prefix commands with `export PATH=/home/jonev/.local/node/bin:$PATH` or nothing that needs npm will run.
 - `vitest` needs `vite` and `@testing-library/dom` installed explicitly under `--legacy-peer-deps`; npm does not pull them as peers here. Both are in `devDependencies` now — do not remove them.
+- `npm run test:e2e` fails with "Executable doesn't exist" until `npx playwright install chromium` has run once; `npm install` does not fetch browsers. With the browser present the suite passes with no `.env` and no database — `/login` renders even though `auth()` logs `MissingSecret`, so that log line is noise, not a failure. Any E2E that signs in does need `AUTH_SECRET` and a reachable `DATABASE_URL`.
 - `.agents/agents/*.md` `tools:` must be a YAML block list, and the allowlist rejects `task`, `task_followup`, `todo_write`, `batch_file_read` and `stop` as unknown tool names. A rejected definition is skipped silently apart from a warning in the debug log.
