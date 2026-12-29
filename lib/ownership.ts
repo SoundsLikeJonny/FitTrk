@@ -181,6 +181,38 @@ export async function acceptedPartnerIdOrNull(userId: string): Promise<string | 
 }
 
 /**
+ * Strip the owner id from a food row the caller may no longer read. A co-op twin keeps the partner's
+ * `foodId` after the partnership is revoked, so `GET /api/daily-log` would otherwise keep naming the
+ * ex-partner as the owner. Name and macros stay: they are the entry's own content and were visible
+ * while partnered. Shared starter rows (userId null), the caller's own rows and the accepted
+ * partner's rows pass through untouched.
+ */
+export function redactForeignFoodOwner<T extends { userId: string | null }>(
+  food: T,
+  userId: string,
+  partnerId: string | null
+): T {
+  if (food.userId === null || food.userId === userId || food.userId === partnerId) return food
+  return { ...food, userId: null }
+}
+
+/** `redactForeignFoodOwner` over every entry of a day, leaving the log otherwise untouched. */
+export function redactForeignFoodOwners<T extends object>(
+  log: T,
+  userId: string,
+  partnerId: string | null
+): T {
+  const entries = (log as { entries?: { food?: { userId: string | null } | null }[] }).entries
+  if (!entries) return log
+  return {
+    ...log,
+    entries: entries.map((entry) =>
+      entry?.food ? { ...entry, food: redactForeignFoodOwner(entry.food, userId, partnerId) } : entry
+    ),
+  }
+}
+
+/**
  * The caller→owner write flag on a partnership row, read from the caller's side. The one place the
  * direction is decided, so a reversed read cannot appear in one caller and not the other.
  */
