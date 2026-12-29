@@ -17,6 +17,7 @@
 | T14 | Web live session UI: 3s poll of the caller's own session, partner sets appear without refresh | T13 | done | `.agents/specs/T14.md` |
 | T15 | Mobile live session: `refetchInterval` on the session query in the mobile session screen | T13 | done | `.agents/specs/T15.md` |
 | T12 | Two-account co-op smoke script covering prereqs 1-6 | T4, T6, T8, T10, T14 | done | `.agents/specs/T12.md` |
+| T13b | Twin finish propagation: `PUT /api/sessions/[id]` finishes the twin in the same transaction, and closes rather than overwrites an already-finished twin | T7, T13 | done | `.agents/specs/T13b.md` |
 
 ## Order
 
