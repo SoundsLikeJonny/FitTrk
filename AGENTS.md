@@ -29,6 +29,7 @@ npx prisma generate
 npx prisma db push     # this repo has no prisma/migrations; schema is pushed, not migrated
 npx prisma db seed     # prisma.config.ts -> tsx scripts/safe-seed.ts -> scripts/seed.ts
 node scripts/auth-smoke.mjs [email] [password]   # against a running dev server
+node scripts/coop-smoke.mjs [emailA] [passwordA] [emailB] [passwordB] [--dry-run]   # two-account co-op prereqs 1-6
 ```
 
 Mobile (`mobile/`):
