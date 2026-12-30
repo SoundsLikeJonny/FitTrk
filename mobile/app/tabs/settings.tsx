@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, Switch,
   ActivityIndicator, Alert, Platform, KeyboardAvoidingView,
@@ -6,7 +6,9 @@ import {
 import { TextInput, SegmentedButtons } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import {
+  getGetPartnerQueryKey,
   useGetSettings, useUpdateSettings, useGetMobileAuthMe,
   useGetPartner, useInvitePartner, useAcceptPartnerInvite,
   useDeclinePartnerInvite, useUpdatePartnerPermissions,
@@ -15,19 +17,30 @@ import { getErrorMessage } from '@/src/api/customFetch';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { isSex, DEFAULT_SEX } from '@/src/utils/macros';
-import type { UserSettings } from '@/src/api/generated/schemas';
+import type { PartnerState, UserSettings } from '@/src/api/generated/schemas';
 
 export default function SettingsScreen() {
   const { user, logout } = useAuth();
   const { data: settings, isLoading, refetch } = useGetSettings();
   const updateMutation = useUpdateSettings();
 
-  const partnerQuery = useGetPartner();
+  const queryClient = useQueryClient();
+  // The key carries the user id because the QueryClient lives at module scope and outlives a
+  // logout. Without the id, the next user reads the previous user's partner for one round trip.
+  const partnerQueryKey = useMemo(
+    () => [...getGetPartnerQueryKey(), user?.id ?? 'anonymous'],
+    [user?.id],
+  );
+  const partnerQuery = useGetPartner({ query: { queryKey: partnerQueryKey } });
   const { refetch: refetchPartner } = partnerQuery;
   const inviteMutation = useInvitePartner();
   const acceptMutation = useAcceptPartnerInvite();
   const declineMutation = useDeclinePartnerInvite();
   const permissionsMutation = useUpdatePartnerPermissions();
+  // `refetch()` resolves after a failed refetch, so the post-mutation refetch cannot be told
+  // apart from a genuine failed read by its rejection. This flag marks the one refetch that
+  // follows a successful mutation, and that refetch must not add a second alert.
+  const suppressLoadAlert = useRef(false);
 
   const [mode, setMode] = useState('cut');
   const [sex, setSex] = useState<'male' | 'female'>(DEFAULT_SEX);
@@ -114,16 +127,33 @@ export default function SettingsScreen() {
     else Alert.alert(title, message);
   }, []);
 
-  // A failed partner read must not render the invite form as if there were no partnership. The
-  // section keeps the last data that react-query holds and the alert reports each failed read.
-  // `errorUpdatedAt` changes once per failed fetch cycle, so it drives the alert.
+  // A failed partner read alerts once per failed fetch cycle, and `errorUpdatedAt` changes once
+  // per cycle. A read that fails with no cached data renders the error branch with a Retry
+  // control, not the invite form. The refetch that follows a successful mutation sets
+  // `suppressLoadAlert`, so that refetch adds no alert of its own.
   useEffect(() => {
     if (!partnerQuery.isError) return;
+    if (suppressLoadAlert.current) {
+      suppressLoadAlert.current = false;
+      return;
+    }
     showAlert('Error', 'Failed to load partner');
   }, [partnerQuery.isError, partnerQuery.errorUpdatedAt, showAlert]);
 
   const partnership = partnerQuery.data?.partnership ?? null;
   const partnerLabel = partnership?.partnerName ?? 'Your partner';
+
+  // The mutation response already carries the new PartnerState. Write it into the cache before
+  // the refetch, so a failed refetch cannot leave the old Switch position or a stale pending
+  // invite on screen. The refetch then corrects the cache when it succeeds.
+  const applyPartnerState = useCallback(
+    async (data: { partnership: PartnerState }) => {
+      queryClient.setQueryData(partnerQueryKey, data);
+      suppressLoadAlert.current = true;
+      await refetchPartner();
+    },
+    [queryClient, partnerQueryKey, refetchPartner],
+  );
 
   const handleInvite = async () => {
     const email = partnerEmail.trim();
@@ -133,9 +163,9 @@ export default function SettingsScreen() {
     }
     setPartnerBusy(true);
     try {
-      await inviteMutation.mutateAsync({ data: { email } });
+      const data = await inviteMutation.mutateAsync({ data: { email } });
       setPartnerEmail('');
-      await refetchPartner();
+      await applyPartnerState(data);
       showAlert('Invite sent');
     } catch (e) {
       showAlert('Error', getErrorMessage(e, 'Failed to send invite'));
@@ -149,9 +179,10 @@ export default function SettingsScreen() {
     const partnerId = partnership.partnerId;
     setPartnerBusy(true);
     try {
-      if (path === 'accept') await acceptMutation.mutateAsync({ data: { partnerId } });
-      else await declineMutation.mutateAsync({ data: { partnerId } });
-      await refetchPartner();
+      const data = path === 'accept'
+        ? await acceptMutation.mutateAsync({ data: { partnerId } })
+        : await declineMutation.mutateAsync({ data: { partnerId } });
+      await applyPartnerState(data);
       showAlert(path === 'accept' ? 'Invite accepted' : 'Invite declined');
     } catch (e) {
       showAlert('Error', getErrorMessage(e, path === 'accept' ? 'Failed to accept invite' : 'Failed to decline invite'));
@@ -164,10 +195,10 @@ export default function SettingsScreen() {
     if (!partnership) return;
     setPartnerBusy(true);
     try {
-      await permissionsMutation.mutateAsync({
+      const data = await permissionsMutation.mutateAsync({
         data: { partnerId: partnership.partnerId, partnerCanWriteMyLibrary: value },
       });
-      await refetchPartner();
+      await applyPartnerState(data);
     } catch (e) {
       showAlert('Error', getErrorMessage(e, 'Failed to update permission'));
     } finally {
@@ -393,6 +424,19 @@ export default function SettingsScreen() {
 
             {partnerQuery.isLoading ? (
               <Text style={styles.partnerMuted}>Loading...</Text>
+            ) : partnerQuery.isError && !partnerQuery.data ? (
+              <View>
+                <Text style={styles.partnerError}>Failed to load partner</Text>
+                <Pressable
+                  style={[styles.partnerSecondaryButton, styles.partnerRetryButton, partnerBusy && styles.disabledButton]}
+                  onPress={() => refetchPartner()}
+                  disabled={partnerBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry partner load"
+                >
+                  <Text style={styles.partnerSecondaryText}>Retry</Text>
+                </Pressable>
+              </View>
             ) : !partnership ? (
               inviteForm
             ) : partnership.status === 'pending' && partnership.direction === 'outgoing' ? (
@@ -525,6 +569,8 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   partnerMuted: { fontSize: 14, fontFamily: Fonts.body, color: Colors.dark.mutedForeground },
+  partnerError: { fontSize: 14, fontFamily: Fonts.body, color: Colors.destructive },
+  partnerRetryButton: { marginTop: Spacing.sm, alignSelf: 'flex-start' },
   partnerCaption: {
     fontSize: 11,
     fontFamily: Fonts.body,
