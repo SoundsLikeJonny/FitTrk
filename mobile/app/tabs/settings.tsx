@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, Switch,
   ActivityIndicator, Alert, Platform, KeyboardAvoidingView,
@@ -42,6 +42,8 @@ export default function SettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [partnerEmail, setPartnerEmail] = useState('');
   const [partnerBusy, setPartnerBusy] = useState(false);
+  // Holds the alert to one per failed read: react-query keeps `isError` true across renders.
+  const partnerErrorShown = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -109,10 +111,22 @@ export default function SettingsScreen() {
     }
   };
 
-  const showAlert = (title: string, message?: string) => {
+  const showAlert = useCallback((title: string, message?: string) => {
     if (Platform.OS === 'web') alert(message ? `${title}: ${message}` : title);
     else Alert.alert(title, message);
-  };
+  }, []);
+
+  // A failed partner read must not render the invite form as if there were no partnership, so the
+  // failure is reported once and the section shows the error instead of the form.
+  useEffect(() => {
+    if (!partnerQuery.isError) {
+      partnerErrorShown.current = false;
+      return;
+    }
+    if (partnerErrorShown.current) return;
+    partnerErrorShown.current = true;
+    showAlert('Error', 'Failed to load partner');
+  }, [partnerQuery.isError, showAlert]);
 
   const partnership = partnerQuery.data?.partnership ?? null;
   const partnerLabel = partnership?.partnerName ?? 'Your partner';
@@ -128,6 +142,7 @@ export default function SettingsScreen() {
       await inviteMutation.mutateAsync({ data: { email } });
       setPartnerEmail('');
       await refetchPartner();
+      showAlert('Invite sent');
     } catch (e) {
       showAlert('Error', getErrorMessage(e, 'Failed to send invite'));
     } finally {
@@ -143,6 +158,7 @@ export default function SettingsScreen() {
       if (path === 'accept') await acceptMutation.mutateAsync({ data: { partnerId } });
       else await declineMutation.mutateAsync({ data: { partnerId } });
       await refetchPartner();
+      showAlert(path === 'accept' ? 'Invite accepted' : 'Invite declined');
     } catch (e) {
       showAlert('Error', getErrorMessage(e, path === 'accept' ? 'Failed to accept invite' : 'Failed to decline invite'));
     } finally {
@@ -383,6 +399,8 @@ export default function SettingsScreen() {
 
             {partnerQuery.isLoading ? (
               <Text style={styles.partnerMuted}>Loading...</Text>
+            ) : partnerQuery.isError ? (
+              <Text style={styles.partnerMuted}>Failed to load partner</Text>
             ) : !partnership ? (
               inviteForm
             ) : partnership.status === 'pending' && partnership.direction === 'outgoing' ? (
