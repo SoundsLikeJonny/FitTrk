@@ -11,7 +11,7 @@ export function ActiveWorkoutBanner() {
 
   const fetchActive = useCallback(async () => {
     try {
-      const res = await fetch('/api/sessions?active=true')
+      const res = await fetch('/api/sessions/active')
       if (res.ok) setSession(await res.json())
     } catch {}
   }, [])
