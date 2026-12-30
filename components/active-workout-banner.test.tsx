@@ -128,7 +128,7 @@ describe('ActiveWorkoutBanner — shared badge', () => {
     await screen.findByText('Shared')
     expect(fetchMock.mock.calls).toHaveLength(1)
     for (const call of fetchMock.mock.calls) {
-      expect(call[0]).toBe('/api/sessions?active=true')
+      expect(call[0]).toBe('/api/sessions/active')
     }
     const stateCalls =
       bannerSource

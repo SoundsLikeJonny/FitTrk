@@ -1906,6 +1906,44 @@
         }
       }
     },
+    "/api/sessions/active": {
+      "get": {
+        "operationId": "getActiveSession",
+        "summary": "Get the caller's unfinished workout session",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkoutSession"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/sessions/{id}": {
       "get": {
         "operationId": "getSession",

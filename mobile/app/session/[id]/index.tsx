@@ -8,8 +8,10 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useGetSession, useAddSessionSet, useUpdateSessionSet,
-  useUpdateSession, useGetSettings,
+  useUpdateSession, useGetSettings, useDeleteSession,
+  getGetActiveSessionQueryKey, getListSessionsQueryKey,
 } from '@/src/api/generated/api';
+import { useQueryClient } from '@tanstack/react-query';
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { SetLog } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
@@ -31,6 +33,8 @@ export default function ActiveSessionScreen() {
   const addSetMutation = useAddSessionSet();
   const updateSetMutation = useUpdateSessionSet();
   const updateSessionMutation = useUpdateSession();
+  const deleteSessionMutation = useDeleteSession();
+  const queryClient = useQueryClient();
 
   const isFinished = !!session?.finishedAt;
 
@@ -167,6 +171,30 @@ export default function ActiveSessionScreen() {
     }
   };
 
+  const handleCancel = async () => {
+    const doCancel = async () => {
+      try {
+        await deleteSessionMutation.mutateAsync({ id });
+        queryClient.invalidateQueries({ queryKey: getGetActiveSessionQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getListSessionsQueryKey() });
+        router.replace('/tabs/workouts');
+      } catch (e) {
+        const msg = getErrorMessage(e, 'Failed to cancel workout');
+        if (Platform.OS === 'web') alert(msg);
+        else Alert.alert('Error', msg);
+      }
+    };
+    const body = 'This will permanently delete the workout session and all logged sets. This cannot be undone.';
+    if (Platform.OS === 'web') {
+      if (confirm(body)) doCancel();
+    } else {
+      Alert.alert('Cancel Workout', body, [
+        { text: 'Keep Workout', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: doCancel },
+      ]);
+    }
+  };
+
   if (!id || isLoading) {
     return (
       <SafeAreaView style={styles.safe}>
@@ -259,17 +287,30 @@ export default function ActiveSessionScreen() {
 
       {!isFinished && (
         <View style={styles.bottomBar}>
-          <Pressable
-            style={[styles.finishButton, updateSessionMutation.isPending && styles.disabledButton]}
-            onPress={handleFinish}
-            disabled={updateSessionMutation.isPending}
-          >
-            {updateSessionMutation.isPending ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.finishButtonText}>Finish Workout</Text>
-            )}
-          </Pressable>
+          <View style={styles.bottomRow}>
+            <Pressable
+              style={[styles.cancelButton, deleteSessionMutation.isPending && styles.disabledButton]}
+              onPress={handleCancel}
+              disabled={deleteSessionMutation.isPending}
+            >
+              {deleteSessionMutation.isPending ? (
+                <ActivityIndicator color={Colors.destructive} />
+              ) : (
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              )}
+            </Pressable>
+            <Pressable
+              style={[styles.finishButton, updateSessionMutation.isPending && styles.disabledButton]}
+              onPress={handleFinish}
+              disabled={updateSessionMutation.isPending}
+            >
+              {updateSessionMutation.isPending ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.finishButtonText}>Finish Workout</Text>
+              )}
+            </Pressable>
+          </View>
         </View>
       )}
     </SafeAreaView>
@@ -431,7 +472,20 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.dark.border,
   },
+  bottomRow: { flexDirection: 'row', gap: Spacing.sm },
+  cancelButton: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: Colors.destructive,
+    paddingVertical: 16,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    minHeight: 52,
+    justifyContent: 'center',
+  },
+  cancelButtonText: { color: Colors.destructive, fontSize: 18, fontFamily: Fonts.bodySemiBold, fontWeight: '600' },
   finishButton: {
+    flex: 1,
     backgroundColor: Colors.destructive,
     paddingVertical: 16,
     borderRadius: Radius.md,
