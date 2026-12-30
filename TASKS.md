@@ -247,3 +247,63 @@ Recorded, not fixed: `testing` cannot load as a subagent. The CLI caps workspace
 `.agents/agents/` holds 9, so `testing.md` is skipped with
 `Subagent 'testing' skipped: more than 8 subagents`. The steering agent ran its checks by hand.
 `AGENTS.md` rule 16 and `.agents/README.md` both still claim nine.
+
+## Run 20261229-parity-fixes
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T24 | Mobile entry macro parity: `calcEntryMacros` in `mobile/src/utils/macros.ts` scales by `effectiveAmount / baseAmount` like `calcEntryNutrition` in `lib/nutrition.ts`, and `lib/nutrition.mobile-parity.test.ts` pins the two together instead of asserting mobile literals — both surfaces, the web formula is the source of truth | - | done | - |
+| T25 | Clear the query cache on logout: `logout` in `mobile/src/contexts/AuthContext.tsx` clears the module-scope `QueryClient` so a second user cannot read the first user's partner — `mobile-only`, the web app has no `QueryClient` | - | done | - |
+
+### Order
+
+- **Wave 1 — parallel:** `T24`, `T25`. T24 touches `mobile/src/utils/macros.ts` and
+  `lib/nutrition.mobile-parity.test.ts`. T25 touches `mobile/src/contexts/AuthContext.tsx`. No two
+  rows share a file.
+
+### Build steps carried by each row
+
+- **Schema.** No row changes `prisma/schema.prisma`. No row runs `prisma generate` or
+  `prisma db push`.
+- **`openapi.json`.** No row changes it. No row runs `npx orval`.
+- **Node on `PATH`.** Every row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Lint.** Every row uses `npx eslint -c eslint.ssr.config.mjs` only. Plain `npx eslint` crashes
+  with `ERR_PACKAGE_PATH_NOT_EXPORTED` on `zod/v4/core`.
+- **T24 evidence.** Strict RED/GREEN in `npx vitest run lib/nutrition.mobile-parity.test.ts`, with
+  the RED output pasted.
+- **T25 evidence.** `cd mobile && npx tsc --noEmit`, the SSR lint, and a stated manual check.
+  `mobile/` has no test runner, so T25 claims no RED/GREEN cycle.
+- **Rendered surfaces.** Both rows state that no rendered surface was opened.
+- **One task per branch and PR.** No row pushes to `main`. Every row opens a PR and stops.
+
+### Evidence
+
+Both rows are `done` because their acceptance command ran and their PR is open. No PR is merged:
+the owner merges.
+
+| Task | Branch | PR | Head | Checks that ran |
+| --- | --- | --- | --- | --- |
+| T24 | `fix/mobile-entry-macro-parity` | #37 | `bbdd4b9` | `vitest run lib/nutrition.mobile-parity.test.ts` 55 tests; `vitest run` 42 files / 716 tests; mobile `tsc` 0; root `tsc` only `scan-label`; SSR eslint 0; `Build check` pass 41s; two files |
+| T25 | `fix/mobile-query-cache-on-logout` | #38 | `14ac2e2` | mobile `tsc` 0; SSR eslint 0; `vitest run` 42 files / 715 tests, unchanged; one file |
+
+T24 RED, pasted from the run: `expected { cal: 248, protein: 47, ...(2) } to deeply equal
+{ cal: 297, protein: 56, ...(2) }`, 2 failed | 53 passed. GREEN: 55 passed.
+
+T24 moved these literals, recomputed rather than loosened: `calcEntryMacros(e1)` 248/47/0/5 to
+297/56/0/6; `calcEntryMacros(e2)` 260/5/56/1 to 130/3/28/0; `calcDayTotals(ENTRY_FIXTURES)`
+508/52/56/6 to 427/59/28/6; the defensive fallback protein 31 to 37. Coverage for
+`mobile/src/utils/macros.ts` is 100% statements, 82.75% branches, 100% functions, 100% lines.
+
+T25 `Build check` did not run: `.github/workflows/web-ci.yml` sets `paths-ignore: mobile/**` and the
+PR touches only `mobile/`. That is the path filter, not a failure.
+
+Not verified on either row: no rendered surface was opened. T24 did not check the Today screen or
+the food picker. T25 did not exercise the logout path on a device or simulator, so the manual check
+(sign in as A, open Settings, log out, sign in as B, open the picker and the workouts tab) is
+recorded as not run.
+
+Recorded, not fixed: `mobile/app/food-picker.tsx:52-57` still does not send `amountG`, so a
+mobile-logged entry always takes the `typicalG` path. That is now the same path the web takes for
+an entry with no `amountG`, so the two surfaces agree, but neither lets the user type a gram
+amount from the picker.
