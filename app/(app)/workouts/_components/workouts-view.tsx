@@ -1,9 +1,10 @@
 'use client'
 import { useState, useEffect } from 'react'
-import { Plus, Play, Trash2, Dumbbell, Clock, X, ChevronDown, ChevronUp, History } from 'lucide-react'
+import { Plus, Play, Trash2, Dumbbell, Clock, X, ChevronDown, ChevronUp, History, Users } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import type { PartnerState } from '@/lib/partner'
 
 const EST_WORK_SEC = 45
 
@@ -17,6 +18,9 @@ export function WorkoutsView() {
   const [detail, setDetail] = useState<any>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [expandedHistory, setExpandedHistory] = useState<string | null>(null)
+  const [partner, setPartner] = useState<PartnerState | null>(null)
+  const [partnerActiveSessionId, setPartnerActiveSessionId] = useState<string | null>(null)
+  const [joining, setJoining] = useState(false)
   const router = useRouter()
 
   useEffect(() => {
@@ -27,6 +31,18 @@ export function WorkoutsView() {
     })
   }, [])
 
+  useEffect(() => {
+    // A rejected or failed read leaves both values null, so the template list still renders and no
+    // join control shows. Read once on mount: the join path reports its own conflict.
+    fetch('/api/partner')
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        setPartner(body?.partnership ?? null)
+        setPartnerActiveSessionId(body?.partnerActiveSessionId ?? null)
+      })
+      .catch(() => {})
+  }, [])
+
   const startWorkout = async (templateId: string) => {
     const res = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ templateId }) })
     if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`) }
@@ -34,6 +50,30 @@ export function WorkoutsView() {
       const data = await res.json()
       toast.error('You already have an active workout')
       router.push(`/session/${data.sessionId}`)
+    }
+  }
+
+  const joinPartnerWorkout = async (sessionId: string) => {
+    // A second tap while the first POST is in flight would create a second twin session and orphan
+    // one. Mobile guards the same control with startMutation.isPending.
+    if (joining) return
+    setJoining(true)
+    try {
+      const res = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }) })
+      if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`) }
+      else if (res.status === 409) {
+        const data = await res.json()
+        // A 409 body without a string sessionId would push /session/undefined. Mobile checks the
+        // same field before it navigates.
+        if (typeof data?.sessionId === 'string' && data.sessionId) {
+          toast.error('You already have an active workout')
+          router.push(`/session/${data.sessionId}`)
+        } else toast.error('Failed to join workout')
+      } else toast.error('Failed to join workout')
+    } catch {
+      toast.error('Failed to join workout')
+    } finally {
+      setJoining(false)
     }
   }
 
@@ -76,6 +116,11 @@ export function WorkoutsView() {
         <h1 className="font-display font-bold text-xl">Workouts</h1>
         <button onClick={() => setShowCreate(true)} className="p-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"><Plus className="w-5 h-5" /></button>
       </div>
+      {partner?.status === 'accepted' && partnerActiveSessionId && (
+        <button onClick={() => joinPartnerWorkout(partnerActiveSessionId)} disabled={joining} className="w-full mb-3 rounded-xl border border-border bg-card py-3 font-medium flex items-center justify-center gap-2 hover:bg-accent disabled:opacity-50">
+          <Users className="w-4 h-4" /> Join partner&apos;s workout
+        </button>
+      )}
       {(templates ?? []).map((t: any) => (
         <div key={t.id} className="bg-card rounded-xl p-4 mb-3 flex items-center justify-between" style={{ boxShadow: 'var(--shadow-sm)' }}>
           <button onClick={() => openDetail(t.id)} className="flex-1 min-w-0 text-left">
