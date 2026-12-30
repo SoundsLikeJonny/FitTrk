@@ -727,10 +727,15 @@
                           "$ref": "#/components/schemas/PartnerState"
                         }
                       ]
+                    },
+                    "partnerActiveSessionId": {
+                      "type": "string",
+                      "nullable": true
                     }
                   },
                   "required": [
-                    "partnership"
+                    "partnership",
+                    "partnerActiveSessionId"
                   ]
                 }
               }

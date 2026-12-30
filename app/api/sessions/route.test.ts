@@ -211,6 +211,23 @@ describe('POST /api/sessions — an active session blocks a second start', () =>
     )
   })
 
+  it('409s with exactly error, sessionId and name', async () => {
+    signedIn()
+    findFirstSession.mockResolvedValue({ id: 's1', name: 'Legs', coopSessionId: null } as never)
+
+    const res = await POST(postRequest({ sessionId: 'ps1' }))
+    const body = await res.json()
+
+    expect(res.status).toBe(409)
+    // The web and mobile join handlers read `sessionId` off this body, so the key set is pinned.
+    expect(Object.keys(body).sort()).toEqual(['error', 'name', 'sessionId'])
+    expect(body).toEqual({
+      error: 'You already have an active workout',
+      sessionId: 's1',
+      name: 'Legs',
+    })
+  })
+
   it('200s a repeat join of the active session own twin without writing', async () => {
     signedIn()
     findFirstSession

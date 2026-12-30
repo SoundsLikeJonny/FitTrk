@@ -1,19 +1,26 @@
 import React, { useCallback, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable,
-  ActivityIndicator, RefreshControl,
+  ActivityIndicator, RefreshControl, Alert, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useListWorkouts } from '@/src/api/generated/api';
+import { useGetPartner, useListWorkouts, useStartSession } from '@/src/api/generated/api';
+import { ApiError, getErrorMessage } from '@/src/api/customFetch';
 import type { WorkoutTemplate } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 
 export default function WorkoutsScreen() {
   const router = useRouter();
   const { data: workouts, isLoading, refetch, error } = useListWorkouts();
+  const { data: partner } = useGetPartner();
+  const startMutation = useStartSession();
   const [refreshing, setRefreshing] = useState(false);
+
+  const partnerActiveSessionId = partner?.partnerActiveSessionId ?? null;
+  const showJoin =
+    partner?.partnership?.status === 'accepted' && !!partnerActiveSessionId;
 
   useFocusEffect(
     useCallback(() => {
@@ -25,6 +32,29 @@ export default function WorkoutsScreen() {
     setRefreshing(true);
     await refetch();
     setRefreshing(false);
+  };
+
+  const joinPartnerWorkout = async () => {
+    if (!partnerActiveSessionId) return;
+    try {
+      const session = await startMutation.mutateAsync({
+        data: { sessionId: partnerActiveSessionId },
+      });
+      if (session?.id) router.push(`/session/${session.id}`);
+    } catch (e) {
+      // The caller's own open session is not filtered out of the read, so a tap can land here.
+      // The 409 body names that session, and the caller belongs in it.
+      if (e instanceof ApiError && e.status === 409) {
+        const conflictId = (e.body as { sessionId?: unknown } | undefined)?.sessionId;
+        if (typeof conflictId === 'string' && conflictId) {
+          router.push(`/session/${conflictId}`);
+          return;
+        }
+      }
+      const msg = getErrorMessage(e, 'Failed to join workout');
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Error', msg);
+    }
   };
 
   const renderWorkout = ({ item }: { item: WorkoutTemplate }) => {
@@ -70,6 +100,16 @@ export default function WorkoutsScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Workouts</Text>
       </View>
+      {showJoin && (
+        <Pressable
+          style={({ pressed }) => [styles.joinCard, pressed && styles.cardPressed]}
+          onPress={joinPartnerWorkout}
+          disabled={startMutation.isPending}
+        >
+          <Ionicons name="people" size={20} color={Colors.primary} />
+          <Text style={styles.joinText}>Join partner's workout</Text>
+        </Pressable>
+      )}
       <FlatList
         data={workouts ?? []}
         keyExtractor={(item) => item?.id ?? Math.random().toString()}
@@ -104,6 +144,20 @@ const styles = StyleSheet.create({
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, paddingBottom: Spacing.md },
   headerTitle: { fontSize: 28, fontFamily: Fonts.display, color: Colors.dark.foreground, letterSpacing: -0.5 },
+  joinCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    marginHorizontal: Spacing.md,
+    marginBottom: Spacing.sm,
+    paddingVertical: Spacing.md,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    backgroundColor: Colors.dark.card,
+  },
+  joinText: { fontSize: 15, fontFamily: Fonts.bodySemiBold, color: Colors.dark.foreground },
   listContent: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.xxl },
   card: {
     backgroundColor: Colors.dark.card,

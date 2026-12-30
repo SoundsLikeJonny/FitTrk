@@ -15,13 +15,27 @@ export async function GET() {
     where: { OR: [{ userAId: session.user.id }, { userBId: session.user.id }] },
     orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
   })
-  if (!row) return NextResponse.json({ partnership: null })
+  if (!row) return NextResponse.json({ partnership: null, partnerActiveSessionId: null })
   const partnerId = row.userAId === session.user.id ? row.userBId : row.userAId
   // The only cross-user User read in this task: name only, and only after a row proving the
   // caller is one of the two participants has been read.
   const partner = await prisma.user.findUnique({ where: { id: partnerId }, select: { name: true } })
+  // Only an accepted partnership grants a read of the partner's sessions. The predicate mirrors
+  // the join path in `POST /api/sessions`, so the control cannot offer a session the join rejects
+  // for its own filters. `partnerId` comes from the row above, never from the request.
+  const partnerActiveSessionId =
+    row.status === 'accepted'
+      ? ((
+          await prisma.workoutSession.findFirst({
+            where: { userId: partnerId, finishedAt: null, coopSessionId: null },
+            select: { id: true },
+            orderBy: { startedAt: 'desc' },
+          })
+        )?.id ?? null)
+      : null
   return NextResponse.json({
     partnership: toPartnerState(row, session.user.id, partner?.name ?? null),
+    partnerActiveSessionId,
   })
 }
 
