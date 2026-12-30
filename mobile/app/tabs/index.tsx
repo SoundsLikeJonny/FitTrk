@@ -10,6 +10,7 @@ import { useGetDailyLog, useDeleteFoodEntry, useGetSettings } from '@/src/api/ge
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { FoodEntry } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
+import { CoopBadge } from '@/src/components/CoopBadge';
 import { calcEntryMacros, calcDayTotals, calcTargets } from '@/src/utils/macros';
 import { MACROS, type MacroInfo } from '@/src/types';
 
@@ -78,9 +79,12 @@ export default function TodayScreen() {
     return (
       <View style={styles.entryCard}>
         <View style={styles.entryContent}>
-          <Text style={styles.entryName} numberOfLines={1}>
-            {item?.food?.name ?? 'Unknown'}
-          </Text>
+          <View style={styles.entryNameRow}>
+            <Text style={styles.entryName} numberOfLines={1}>
+              {item?.food?.name ?? 'Unknown'}
+            </Text>
+            {item?.coopGroupId ? <CoopBadge accessibilityLabel="Shared" /> : null}
+          </View>
           <Text style={styles.entryMacros}>
             {macros.cal} cal · {macros.protein}p · {macros.carbs}c · {macros.fat}f
           </Text>
@@ -245,7 +249,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   entryContent: { flex: 1 },
-  entryName: { fontSize: 16, fontFamily: Fonts.bodyMedium, color: Colors.dark.foreground },
+  entryNameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  entryName: { fontSize: 16, fontFamily: Fonts.bodyMedium, color: Colors.dark.foreground, flexShrink: 1 },
   entryMacros: { fontSize: 13, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground, marginTop: 2 },
   entryMultiplier: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.primary, marginTop: 2 },
   deleteButton: {

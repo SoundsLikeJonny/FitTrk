@@ -3,9 +3,9 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Fonts, Radius } from '@/src/theme';
 
-export function CoopBadge() {
+export function CoopBadge({ accessibilityLabel = 'Shared session' }: { accessibilityLabel?: string }) {
   return (
-    <View style={styles.badge} accessibilityLabel="Shared session">
+    <View style={styles.badge} accessibilityLabel={accessibilityLabel}>
       <Ionicons name="people" size={12} color={Colors.dark.mutedForeground} />
       <Text style={styles.text}>Shared</Text>
     </View>
