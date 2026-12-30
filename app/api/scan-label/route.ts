@@ -19,20 +19,22 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData()
     const file = formData.get('image') as File | null
     if (!file) return NextResponse.json({ error: 'No image provided' }, { status: 400 })
-    const frontFile = formData.get('frontImage') as File | null
+    const frontFile = formData.get('frontImage')
+    const front = frontFile instanceof File ? frontFile : null
 
     const buffer = await file.arrayBuffer()
     const base64 = Buffer.from(buffer).toString('base64')
     const mimeType = file.type || 'image/jpeg'
 
-    const content: { type: string; text?: string; image_url?: { url: string } }[] = [
-      { type: 'text', text: frontFile ? FRONT_PHOTO_PROMPT : LABEL_PROMPT },
+    type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
+    const content: ContentPart[] = [
+      { type: 'text', text: front ? FRONT_PHOTO_PROMPT : LABEL_PROMPT },
       { type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64}` } },
     ]
-    if (frontFile) {
-      const frontBuffer = await frontFile.arrayBuffer()
+    if (front) {
+      const frontBuffer = await front.arrayBuffer()
       const frontBase64 = Buffer.from(frontBuffer).toString('base64')
-      const frontMimeType = frontFile.type || 'image/jpeg'
+      const frontMimeType = front.type || 'image/jpeg'
       content.push({ type: 'image_url', image_url: { url: `data:${frontMimeType};base64,${frontBase64}` } })
     }
 

@@ -34,7 +34,8 @@ const NUMERIC_FIELDS: { key: Exclude<keyof FormState, 'name'>; label: string }[]
 ]
 
 function numberText(value: unknown, fallback: number): string {
-  return String(typeof value === 'number' && Number.isFinite(value) ? value : fallback)
+  const n = typeof value === 'number' ? value : Number(value)
+  return String(Number.isFinite(n) ? n : fallback)
 }
 
 function formFromResult(result: any): FormState {
@@ -77,6 +78,7 @@ export function ScanView() {
 
   const handleFile = (file: File | null) => {
     if (!file) return
+    if (preview) URL.revokeObjectURL(preview)
     setImage(file)
     setPreview(URL.createObjectURL(file))
     setResult(null)
@@ -86,13 +88,16 @@ export function ScanView() {
 
   const handleFrontFile = (file: File | null) => {
     if (!file) return
+    if (frontPreview) URL.revokeObjectURL(frontPreview)
     setFrontImage(file)
     setFrontPreview(URL.createObjectURL(file))
   }
 
   const clearFront = () => {
+    if (frontPreview) URL.revokeObjectURL(frontPreview)
     setFrontImage(null)
     setFrontPreview(null)
+    if (frontInputRef.current) frontInputRef.current.value = ''
   }
 
   const scan = async () => {
@@ -164,6 +169,7 @@ export function ScanView() {
   }
 
   const scanAnother = () => {
+    if (preview) URL.revokeObjectURL(preview)
     setImage(null)
     setPreview(null)
     clearFront()
@@ -223,7 +229,7 @@ export function ScanView() {
               <h2 className="font-medium">Review before you add</h2>
               <label className="block">
                 <span className="text-xs text-muted-foreground">Name</span>
-                <input value={form.name} onChange={e => setForm(prev => ({ ...prev, name: e.target.value }))}
+                <input value={form.name} onChange={e => { setForm(prev => ({ ...prev, name: e.target.value })); setErrors(prev => ({ ...prev, name: '' })) }}
                   className="mt-1 w-full rounded-lg bg-muted px-3 py-2 text-sm" />
                 {errors.name && <span className="text-xs text-destructive">{errors.name}</span>}
               </label>
@@ -232,7 +238,7 @@ export function ScanView() {
                   <label key={field.key} className="block">
                     <span className="text-xs text-muted-foreground">{field.label}</span>
                     <input value={form[field.key]} inputMode="decimal"
-                      onChange={e => setForm(prev => ({ ...prev, [field.key]: e.target.value }))}
+                      onChange={e => { setForm(prev => ({ ...prev, [field.key]: e.target.value })); setErrors(prev => ({ ...prev, [field.key]: '' })) }}
                       className="mt-1 w-full rounded-lg bg-muted px-3 py-2 font-mono text-sm" />
                     {errors[field.key] && <span className="text-xs text-destructive">{errors[field.key]}</span>}
                   </label>
