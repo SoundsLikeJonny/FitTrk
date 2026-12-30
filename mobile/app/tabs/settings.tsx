@@ -150,7 +150,8 @@ export default function SettingsScreen() {
     async (data: { partnership: PartnerState }) => {
       queryClient.setQueryData(partnerQueryKey, data);
       suppressLoadAlert.current = true;
-      await refetchPartner();
+      const result = await refetchPartner();
+      if (!result.isError) suppressLoadAlert.current = false;
     },
     [queryClient, partnerQueryKey, refetchPartner],
   );
