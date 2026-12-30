@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
@@ -140,8 +140,7 @@ describe('ActiveWorkoutBanner — shared badge', () => {
     expect(bannerSource).not.toContain('useMemo')
   })
 
-  it('keeps its single Date.now() inside the effect and reads no browser global', () => {
-    expect(bannerSource).not.toContain('window.')
+  it('keeps its single Date.now() inside the effect and reads no browser global', () => {    expect(bannerSource).not.toContain('window.')
     expect(bannerSource).not.toContain('localStorage')
     expect(bannerSource).not.toContain('Math.random(')
     expect((bannerSource.match(/Date\.now\(/g) ?? [])).toHaveLength(1)
@@ -151,5 +150,63 @@ describe('ActiveWorkoutBanner — shared badge', () => {
     expect(effectIndex).toBeGreaterThan(-1)
     expect(nowIndex).toBeGreaterThan(effectIndex)
     expect(bannerSource.slice(effectIndex, nowIndex)).not.toContain('useState')
+  })
+
+  it('names the first incomplete set as the current set', async () => {
+    mockActive({
+      ...session,
+      setLogs: [
+        session.setLogs[0],
+        {
+          id: 'l2',
+          exerciseId: 'x1',
+          order: 0,
+          setNumber: 2,
+          weight: 135,
+          reps: 8,
+          completed: false,
+          exercise: { id: 'x1', name: 'Bench Press' },
+        },
+      ],
+    })
+    render(<ActiveWorkoutBanner />)
+
+    await screen.findByText('Bench Press · Set 2 · 135lb × 8')
+  })
+
+  it('shows the all-complete fallback when every set is complete', async () => {
+    mockActive({ ...session, setLogs: [{ ...session.setLogs[0], completed: true }] })
+    render(<ActiveWorkoutBanner />)
+
+    await screen.findByText('All sets complete — finish workout')
+  })
+
+  it('shows the empty-set fallback when the session carries no sets', async () => {
+    mockActive({ ...session, setLogs: [] })
+    render(<ActiveWorkoutBanner />)
+
+    await screen.findByText('Tap to start logging sets')
+  })
+
+  it('pushes the session route when the banner is pressed', async () => {
+    mockActive(session)
+    render(<ActiveWorkoutBanner />)
+
+    const button = await screen.findByRole('button', { name: /Bench Press/ })
+    fireEvent.click(button)
+
+    expect(push).toHaveBeenCalledWith('/session/s1')
+  })
+
+  it('falls back to placeholder text for a sparse set', async () => {
+    mockActive({
+      ...session,
+      name: undefined,
+      setLogs: [{ id: 'l9', exerciseId: 'x9', order: 0, completed: false }],
+    })
+    render(<ActiveWorkoutBanner />)
+
+    await screen.findByText('Exercise · Set 1 · 0lb × 0')
+    expect(screen.getByText('Active Workout')).toBeTruthy()
   })
 })
