@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, Switch,
   ActivityIndicator, Alert, Platform, KeyboardAvoidingView,
@@ -42,8 +42,6 @@ export default function SettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [partnerEmail, setPartnerEmail] = useState('');
   const [partnerBusy, setPartnerBusy] = useState(false);
-  // Holds the alert to one per failed read: react-query keeps `isError` true across renders.
-  const partnerErrorShown = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -116,17 +114,13 @@ export default function SettingsScreen() {
     else Alert.alert(title, message);
   }, []);
 
-  // A failed partner read must not render the invite form as if there were no partnership, so the
-  // failure is reported once and the section shows the error instead of the form.
+  // A failed partner read must not render the invite form as if there were no partnership. The
+  // section keeps the last data that react-query holds and the alert reports each failed read.
+  // `errorUpdatedAt` changes once per failed fetch cycle, so it drives the alert.
   useEffect(() => {
-    if (!partnerQuery.isError) {
-      partnerErrorShown.current = false;
-      return;
-    }
-    if (partnerErrorShown.current) return;
-    partnerErrorShown.current = true;
+    if (!partnerQuery.isError) return;
     showAlert('Error', 'Failed to load partner');
-  }, [partnerQuery.isError, showAlert]);
+  }, [partnerQuery.isError, partnerQuery.errorUpdatedAt, showAlert]);
 
   const partnership = partnerQuery.data?.partnership ?? null;
   const partnerLabel = partnership?.partnerName ?? 'Your partner';
@@ -399,8 +393,6 @@ export default function SettingsScreen() {
 
             {partnerQuery.isLoading ? (
               <Text style={styles.partnerMuted}>Loading...</Text>
-            ) : partnerQuery.isError ? (
-              <Text style={styles.partnerMuted}>Failed to load partner</Text>
             ) : !partnership ? (
               inviteForm
             ) : partnership.status === 'pending' && partnership.direction === 'outgoing' ? (
