@@ -90,7 +90,7 @@
 | T21 | Mobile co-op meal: "Share with partner" toggle in `mobile/app/food-picker.tsx` and the shared badge on `mobile/app/tabs/index.tsx` — `mobile-only`, the web toggle and badge shipped in T6 | - | done | [T21](.agents/specs/T21.md) |
 | T22 | Mobile protein minimum: `at-min` / `below-min` state and a min marker on the Today macro bar in `mobile/app/tabs/index.tsx` — `mobile-only`, the web `min` prop shipped in T9 | T21 | done | [T22](.agents/specs/T22.md) |
 | T23 | Co-op workout join UI on both surfaces: a join action in `app/(app)/workouts/_components/workouts-view.tsx` and `mobile/app/tabs/workouts.tsx`, plus a nullable `partnerActiveSessionId` on `GET /api/partner` — one task, not two, per rule 17 | - | done | [T23](.agents/specs/T23.md) |
-| T26 | Mobile parity for the active-workout banner and cancel workout on a shared `GET /api/sessions/active` contract: a new route, an `openapi.json` path, the regenerated client, `mobile/src/components/ActiveWorkoutBanner.tsx`, the Cancel control on `mobile/app/session/[id]/index.tsx`, and the web banner moved to the new path — both surfaces, one contract | - | todo | [T26](.agents/specs/T26.md) |
+| T26 | Mobile parity for the active-workout banner and cancel workout on a shared `GET /api/sessions/active` contract: a new route, an `openapi.json` path, the regenerated client, `mobile/src/components/ActiveWorkoutBanner.tsx`, the Cancel control on `mobile/app/session/[id]/index.tsx`, and the web banner moved to the new path — both surfaces, one contract | - | done | [T26](.agents/specs/T26.md) |
 
 ### Order
 
