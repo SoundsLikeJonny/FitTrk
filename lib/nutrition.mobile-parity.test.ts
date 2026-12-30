@@ -4,6 +4,7 @@ import {
   DEFAULT_SEX,
   SEX_FACTORS,
   calcTargets as webCalcTargets,
+  calcEntryNutrition,
 } from './nutrition'
 import {
   SEXES as mSEXES,
@@ -256,27 +257,44 @@ const ENTRY_FIXTURES = [
   },
 ]
 
+// The web result rounded per key. calcEntryMacros returns integers, so the parity check is
+// against the rounded web value, not the raw float.
+function roundedWebEntry(entry: (typeof ENTRY_FIXTURES)[number]) {
+  const web = calcEntryNutrition(entry)
+  return {
+    cal: Math.round(web.cal),
+    protein: Math.round(web.proteinG),
+    carbs: Math.round(web.carbG),
+    fat: Math.round(web.fatG),
+  }
+}
+
 describe('entry and day totals unchanged', () => {
+  it('matches the web calcEntryNutrition result rounded per key', () => {
+    expect(calcEntryMacros(ENTRY_FIXTURES[0])).toEqual(roundedWebEntry(ENTRY_FIXTURES[0]))
+    expect(calcEntryMacros(ENTRY_FIXTURES[1])).toEqual(roundedWebEntry(ENTRY_FIXTURES[1]))
+  })
+
   it('keeps calcEntryMacros returning { cal, protein, carbs, fat }', () => {
     expect(calcEntryMacros(ENTRY_FIXTURES[0])).toEqual({
-      cal: 248,
-      protein: 47,
+      cal: 297,
+      protein: 56,
       carbs: 0,
-      fat: 5,
+      fat: 6,
     })
     expect(calcEntryMacros(ENTRY_FIXTURES[1])).toEqual({
-      cal: 260,
-      protein: 5,
-      carbs: 56,
-      fat: 1,
+      cal: 130,
+      protein: 3,
+      carbs: 28,
+      fat: 0,
     })
   })
 
   it('keeps calcDayTotals summing the same four keys', () => {
     expect(calcDayTotals(ENTRY_FIXTURES)).toEqual({
-      cal: 508,
-      protein: 52,
-      carbs: 56,
+      cal: 427,
+      protein: 59,
+      carbs: 28,
       fat: 6,
     })
     expect(calcDayTotals(undefined)).toEqual({ cal: 0, protein: 0, carbs: 0, fat: 0 })
@@ -300,6 +318,6 @@ describe('entry and day totals unchanged', () => {
         multiplier: undefined,
         food: { ...ENTRY_FIXTURES[0].food, cal: undefined },
       }),
-    ).toEqual({ cal: 0, protein: 31, carbs: 0, fat: 4 })
+    ).toEqual({ cal: 0, protein: 37, carbs: 0, fat: 4 })
   })
 })

@@ -28,12 +28,17 @@ export type MacroTotals = {
 export function calcEntryMacros(entry: FoodEntry): MacroTotals {
   const food = entry?.food;
   if (!food) return { cal: 0, protein: 0, carbs: 0, fat: 0 };
-  const mult = entry?.multiplier ?? 1;
+  // Same fallbacks as calcEntryNutrition in lib/nutrition.ts: an entry with no amountG uses the
+  // food's typicalG, and a food with no amountG divides by one.
+  const effectiveAmount = entry?.amountG ?? food?.typicalG ?? 0;
+  const baseAmount = food?.amountG || 1;
+  const mult = entry?.multiplier || 1;
+  const scale = (effectiveAmount / baseAmount) * mult;
   return {
-    cal: Math.round((food?.cal ?? 0) * mult),
-    protein: Math.round((food?.proteinG ?? 0) * mult),
-    carbs: Math.round((food?.carbG ?? 0) * mult),
-    fat: Math.round((food?.fatG ?? 0) * mult),
+    cal: Math.round((food?.cal ?? 0) * scale),
+    protein: Math.round((food?.proteinG ?? 0) * scale),
+    carbs: Math.round((food?.carbG ?? 0) * scale),
+    fat: Math.round((food?.fatG ?? 0) * scale),
   };
 }
 
