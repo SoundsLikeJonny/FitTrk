@@ -312,4 +312,10 @@ amount from the picker.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T27 | Optional front/logo photo on the web scan flow plus an editable staging form: `POST /api/scan-label` takes a second optional `FormData` part `frontImage`, the prompt names the product from it, and `app/scan/_components/scan-view.tsx` gains a second capture control and an editable review step before `POST /api/foods` — `web-only`, `mobile/MOBILE_PLAN.md:168` records food scanning as out of scope for mobile and `mobile/` has no scan screen | - | todo | [T27](.agents/specs/T27.md) |
+| T27 | Optional front/logo photo on the web scan flow plus an editable staging form: `POST /api/scan-label` takes a second optional `FormData` part `frontImage`, the prompt names the product from it, and `app/scan/_components/scan-view.tsx` gains a second capture control and an editable review step before `POST /api/foods` — `web-only`, `mobile/MOBILE_PLAN.md:168` records food scanning as out of scope for mobile and `mobile/` has no scan screen | - | done | [T27](.agents/specs/T27.md) |
+
+Evidence: `npx vitest run` gives `Test Files 43 passed (43)` and `Tests 719 passed (719)`;
+`npx tsc --noEmit` shows only the two `FormData.get` errors on `app/api/scan-label/route.ts`;
+`npx eslint -c eslint.ssr.config.mjs` on the three touched files exits 0; `openapi.json` parses.
+PR https://github.com/SoundsLikeJonny/FitTrk/pull/41, `Build check` pass. AC4 to AC8 are not
+verified: no browser check ran, so the owner must run the five manual steps in spec section 7.
