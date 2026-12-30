@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useQueryClient } from '@tanstack/react-query';
 import { mobileLogin, mobileSignup, getMobileAuthMe } from '@/src/api/generated/api';
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { AppUser } from '@/src/types';
@@ -34,6 +35,7 @@ async function removeToken() {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AppUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -104,10 +106,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await validateToken();
   }, [validateToken]);
 
+  // The QueryClient lives at module scope and outlives a logout, so a second user can read the
+  // first user's cached partner.
   const logout = useCallback(async () => {
     await removeToken();
+    queryClient.clear();
     setUser(null);
-  }, []);
+  }, [queryClient]);
 
   return (
     <AuthContext.Provider
