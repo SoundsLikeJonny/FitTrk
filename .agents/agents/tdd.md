@@ -85,6 +85,10 @@ lines are uncovered and why in your report rather than writing tests that assert
 - Never read `window` or `localStorage` at module scope; never seed state with `Date.now()`
   or `Math.random()`. Use `ClientOnly`, `useMounted`, `SafeDate`, `SafeNumber`.
 - Do not edit the system-managed files listed in AGENTS.md.
+- **Surface parity (AGENTS.md rule 17).** A feature task is not green until both surfaces carry it.
+  Write the mobile test or the mobile manual check in the same cycle as the web one. Mobile has no
+  test runner, so a mobile criterion is verified by `cd mobile && npx tsc --noEmit` plus a stated
+  manual check on the screen. Never close a task with one surface done and the other "later".
 
 ## When handed review or testing findings
 

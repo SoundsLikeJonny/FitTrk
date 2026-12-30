@@ -194,3 +194,118 @@ one account does not get two different targets.
 - Any change to `vercel.json`, `--accept-data-loss`, or the deploy command.
 - Any edit to the system-managed files listed in AGENTS.md.
 - Reworking the pre-existing lint baseline or the `mobile/` type noise described in AGENTS.md.
+
+## Run 20261229-surface-parity
+
+### 1. Request
+
+Jon added AGENTS.md hard rule 17 and section 2.2 "Surface parity (binding)" on 2026-12-29. A
+feature added to the web app must also be added to the mobile app in the same task. The reverse
+also holds. Parity covers the UI and the behavior, not only the API. He then asked for the mobile
+counterparts of the recent web features where the mobile UI and the feature implementation do not
+exist. Scope is confirmed. This run does not re-open it and does not ask him to re-confirm.
+
+### 2. Current state
+
+Four gaps remain on `main` at `a913c10`. All four are UI-only. No gap needs a schema change. No
+gap needs a new `openapi.json` path.
+
+**Gap 1 — partner settings UI, missing on mobile.** The web surface is
+`app/(app)/settings/_components/partner-section.tsx` plus `partner-invite-form.tsx`.
+`app/(app)/settings/_components/settings-view.tsx` imports the section at line 7 and renders it at
+line 96. Tests sit beside both files. `mobile/app/tabs/settings.tsx` holds no partner code. The
+transport is complete. `openapi.json` lists `/api/partner` at line 711, `/api/partner/accept` at
+844, `/api/partner/decline` at 943 and `/api/partner/permissions` at 1042. The generated client
+carries `useGetPartner` at line 954, `useInvitePartner` at 1059, `useAcceptPartnerInvite` at 1129,
+`useDeclinePartnerInvite` at 1199 and `useUpdatePartnerPermissions` at 1269.
+
+**Gap 2 — co-op meal share toggle, missing on mobile.**
+`app/(app)/today/_components/today-view.tsx` holds `coop` state at line 37 and sends
+`{ coop: true }` at line 66. It renders the "Share with partner" Switch at lines 241-242 and the
+`CoopBadge` at line 162. `mobile/app/tabs/index.tsx` holds no co-op code.
+`mobile/app/food-picker.tsx` holds the mobile add-food sheet and sends no `coop` field.
+`openapi.json:432` already carries `coop` in the add-entry body.
+`mobile/src/api/generated/schemas/addFoodEntryBody.ts:9` carries it too.
+
+**Gap 3 — protein minimum indicator, missing on mobile.**
+`app/(app)/today/_components/macro-bar.tsx` takes `min` at line 8 and computes `minPct` at line 22.
+It renders the `at-min` and `below-min` states at lines 31-38 and a `data-min-marker` element at
+line 90. `mobile/app/tabs/index.tsx` draws its own inline `macroBar` styles at lines 149-152 and
+never reads `targets.proteinMin`. `mobile/src/utils/macros.ts` returns `proteinMin` at line 94.
+`lib/nutrition.mobile-parity.test.ts` already pins the two target modules, `proteinMin` included.
+
+**Gap 4 — co-op workout join UI, missing on both surfaces.** `POST /api/sessions` joins an accepted
+partner's active session when the body names a `sessionId`. The code is
+`app/api/sessions/route.ts:45-120`. `openapi.json:1894` already carries `sessionId` in the request
+body. No screen offers the action. `app/(app)/workouts/_components/workouts-view.tsx`,
+`app/session/[id]/_components/session-view.tsx` and `mobile/app/tabs/workouts.tsx` hold no join
+code. No route returns the partner's active session id today. `GET /api/sessions?active=true`
+returns the caller's own session only, and `GET /api/partner` returns `{ partnership }` only.
+
+Already at parity, not redone: `sex` in mobile settings (T11), the history `CoopBadge` (T17) and
+the mobile live-session `refetchInterval` (T15).
+
+### 3. Approach
+
+Four rows, `T20` to `T23`. The ids continue from `T19`, so no id collides with `T1` to `T19` or
+`T13b`. Specs go to `.agents/specs/T20.md` to `.agents/specs/T23.md`, which do not collide.
+
+**Gap 4 is one task, not two.** Rule 17 makes the two surfaces one deliverable. A web row and a
+mobile row would let either surface ship alone. One row names both surfaces and carries a check for
+each. The row title records the decision.
+
+**Gap 1 is `mobile-only`.** The web partner section shipped in T2 and its tests exist. T20 adds the
+missing mobile screen only. The row records the reason.
+
+**Gap 2 is `mobile-only`.** The web toggle and badge shipped in T6. T21 adds the mobile toggle and
+the mobile shared badge. The row records the reason.
+
+**Gap 3 is `mobile-only`.** The web `min` prop shipped in T9. T22 adds the marker and the two states
+to the mobile Today card. The row records the reason.
+
+**Gap 4 needs one transport addition.** No route returns the partner's active session id. T23 adds
+a nullable `partnerActiveSessionId` to the `GET /api/partner` response. The partner section already
+reads that route on both surfaces, so the addition costs one read and no new path. T23 updates
+`openapi.json` and regenerates the mobile client.
+
+Rejected: a single row for all four gaps. It would exceed one reviewable change and one PR.
+Rejected: a mobile test runner. `mobile/` has no runner, and adding one is a separate decision.
+Rejected: a new `GET /api/sessions?partnerActive=true` path. It adds a path and a second poll for
+one field.
+
+### 4. Risks
+
+- **Mobile has no test runner.** A mobile check is `cd mobile && npx tsc --noEmit` plus a named
+  manual check. Mitigation: every row names the screen and the action the checker performs.
+- **A rendered surface stays unverified without a human.** A passing unit test does not verify a
+  screen. Mitigation: every row states in its acceptance criteria that the surface was not visually
+  verified unless someone opened it.
+- **`mobile/src/api/generated/**` is system-managed.** A hand edit there is a rule 5 breach.
+  Mitigation: no row edits it. Only T23 changes `openapi.json`, so only T23 runs orval.
+- **Two rows touch `mobile/app/tabs/index.tsx`.** T21 adds the shared badge and T22 adds the protein
+  marker. Mitigation: the Order section runs them serially, T21 first, then T22.
+- **Gap 4 touches both surfaces in one row.** The row is larger than the others. Mitigation: the row
+  splits into two commits on one branch and one PR. `review` runs at the 200-line mark.
+- **Ambiguity — the mobile partner screen placement.** The request does not name a mobile screen.
+  **Interpretation chosen:** a Partner section inside `mobile/app/tabs/settings.tsx`, below the save
+  button, matching the web order at `settings-view.tsx:96`.
+- **Ambiguity — the mobile join entry point.** The request does not name a control.
+  **Interpretation chosen:** a "Join partner's workout" action on `mobile/app/tabs/workouts.tsx` and
+  on `app/(app)/workouts/_components/workouts-view.tsx`. Both show it only when `GET /api/partner`
+  returns `status: 'accepted'` and a non-null `partnerActiveSessionId`.
+- **Ambiguity — how the UI learns the partner's session id.** No route returns it today.
+  **Interpretation chosen:** a nullable `partnerActiveSessionId` on the `GET /api/partner` response,
+  with the orval step in T23. This changes `openapi.json`, so it is recorded here rather than
+  assumed. If Jon prefers a separate route, only T23 changes.
+- **Ambiguity — the mobile shared badge.** The gap inventory names the web `CoopBadge` at
+  `today-view.tsx:162`. **Interpretation chosen:** T21 adds the same badge to the mobile Today rows
+  in `mobile/app/tabs/index.tsx`, because the badge is part of the co-op meal feature.
+
+### 5. Out of scope
+
+- A mobile test runner, a mobile CI job, or a new Playwright suite.
+- Any change to `prisma/schema.prisma`. All four gaps are UI-only.
+- Any change to `vercel.json`, `--accept-data-loss`, or the deploy command.
+- Any edit to the system-managed files listed in AGENTS.md.
+- The `sex` field, the history `CoopBadge` and the mobile `refetchInterval`. Those are at parity.
+- Reworking the pre-existing lint baseline or the `mobile/` type noise.

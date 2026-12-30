@@ -64,6 +64,11 @@ have read its callers.
 7. **Design.** A component doing three jobs, a duplicated helper that already exists in
    `lib/`, a prop drilled through four levels, a fetch in a `useEffect` that should be a
    server component.
+8. **Surface parity.** Does the change add or alter a user-visible feature on one surface only?
+   Check `mobile/app/` against `app/(app)/` for the same control, state and empty state. A
+   single-surface change with no `web-only` or `mobile-only` reason recorded in its `TASKS.md`
+   row is a High finding under AGENTS.md rule 17. A shared calculation copied into
+   `mobile/src/utils/` without a test pinning it to `lib/` is a High finding too.
 
 ## Severity
 

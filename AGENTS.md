@@ -78,6 +78,12 @@ Two surfaces, one backend:
     sub-agents at once**, counting every agent started and not yet collected. Every 200 lines of
     changed code gets a `review` pass before the work continues. A sub-agent that finishes reports
     back to its caller and stops; it does not pick up the next task.
+17. **Surface parity.** A feature added to the web app is added to the mobile app in the same
+    task, and a feature added to the mobile app is added to the web app in the same task. Parity
+    covers the UI and the behaviour, not only the API. A task that ships one surface only is
+    incomplete. When a surface genuinely cannot carry the feature, the task records the reason
+    and the surface it skips in its `TASKS.md` row, and `review` checks that reason. See
+    section 2.2.
 
 ### 2.1 Task plan (binding)
 
@@ -92,6 +98,30 @@ Two surfaces, one backend:
 - A task blocked on the owner, a real host or a missing database is recorded as `blocked`; pick the
   next unblocked task instead of substituting a decision.
 - One task per branch and PR.
+
+### 2.2 Surface parity (binding)
+
+Rule 17 makes the two surfaces one deliverable. The web app and the mobile app share one backend,
+so a feature that exists on one surface and not the other is a half-shipped feature, not a
+follow-up.
+
+- **One task, both surfaces.** A task that adds or changes a user-visible feature names both
+  surfaces in its spec and carries a test or a manual check for each. `tdd` does not close a task
+  with one surface done.
+- **Parity means UI and behaviour.** The API route, the `openapi.json` entry and the regenerated
+  mobile client are the transport, not the feature. The screen, the control and the state that the
+  user sees must exist on both surfaces.
+- **Shared logic stays shared.** Target math, date handling and formatting live in one place per
+  surface with a test that pins them together (`lib/nutrition.ts` against
+  `mobile/src/utils/macros.ts`). A second copy is allowed only when the platform forces it, and
+  then a test asserts the two agree.
+- **The escape hatch is recorded, not assumed.** A feature that a surface cannot carry — a browser
+  redirect, a desktop-only layout, a platform API with no counterpart — is marked in its
+  `TASKS.md` row as `web-only` or `mobile-only` with a one-line reason. `review` treats an
+  unrecorded single-surface change as a blocking finding.
+- **`openapi.json` is the contract.** A parity change that alters a request or response shape
+  updates `openapi.json` and regenerates `mobile/src/api/generated/**` in the same PR, per
+  section 8.
 
 ## 3. How it works (high level)
 
