@@ -20,6 +20,7 @@ export function WorkoutsView() {
   const [expandedHistory, setExpandedHistory] = useState<string | null>(null)
   const [partner, setPartner] = useState<PartnerState | null>(null)
   const [partnerActiveSessionId, setPartnerActiveSessionId] = useState<string | null>(null)
+  const [joining, setJoining] = useState(false)
   const router = useRouter()
 
   useEffect(() => {
@@ -53,13 +54,27 @@ export function WorkoutsView() {
   }
 
   const joinPartnerWorkout = async (sessionId: string) => {
-    const res = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }) })
-    if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`) }
-    else if (res.status === 409) {
-      const data = await res.json()
-      toast.error('You already have an active workout')
-      router.push(`/session/${data.sessionId}`)
-    } else toast.error('Failed to join workout')
+    // A second tap while the first POST is in flight would create a second twin session and orphan
+    // one. Mobile guards the same control with startMutation.isPending.
+    if (joining) return
+    setJoining(true)
+    try {
+      const res = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }) })
+      if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`) }
+      else if (res.status === 409) {
+        const data = await res.json()
+        // A 409 body without a string sessionId would push /session/undefined. Mobile checks the
+        // same field before it navigates.
+        if (typeof data?.sessionId === 'string' && data.sessionId) {
+          toast.error('You already have an active workout')
+          router.push(`/session/${data.sessionId}`)
+        } else toast.error('Failed to join workout')
+      } else toast.error('Failed to join workout')
+    } catch {
+      toast.error('Failed to join workout')
+    } finally {
+      setJoining(false)
+    }
   }
 
   const openDetail = async (templateId: string) => {
@@ -102,7 +117,7 @@ export function WorkoutsView() {
         <button onClick={() => setShowCreate(true)} className="p-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"><Plus className="w-5 h-5" /></button>
       </div>
       {partner?.status === 'accepted' && partnerActiveSessionId && (
-        <button onClick={() => joinPartnerWorkout(partnerActiveSessionId)} className="w-full mb-3 rounded-xl border border-border bg-card py-3 font-medium flex items-center justify-center gap-2 hover:bg-accent">
+        <button onClick={() => joinPartnerWorkout(partnerActiveSessionId)} disabled={joining} className="w-full mb-3 rounded-xl border border-border bg-card py-3 font-medium flex items-center justify-center gap-2 hover:bg-accent disabled:opacity-50">
           <Users className="w-4 h-4" /> Join partner&apos;s workout
         </button>
       )}

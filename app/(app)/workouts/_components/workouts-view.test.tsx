@@ -113,6 +113,69 @@ describe('WorkoutsView join control', () => {
     expect(toastError).toHaveBeenCalledWith('You already have an active workout')
   })
 
+  it('toasts and re-enables the control when the join fetch rejects', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/workouts') return jsonResponse([TEMPLATE])
+      if (url === '/api/exercises') return jsonResponse([])
+      if (url === '/api/partner') {
+        return jsonResponse({ partnership: accepted(), partnerActiveSessionId: 'ps1' })
+      }
+      if (url === '/api/sessions') throw new Error('network down')
+      throw new Error(`unexpected fetch ${url}`)
+    })
+
+    render(<WorkoutsView />)
+    const control = await screen.findByText("Join partner's workout")
+    fireEvent.click(control)
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to join workout'))
+    expect(control.closest('button')).not.toBeDisabled()
+  })
+
+  it('does not push an undefined session when the 409 body has no session id', async () => {
+    stubFetch(
+      { partnership: accepted(), partnerActiveSessionId: 'ps1' },
+      { status: 409, body: { error: 'You already have an active workout' } }
+    )
+
+    render(<WorkoutsView />)
+    fireEvent.click(await screen.findByText("Join partner's workout"))
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to join workout'))
+    const pushed = pushMock.mock.calls.map(([path]) => String(path))
+    expect(pushed.some((path) => path.includes('undefined'))).toBe(false)
+  })
+
+  it('posts the join once when the control is tapped twice', async () => {
+    let release: (value: unknown) => void = () => {}
+    const pending = new Promise((resolve) => {
+      release = resolve
+    })
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/workouts') return jsonResponse([TEMPLATE])
+      if (url === '/api/exercises') return jsonResponse([])
+      if (url === '/api/partner') {
+        return jsonResponse({ partnership: accepted(), partnerActiveSessionId: 'ps1' })
+      }
+      if (url === '/api/sessions') return pending
+      throw new Error(`unexpected fetch ${url}`)
+    })
+
+    render(<WorkoutsView />)
+    const control = await screen.findByText("Join partner's workout")
+    fireEvent.click(control)
+    fireEvent.click(control)
+
+    const joinCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/sessions')
+    expect(joinCalls).toHaveLength(1)
+    expect(joinCalls[0][1]).toEqual(
+      expect.objectContaining({ body: JSON.stringify({ sessionId: 'ps1' }) })
+    )
+
+    release(jsonResponse({ id: 's1' }))
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/session/s1'))
+  })
+
   it('keeps the template list and hides the control when the partner read rejects', async () => {
     fetchMock.mockImplementation(async (url: string) => {
       if (url === '/api/workouts') return jsonResponse([TEMPLATE])
