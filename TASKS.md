@@ -307,3 +307,9 @@ Recorded, not fixed: `mobile/app/food-picker.tsx:52-57` still does not send `amo
 mobile-logged entry always takes the `typicalG` path. That is now the same path the web takes for
 an entry with no `amountG`, so the two surfaces agree, but neither lets the user type a gram
 amount from the picker.
+
+## Run 20261230-scan-front-photo
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T27 | Optional front/logo photo on the web scan flow plus an editable staging form: `POST /api/scan-label` takes a second optional `FormData` part `frontImage`, the prompt names the product from it, and `app/scan/_components/scan-view.tsx` gains a second capture control and an editable review step before `POST /api/foods` — `web-only`, `mobile/MOBILE_PLAN.md:168` records food scanning as out of scope for mobile and `mobile/` has no scan screen | - | todo | [T27](.agents/specs/T27.md) |
