@@ -16,11 +16,32 @@ import { MACROS, type MacroInfo } from '@/src/types';
 
 const TARGET_KEY = { protein: 'proteinTarget', carbs: 'carbTarget', fat: 'fatMin' } as const;
 
+// Only protein carries a floor. Carbs and fat have a target and no minimum, so this map is
+// deliberately partial and every read goes through hasMin().
+const MIN_KEY = { protein: 'proteinMin' } as const;
+
 type MacroTargetKey = keyof typeof TARGET_KEY;
 
 // filter() alone does not narrow m.key, so the predicate is explicit: TARGET_KEY is total over
 // the three non-calorie macros and indexing it with a MacroKey would not type-check.
 const isMacroTarget = (m: MacroInfo): m is MacroInfo & { key: MacroTargetKey } => m.key !== 'cal';
+
+const hasMin = (key: MacroTargetKey): key is keyof typeof MIN_KEY => key in MIN_KEY;
+
+type MacroState = 'no-target' | 'at-target' | 'at-min' | 'below-min' | 'below-target';
+
+// Mirrors the web bar at app/(app)/today/_components/macro-bar.tsx:25-34, so both surfaces
+// report the same state for the same totals and targets.
+function macroState(value: number, target: number, min: number): MacroState {
+  if (target <= 0) return 'no-target';
+  if (value >= target) return 'at-target';
+  if (min > 0 && Math.round(value) >= Math.round(min)) return 'at-min';
+  if (min > 0) return 'below-min';
+  return 'below-target';
+}
+
+const clampPct = (value: number, target: number) =>
+  target > 0 ? Math.min(Math.max((value / target) * 100, 0), 100) : 0;
 
 function todayStr() {
   const d = new Date();
@@ -143,26 +164,74 @@ export default function TodayScreen() {
               />
             </View>
             <View style={styles.macroRow}>
-              {MACROS.filter(isMacroTarget).map((m) => (
-                <View key={m.key} style={styles.macroItem}>
-                  <Text style={styles.macroLabel}>{m.label}</Text>
-                  <Text style={[styles.macroValue, { color: m.color }]}>
-                    {totals[m.key]}g
-                  </Text>
-                  <Text style={styles.macroTarget}>/ {targets[TARGET_KEY[m.key]]}g</Text>
-                  <View style={styles.macroBar}>
-                    <View
+              {MACROS.filter(isMacroTarget).map((m) => {
+                const value = totals[m.key];
+                const target = targets[TARGET_KEY[m.key]];
+                const min = hasMin(m.key) ? targets[MIN_KEY[m.key]] : 0;
+                const state = macroState(value, target, min);
+                const hasTarget = target > 0;
+                const minPct = hasTarget && min > 0 ? clampPct(min, target) : null;
+                return (
+                  <View key={m.key} style={styles.macroItem} testID={`macro-${m.key}-${state}`}>
+                    <Text style={styles.macroLabel}>{m.label}</Text>
+                    <Text
                       style={[
-                        styles.macroBarFill,
-                        {
-                          backgroundColor: m.color,
-                          width: `${Math.min(100, targets[TARGET_KEY[m.key]] > 0 ? (totals[m.key] / targets[TARGET_KEY[m.key]]) * 100 : 0)}%`,
-                        },
+                        styles.macroValue,
+                        { color: state === 'below-min' ? Colors.dark.mutedForeground : m.color },
                       ]}
-                    />
+                    >
+                      {value}g
+                    </Text>
+                    <Text style={styles.macroTarget}>
+                      / {target}g{min > 0 ? ` (min ${Math.round(min)}g)` : ''}
+                    </Text>
+                    <View
+                      style={styles.macroBarWrap}
+                      accessible
+                      accessibilityRole={hasTarget ? 'progressbar' : 'image'}
+                      accessibilityLabel={
+                        hasTarget ? m.label : `${m.label}: ${value} g, no target set`
+                      }
+                      accessibilityValue={
+                        hasTarget
+                          ? {
+                              text: `${Math.round(value)} of ${Math.round(target)} g${
+                                min > 0 ? `, minimum ${Math.round(min)} g` : ''
+                              }`,
+                            }
+                          : undefined
+                      }
+                    >
+                      <View style={styles.macroBar}>
+                        <View
+                          style={[
+                            styles.macroBarFill,
+                            {
+                              backgroundColor: m.color,
+                              width: `${clampPct(value, target)}%`,
+                              opacity: state === 'below-min' ? 0.6 : 1,
+                            },
+                          ]}
+                        />
+                      </View>
+                      {minPct !== null && (
+                        <View
+                          testID={`macro-min-marker-${m.key}`}
+                          accessible={false}
+                          pointerEvents="none"
+                          style={[
+                            styles.macroMinMarker,
+                            {
+                              left: `${minPct}%`,
+                              transform: [{ translateX: minPct >= 100 ? -2 : -1 }],
+                            },
+                          ]}
+                        />
+                      )}
+                    </View>
                   </View>
-                </View>
-              ))}
+                );
+              })}
             </View>
           </View>
         }
@@ -230,6 +299,7 @@ const styles = StyleSheet.create({
   macroLabel: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginBottom: 4 },
   macroValue: { fontSize: 18, fontFamily: Fonts.monoBold },
   macroTarget: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground, marginBottom: 6 },
+  macroBarWrap: { width: '100%' },
   macroBar: {
     width: '100%',
     height: 4,
@@ -238,6 +308,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   macroBarFill: { height: '100%', borderRadius: Radius.full },
+  // Sits outside the clipped track so the tick can extend above and below the 4-point bar.
+  macroMinMarker: {
+    position: 'absolute',
+    top: -4,
+    bottom: -4,
+    width: 2,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.dark.foreground,
+  },
   entryCard: {
     backgroundColor: Colors.dark.card,
     borderRadius: Radius.md,
