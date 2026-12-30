@@ -81,3 +81,169 @@
 - **System-managed files** (`lib/mobile-auth.ts`, `lib/mobile-bridge.ts`, `app/api/mobile-auth/**`,
   `instrumentation-client.js`, `mobile/src/api/generated/**`, `mobile/orval.config.ts`) are not
   edited by any row.
+
+## Run 20261229-surface-parity
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T20 | Mobile partner settings section: invite, accept, decline and the per-direction permission toggle in `mobile/app/tabs/settings.tsx` — `mobile-only`, the web section shipped in T2 | - | done | [T20](.agents/specs/T20.md) |
+| T21 | Mobile co-op meal: "Share with partner" toggle in `mobile/app/food-picker.tsx` and the shared badge on `mobile/app/tabs/index.tsx` — `mobile-only`, the web toggle and badge shipped in T6 | - | done | [T21](.agents/specs/T21.md) |
+| T22 | Mobile protein minimum: `at-min` / `below-min` state and a min marker on the Today macro bar in `mobile/app/tabs/index.tsx` — `mobile-only`, the web `min` prop shipped in T9 | T21 | done | [T22](.agents/specs/T22.md) |
+| T23 | Co-op workout join UI on both surfaces: a join action in `app/(app)/workouts/_components/workouts-view.tsx` and `mobile/app/tabs/workouts.tsx`, plus a nullable `partnerActiveSessionId` on `GET /api/partner` — one task, not two, per rule 17 | - | done | [T23](.agents/specs/T23.md) |
+
+### Order
+
+- **Wave 1 — parallel:** `T20`, `T21`, `T23`. T20 touches `mobile/app/tabs/settings.tsx` only. T21
+  touches `mobile/app/food-picker.tsx` and `mobile/app/tabs/index.tsx`. T23 touches `openapi.json`,
+  `app/api/partner/route.ts`, the two workouts screens and the regenerated client. No two rows
+  share a file.
+- **Wave 2 — serial:** `T22`. It edits `mobile/app/tabs/index.tsx`, which T21 also edits, so it
+  waits for T21 and rebases on it. This is fixed, not left to chance.
+
+### Decisions
+
+- **T23 risk 1 — the caller's own open session stays in `partnerActiveSessionId`.** Decided
+  2026-12-29 by the orchestrator, not escalated to the owner. A caller with an open session sees
+  the join control, taps it, and gets 409. Both handlers then route to the caller's own session,
+  which is the shipped web behaviour at `workouts-view.tsx:33-37`. Filtering the caller's session
+  out costs a second `WorkoutSession` query on a read that runs on every workouts screen load.
+  The 409 round trip is accepted. Recorded in `.agents/specs/T23.md` under Risks, item 2.
+
+- **Fix loop, iteration 1 — which review findings block.** Decided 2026-12-29 by the orchestrator,
+  not escalated to the owner. Rule 17 covers behaviour, not only the UI, so a behaviour gap between
+  the two surfaces is a convention violation and blocks.
+  - **T20 F1 blocks.** A failed `GET /api/partner` renders the invite form with no error. Web shows
+    `toast.error('Failed to load partner')` at `partner-section.tsx:23` and `:26`.
+  - **T20 F2 blocks for invite, accept and decline only.** Web shows `toast.success('Invite sent')`
+    at `partner-invite-form.tsx:30` and `toast.success('Invite accepted' | 'Invite declined')` at
+    `partner-section.tsx:48`. Web shows **no** success confirmation for a permission flip
+    (`partner-section.tsx:60-79` has an error branch only), so mobile must not add one. The finding
+    as written overstates the permission case; it is narrowed here.
+  - **T23 Medium 1 blocks.** No in-flight guard on the web join control. A double tap posts twice
+    and can orphan a twin. Mobile guards with `disabled={startMutation.isPending}` at
+    `mobile/app/tabs/workouts.tsx:107`.
+  - **T23 Medium 2 blocks.** The web 409 branch pushes `/session/${data.sessionId}` without
+    checking the body, so a 409 with no string `sessionId` routes to `/session/undefined`. Mobile
+    guards with `typeof conflictId === 'string'` at `mobile/app/tabs/workouts.tsx:49`.
+  - **T23 Medium 3 blocks.** The web join handler has no `catch`, so a dropped network leaves no
+    message and the control enabled. It is a correctness bug in the handler this iteration already
+    edits, and it compounds Medium 1.
+  - **T21 Low 1 and Low 2 do not block.** Low 1 is cosmetic: the route writes `coopGroupId: null`,
+    so a stale `coop` flag changes nothing on disk. Low 2 is a race on a control that is not
+    rendered until the partner read settles, and the entry it writes is correct as unshared. Both
+    are recorded here and are not looped on.
+  - **T20 F3 to F5 and T23 Low 4 to 6 do not block.** Style and duplication only.
+  - **`testing` cannot load.** The CLI caps workspace subagents at 8 and `.agents/agents/` holds 9,
+    so `testing.md` is dropped with `Subagent 'testing' skipped: more than 8 subagents`. The
+    orchestrator ran the `testing` commands itself and reports them as its own runs. The repo
+    defect is recorded under Open in section 11 of `AGENTS.md` by the owner's decision, not fixed
+    inside a task branch.
+
+- **Rule 16 review cadence — one re-review per PR after a fix.** Decided 2026-12-29 by the
+  orchestrator, not escalated to the owner. Rule 16 counts changed lines since the last review
+  pass, not the cumulative PR size. A pass reads the whole diff and clears the counter. T20 added
+  24 lines since pass 1 (`84e1d6a`: 21 insertions, 3 deletions) and now holds 265 insertions and
+  4 deletions. T23 added 94 lines since pass 1 (`12d1324`: 86 insertions, 8 deletions) and now
+  holds 482 insertions and 6 deletions. Both are under 200 new lines, so one re-review per PR
+  satisfies rule 16. Each re-review reads the full diff, not only the fix commit. Under a strict
+  `ceil(changed / 200)` reading T23 would need a third pass. The orchestrator records that
+  reading as not adopted and states it here so the owner can overrule.
+
+- **T22 branch base — `feat/t22-mobile-protein-min` off `feat/t21-mobile-coop-meal`.** Decided
+  2026-12-29 by the orchestrator. T22 edits `mobile/app/tabs/index.tsx`, which T21 also edits at
+  `:79-89` and `:249-253`. T21 is PR #33 and is not merged. T22 branches from
+  `feat/t21-mobile-coop-meal` at `84d1e55` and opens its PR with
+  `--base feat/t21-mobile-coop-meal`, so its diff holds only T22's change. After #33 merges, T22
+  rebases onto `main` with
+  `git rebase --onto main feat/t21-mobile-coop-meal feat/t22-mobile-protein-min` and retargets the
+  PR to `main`. The rebase is required because a squash merge of #33 leaves T21's commits out of
+  `main`'s history and the diff would repeat them.
+
+- **T22 risks 1 to 4 — decided.** Decided 2026-12-29 by the orchestrator, not escalated to the
+  owner.
+  - **Risk 1 — confirmed.** AC4, AC5 and AC6 use
+    `feat/t21-mobile-coop-meal...feat/t22-mobile-protein-min` before PR #33 merges. After the
+    rebase, use `main...feat/t22-mobile-protein-min`. A `main...` diff before the rebase also holds
+    T21's changes and lists three files, so it does not prove AC5.
+  - **Risk 2 — the state computation stays in `mobile/app/tabs/index.tsx`.** The second-file option
+    is overruled. `mobile/` has no test runner, so a helper in `mobile/src/utils/macros.ts` buys no
+    test. The one-file constraint holds. A later task can move the helper when a runner exists.
+  - **Risk 3 — confirmed.** AC10 needs a protein target of 0. AC12 needs a minimum above the
+    target. Both need a settings row that the owner may not have. Record each criterion as not run
+    when the row is absent. Do not change a settings row to force the check.
+  - **Risk 4 — confirmed.** AC2 is baseline-relative. The baseline is one
+    `ssr/no-impure-values-in-render` error on the `new Date()` call at `:120` on the branch and
+    `:116` on `main`. The pass condition is the same one error and no second error. A reviewer must
+    count the errors, not only read the exit code.
+
+- **T22 Low findings 1 to 3 — recorded, no fix pass.** Decided 2026-12-29 by the orchestrator. T22
+  review pass 1 at `a970221` reported 0 Critical, 0 High and 0 Medium, so no finding blocks under
+  the run's blocking rule. The three Low findings stay in the run report and are not looped on:
+  - Low 1 — the mobile bar sets `accessibilityValue.text` only, while the web also sets
+    `aria-valuemin`, `aria-valuemax` and `aria-valuenow` at
+    `app/(app)/today/_components/macro-bar.tsx:69-75`.
+  - Low 2 — `macroState` and `clampPct` have no non-finite guard. A NaN target reports `below-min`
+    where the web reports `no-target`, and a NaN value gives `width: "NaN%"`. Reachability is
+    unproven: the columns are NOT NULL `Float`.
+  - Low 3 — the calorie bar at `mobile/app/tabs/index.tsx:162` keeps a second copy of the clamp
+    rule that `clampPct` now provides.
+  A later task can take all three when `mobile/` has a test runner. Do not reopen T22 for them.
+
+- **T20 Medium 3 ranked High and blocking.** Decided 2026-12-29 by the orchestrator. The partner
+  cache outlives the session: the query key is `['/api/partner']` with no user id, the
+  `QueryClient` is module scope at `mobile/app/_layout.tsx:18`, and `logout` at
+  `mobile/src/contexts/AuthContext.tsx:107-110` does not clear it. User B sees user A's partner
+  name and both `Switch` positions for one round trip inside the 5-minute `gcTime`. No server read
+  of A's row happens, and `/api/settings` already has the same pattern, but AGENTS.md section 6
+  forbids showing one user's rows to another user. The exposure is reachable from a user action on
+  a shared device, so it blocks. Fix-loop iteration 4 of 5.
+
+### Build steps carried by each row
+
+- **Schema.** No row changes `prisma/schema.prisma`. No row runs `prisma generate` or
+  `prisma db push`. No row needs `--accept-data-loss`, and no row adds it back to `vercel.json`.
+- **`openapi.json`.** Only `T23` changes it. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts(16,27)`, and `npx eslint -c eslint.ssr.config.mjs` on the
+  touched files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** Every row states that its surface was not visually verified unless someone
+  opened it.
+- **One task per branch and PR.** No row pushes to `main`. Every row opens a PR and stops.
+
+### Evidence
+
+Every row below is `done` because its acceptance command ran and its PR is open. No PR is merged:
+the owner merges.
+
+| Task | Branch | PR | Head | Checks that ran |
+| --- | --- | --- | --- | --- |
+| T20 | `feat/t20-mobile-partner-settings` | #32 | `a6d00c1` | mobile `tsc` 0; root `tsc` only `scan-label`; SSR eslint 0; `vitest run` 41 files / 697 tests; one file; no hex |
+| T21 | `feat/t21-mobile-coop-meal` | #33 | `84d1e55` | mobile `tsc` 0; SSR eslint 0 on picker and badge; `vitest run` 41 files / 697 tests; three files; no hex |
+| T22 | `feat/t22-mobile-protein-min` | #35 | `a970221` | mobile `tsc` 0; SSR eslint 1 error before and 1 after, both pre-existing; `vitest run` 41 files / 697 tests; one file; no hex |
+| T23 | `feat/t23-coop-workout-join` | #34 | `12d1324` | `vitest run` 42 files / 715 tests; `Build check` pass 48s; root `tsc` only `scan-label`; mobile `tsc` 0; eight files; no hex |
+
+Review passes: T20 five (final pass 0 Critical, 0 High, 0 Medium), T21 one, T22 one, T23 two.
+Fix-loop iterations: T20 five of five, T23 two, T21 none, T22 none.
+
+Not verified on any row: no rendered surface was opened. T20 Settings tab, T21 Today and food
+picker, T22 AC7 to AC15, and T23 criteria 17 to 19 all rest on a manual check that nobody ran.
+
+Merge order: #33 first, because it is the base of #35. Then rebase #35 with
+`git rebase --onto main feat/t21-mobile-coop-meal feat/t22-mobile-protein-min` and retarget it to
+`main` so its `Build check` runs. Then #34 and #32 in either order; they share no file with #33 or
+#35.
+
+Recorded, not fixed: `mobile/src/contexts/AuthContext.tsx:107-110` does not call
+`queryClient.clear()` on logout. The scoped partner key stops one user reading another's partner
+row, but the other cached queries survive a logout. That is a separate task.
+
+Recorded, not fixed: `testing` cannot load as a subagent. The CLI caps workspace subagents at 8 and
+`.agents/agents/` holds 9, so `testing.md` is skipped with
+`Subagent 'testing' skipped: more than 8 subagents`. The steering agent ran its checks by hand.
+`AGENTS.md` rule 16 and `.agents/README.md` both still claim nine.

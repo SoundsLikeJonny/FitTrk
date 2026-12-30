@@ -68,6 +68,11 @@ parallel, and which must wait.
 - A task that changes `openapi.json` must include the orval regeneration step.
 - A task that changes the Prisma schema must include the `prisma generate` and `db push`
   steps and must not drop a column that holds data.
+- **Surface parity (AGENTS.md rule 17).** Every row that adds or changes a user-visible feature
+  names both surfaces in its title or its spec, and carries a mobile acceptance criterion as well
+  as a web one. A row that ships one surface only is marked `web-only` or `mobile-only` with a
+  one-line reason in the row. When a web feature has no mobile counterpart yet, add the parity row
+  to `TASKS.md` in the same plan rather than leaving it for a later run.
 
 ## When the request is ambiguous
 

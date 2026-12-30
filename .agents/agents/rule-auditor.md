@@ -79,6 +79,10 @@ Audit the diff against `AGENTS.md`. For each rule, the evidence you look for:
 16. **Orchestration** — the work ran in a sub-agent, not in the calling agent; every 200 lines of
     changed code carries a `review` pass; a finished sub-agent handed back to its caller instead of
     starting the next task.
+17. **Surface parity** — a user-visible feature added or changed on one surface has its counterpart
+    in the other, or its `TASKS.md` row records `web-only` / `mobile-only` with a reason. Check
+    `mobile/app/**` against `app/(app)/**` for the same control and state. A shared calculation
+    duplicated into `mobile/src/utils/**` carries a test that pins it to `lib/`.
 
 ## Output
 
