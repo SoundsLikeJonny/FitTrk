@@ -1,22 +1,46 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Pressable,
+  View, Text, StyleSheet, ScrollView, Pressable, Switch,
   ActivityIndicator, Alert, Platform, KeyboardAvoidingView,
 } from 'react-native';
 import { TextInput, SegmentedButtons } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
-import { useGetSettings, useUpdateSettings, useGetMobileAuthMe } from '@/src/api/generated/api';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  getGetPartnerQueryKey,
+  useGetSettings, useUpdateSettings, useGetMobileAuthMe,
+  useGetPartner, useInvitePartner, useAcceptPartnerInvite,
+  useDeclinePartnerInvite, useUpdatePartnerPermissions,
+} from '@/src/api/generated/api';
 import { getErrorMessage } from '@/src/api/customFetch';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { isSex, DEFAULT_SEX } from '@/src/utils/macros';
-import type { UserSettings } from '@/src/api/generated/schemas';
+import type { PartnerState, UserSettings } from '@/src/api/generated/schemas';
 
 export default function SettingsScreen() {
   const { user, logout } = useAuth();
   const { data: settings, isLoading, refetch } = useGetSettings();
   const updateMutation = useUpdateSettings();
+
+  const queryClient = useQueryClient();
+  // The key carries the user id because the QueryClient lives at module scope and outlives a
+  // logout. Without the id, the next user reads the previous user's partner for one round trip.
+  const partnerQueryKey = useMemo(
+    () => [...getGetPartnerQueryKey(), user?.id ?? 'anonymous'],
+    [user?.id],
+  );
+  const partnerQuery = useGetPartner({ query: { queryKey: partnerQueryKey } });
+  const { refetch: refetchPartner } = partnerQuery;
+  const inviteMutation = useInvitePartner();
+  const acceptMutation = useAcceptPartnerInvite();
+  const declineMutation = useDeclinePartnerInvite();
+  const permissionsMutation = useUpdatePartnerPermissions();
+  // `refetch()` resolves after a failed refetch, so the post-mutation refetch cannot be told
+  // apart from a genuine failed read by its rejection. This flag marks the one refetch that
+  // follows a successful mutation, and that refetch must not add a second alert.
+  const suppressLoadAlert = useRef(false);
 
   const [mode, setMode] = useState('cut');
   const [sex, setSex] = useState<'male' | 'female'>(DEFAULT_SEX);
@@ -29,11 +53,15 @@ export default function SettingsScreen() {
   const [fatMinMultiplier, setFatMinMultiplier] = useState('');
   const [restTimerDefault, setRestTimerDefault] = useState('');
   const [saving, setSaving] = useState(false);
+  const [partnerEmail, setPartnerEmail] = useState('');
+  const [partnerBusy, setPartnerBusy] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       refetch();
-    }, [refetch]),
+      // A tab screen stays mounted, so a mount-only read would never show a new incoming invite.
+      refetchPartner();
+    }, [refetch, refetchPartner]),
   );
 
   useEffect(() => {
@@ -94,12 +122,125 @@ export default function SettingsScreen() {
     }
   };
 
+  const showAlert = useCallback((title: string, message?: string) => {
+    if (Platform.OS === 'web') alert(message ? `${title}: ${message}` : title);
+    else Alert.alert(title, message);
+  }, []);
+
+  // A failed partner read alerts once per failed fetch cycle, and `errorUpdatedAt` changes once
+  // per cycle. A read that fails with no cached data renders the error branch with a Retry
+  // control, not the invite form. The refetch that follows a successful mutation sets
+  // `suppressLoadAlert`, so that refetch adds no alert of its own.
+  useEffect(() => {
+    if (!partnerQuery.isError) return;
+    if (suppressLoadAlert.current) {
+      suppressLoadAlert.current = false;
+      return;
+    }
+    showAlert('Error', 'Failed to load partner');
+  }, [partnerQuery.isError, partnerQuery.errorUpdatedAt, showAlert]);
+
+  const partnership = partnerQuery.data?.partnership ?? null;
+  const partnerLabel = partnership?.partnerName ?? 'Your partner';
+
+  // The mutation response already carries the new PartnerState. Write it into the cache before
+  // the refetch, so a failed refetch cannot leave the old Switch position or a stale pending
+  // invite on screen. The refetch then corrects the cache when it succeeds.
+  const applyPartnerState = useCallback(
+    async (data: { partnership: PartnerState }) => {
+      queryClient.setQueryData(partnerQueryKey, data);
+      suppressLoadAlert.current = true;
+      const result = await refetchPartner();
+      if (!result.isError) suppressLoadAlert.current = false;
+    },
+    [queryClient, partnerQueryKey, refetchPartner],
+  );
+
+  const handleInvite = async () => {
+    const email = partnerEmail.trim();
+    if (!email) {
+      showAlert('Email required');
+      return;
+    }
+    setPartnerBusy(true);
+    try {
+      const data = await inviteMutation.mutateAsync({ data: { email } });
+      setPartnerEmail('');
+      await applyPartnerState(data);
+      showAlert('Invite sent');
+    } catch (e) {
+      showAlert('Error', getErrorMessage(e, 'Failed to send invite'));
+    } finally {
+      setPartnerBusy(false);
+    }
+  };
+
+  const handleInviteResponse = async (path: 'accept' | 'decline') => {
+    if (!partnership) return;
+    const partnerId = partnership.partnerId;
+    setPartnerBusy(true);
+    try {
+      const data = path === 'accept'
+        ? await acceptMutation.mutateAsync({ data: { partnerId } })
+        : await declineMutation.mutateAsync({ data: { partnerId } });
+      await applyPartnerState(data);
+      showAlert(path === 'accept' ? 'Invite accepted' : 'Invite declined');
+    } catch (e) {
+      showAlert('Error', getErrorMessage(e, path === 'accept' ? 'Failed to accept invite' : 'Failed to decline invite'));
+    } finally {
+      setPartnerBusy(false);
+    }
+  };
+
+  const handlePartnerCanWrite = async (value: boolean) => {
+    if (!partnership) return;
+    setPartnerBusy(true);
+    try {
+      const data = await permissionsMutation.mutateAsync({
+        data: { partnerId: partnership.partnerId, partnerCanWriteMyLibrary: value },
+      });
+      await applyPartnerState(data);
+    } catch (e) {
+      showAlert('Error', getErrorMessage(e, 'Failed to update permission'));
+    } finally {
+      setPartnerBusy(false);
+    }
+  };
+
   const inputTheme = {
     colors: {
       onSurfaceVariant: Colors.dark.mutedForeground,
       background: Colors.dark.card,
     },
   };
+
+  const inviteForm = (
+    <View style={styles.partnerInviteRow}>
+      <TextInput
+        label="Partner email"
+        value={partnerEmail}
+        onChangeText={setPartnerEmail}
+        placeholder="partner@example.com"
+        autoCapitalize="none"
+        keyboardType="email-address"
+        mode="outlined"
+        style={styles.partnerEmailInput}
+        textColor={Colors.dark.foreground}
+        outlineColor={Colors.dark.border}
+        activeOutlineColor={Colors.primary}
+        theme={inputTheme}
+      />
+      <Pressable
+        style={[styles.partnerButton, partnerBusy && styles.disabledButton]}
+        onPress={handleInvite}
+        disabled={partnerBusy}
+        accessibilityRole="button"
+        accessibilityLabel="Send invite"
+      >
+        <Text style={styles.partnerButtonText}>Send invite</Text>
+      </Pressable>
+    </View>
+  );
 
   if (isLoading && !settings) {
     return (
@@ -276,6 +417,96 @@ export default function SettingsScreen() {
             theme={inputTheme}
           />
 
+          <Text style={styles.sectionTitle}>Partner</Text>
+          <View style={styles.partnerCard}>
+            <Text style={styles.partnerHint}>
+              Share your food and exercise libraries with one partner.
+            </Text>
+
+            {partnerQuery.isLoading ? (
+              <Text style={styles.partnerMuted}>Loading...</Text>
+            ) : partnerQuery.isError && !partnerQuery.data ? (
+              <View>
+                <Text style={styles.partnerError}>Failed to load partner</Text>
+                <Pressable
+                  style={[styles.partnerSecondaryButton, styles.partnerRetryButton, partnerBusy && styles.disabledButton]}
+                  onPress={() => refetchPartner()}
+                  disabled={partnerBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry partner load"
+                >
+                  <Text style={styles.partnerSecondaryText}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : !partnership ? (
+              inviteForm
+            ) : partnership.status === 'pending' && partnership.direction === 'outgoing' ? (
+              <View style={styles.partnerRow}>
+                <Text style={styles.partnerMuted}>{`Invite sent to ${partnerLabel}`}</Text>
+                <View style={styles.partnerBadge}>
+                  <Text style={styles.partnerBadgeText}>Pending</Text>
+                </View>
+              </View>
+            ) : partnership.status === 'pending' ? (
+              <View>
+                <Text style={styles.partnerName}>{`${partnerLabel} invited you`}</Text>
+                <View style={styles.partnerActions}>
+                  <Pressable
+                    style={[styles.partnerButton, styles.partnerButtonFlex, partnerBusy && styles.disabledButton]}
+                    onPress={() => handleInviteResponse('accept')}
+                    disabled={partnerBusy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Accept invite"
+                  >
+                    <Text style={styles.partnerButtonText}>Accept</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.partnerSecondaryButton, styles.partnerButtonFlex, partnerBusy && styles.disabledButton]}
+                    onPress={() => handleInviteResponse('decline')}
+                    disabled={partnerBusy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Decline invite"
+                  >
+                    <Text style={styles.partnerSecondaryText}>Decline</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : partnership.status === 'accepted' ? (
+              <View>
+                <Text style={styles.partnerName}>{partnerLabel}</Text>
+                <View style={styles.partnerRow}>
+                  <View style={styles.partnerRowText}>
+                    <Text style={styles.partnerMuted}>{`You can edit ${partnerLabel}'s library`}</Text>
+                    <Text style={styles.partnerCaption}>{`Only ${partnerLabel} can change this`}</Text>
+                  </View>
+                  <Switch
+                    value={partnership.canWritePartnerLibrary}
+                    disabled
+                    trackColor={{ false: Colors.dark.muted, true: Colors.primary }}
+                    thumbColor={Colors.dark.foreground}
+                    accessibilityLabel={`You can edit ${partnerLabel}'s library`}
+                  />
+                </View>
+                <View style={styles.partnerRow}>
+                  <Text style={styles.partnerBody}>{`${partnerLabel} can edit your library`}</Text>
+                  <Switch
+                    value={partnership.partnerCanWriteMyLibrary}
+                    onValueChange={handlePartnerCanWrite}
+                    disabled={partnerBusy}
+                    trackColor={{ false: Colors.dark.muted, true: Colors.primary }}
+                    thumbColor={Colors.dark.foreground}
+                    accessibilityLabel={`${partnerLabel} can edit your library`}
+                  />
+                </View>
+              </View>
+            ) : (
+              <View>
+                <Text style={styles.partnerMuted}>Invite declined</Text>
+                {inviteForm}
+              </View>
+            )}
+          </View>
+
           <Pressable
             style={[styles.saveButton, (saving || !settings) && styles.disabledButton]}
             onPress={handleSave}
@@ -325,6 +556,75 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     backgroundColor: Colors.dark.card,
   },
+  partnerCard: {
+    backgroundColor: Colors.dark.card,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+  },
+  partnerHint: {
+    fontSize: 12,
+    fontFamily: Fonts.body,
+    color: Colors.dark.mutedForeground,
+    marginBottom: Spacing.sm,
+  },
+  partnerMuted: { fontSize: 14, fontFamily: Fonts.body, color: Colors.dark.mutedForeground },
+  partnerError: { fontSize: 14, fontFamily: Fonts.body, color: Colors.destructive },
+  partnerRetryButton: { marginTop: Spacing.sm, alignSelf: 'flex-start' },
+  partnerCaption: {
+    fontSize: 11,
+    fontFamily: Fonts.body,
+    color: Colors.dark.mutedForeground,
+    marginTop: 2,
+  },
+  partnerBody: { fontSize: 14, fontFamily: Fonts.body, color: Colors.dark.foreground },
+  partnerName: {
+    fontSize: 14,
+    fontFamily: Fonts.bodySemiBold,
+    color: Colors.dark.foreground,
+    marginBottom: Spacing.sm,
+  },
+  partnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
+  partnerRowText: { flex: 1 },
+  partnerBadge: {
+    backgroundColor: Colors.dark.muted,
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+  },
+  partnerBadgeText: { fontSize: 10, fontFamily: Fonts.bodyMedium, color: Colors.dark.mutedForeground },
+  partnerActions: { flexDirection: 'row', gap: Spacing.sm },
+  partnerButtonFlex: { flex: 1 },
+  partnerButton: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  partnerButtonText: { fontSize: 14, fontFamily: Fonts.bodySemiBold, color: Colors.dark.background },
+  partnerSecondaryButton: {
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  partnerSecondaryText: { fontSize: 14, fontFamily: Fonts.bodySemiBold, color: Colors.dark.foreground },
+  partnerInviteRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  partnerEmailInput: { flex: 1, backgroundColor: Colors.dark.card },
   saveButton: {
     backgroundColor: Colors.primary,
     paddingVertical: 14,
