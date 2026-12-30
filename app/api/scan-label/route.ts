@@ -2,6 +2,10 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 
+const LABEL_PROMPT = `Analyze this nutrition label image. Extract the following information and respond in JSON format only:\n{\n  "name": "Product name if visible, otherwise describe the product",\n  "servingSizeG": serving size in grams (number),\n  "cal": calories per serving (number),\n  "fatG": total fat in grams per serving (number),\n  "carbG": total carbohydrates in grams per serving (number),\n  "proteinG": protein in grams per serving (number),\n  "typicalG": typical eaten amount in grams (same as serving size unless you can infer otherwise) (number)\n}\nRespond with raw JSON only. Do not include code blocks, markdown, or any other formatting.`
+
+const FRONT_PHOTO_PROMPT = `Analyze this nutrition label image together with the front photo of the product. Extract the following information and respond in JSON format only:\n{\n  "name": "Brand and product name from the front photo",\n  "servingSizeG": serving size in grams (number),\n  "cal": calories per serving (number),\n  "fatG": total fat in grams per serving (number),\n  "carbG": total carbohydrates in grams per serving (number),\n  "proteinG": protein in grams per serving (number),\n  "typicalG": typical eaten amount in grams (same as serving size unless you can infer otherwise) (number)\n}\nUse the brand or product name that you can read from the front photo for "name". Respond with raw JSON only. Do not include code blocks, markdown, or any other formatting.`
+
 export async function POST(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -15,10 +19,24 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData()
     const file = formData.get('image') as File | null
     if (!file) return NextResponse.json({ error: 'No image provided' }, { status: 400 })
+    const frontFile = formData.get('frontImage')
+    const front = frontFile instanceof File ? frontFile : null
 
     const buffer = await file.arrayBuffer()
     const base64 = Buffer.from(buffer).toString('base64')
     const mimeType = file.type || 'image/jpeg'
+
+    type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
+    const content: ContentPart[] = [
+      { type: 'text', text: front ? FRONT_PHOTO_PROMPT : LABEL_PROMPT },
+      { type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64}` } },
+    ]
+    if (front) {
+      const frontBuffer = await front.arrayBuffer()
+      const frontBase64 = Buffer.from(frontBuffer).toString('base64')
+      const frontMimeType = front.type || 'image/jpeg'
+      content.push({ type: 'image_url', image_url: { url: `data:${frontMimeType};base64,${frontBase64}` } })
+    }
 
     const response = await fetch('https://routellm.abacus.ai/v1/chat/completions', {
       method: 'POST',
@@ -31,16 +49,7 @@ export async function POST(request: NextRequest) {
         messages: [
           {
             role: 'user',
-            content: [
-              {
-                type: 'text',
-                text: `Analyze this nutrition label image. Extract the following information and respond in JSON format only:\n{\n  "name": "Product name if visible, otherwise describe the product",\n  "servingSizeG": serving size in grams (number),\n  "cal": calories per serving (number),\n  "fatG": total fat in grams per serving (number),\n  "carbG": total carbohydrates in grams per serving (number),\n  "proteinG": protein in grams per serving (number),\n  "typicalG": typical eaten amount in grams (same as serving size unless you can infer otherwise) (number)\n}\nRespond with raw JSON only. Do not include code blocks, markdown, or any other formatting.`,
-              },
-              {
-                type: 'image_url',
-                image_url: { url: `data:${mimeType};base64,${base64}` },
-              },
-            ],
+            content,
           },
         ],
         stream: true,

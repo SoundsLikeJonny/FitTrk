@@ -2340,6 +2340,10 @@
                   "image": {
                     "type": "string",
                     "format": "binary"
+                  },
+                  "frontImage": {
+                    "type": "string",
+                    "format": "binary"
                   }
                 },
                 "required": [
