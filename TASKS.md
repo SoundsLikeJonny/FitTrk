@@ -408,3 +408,39 @@ One task, no wave. `T28` has no dependency and no parallel peer. It runs alone.
 - **Out of scope, recorded not fixed.** `mobile/app/food-picker.tsx:52-57` still omits `amountG`,
   so a mobile-logged entry always takes the `typicalG` path. That is not a second task.
 - **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+## Run 20261230-issue-45-macro-target-wrap
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T30 | Mobile macro target line: the `/ 165g (min 116g)` line in `mobile/app/tabs/index.tsx` stops wrapping mid-token on a 360dp slab phone, through a pure formatter added to `mobile/src/utils/format.ts` and a root vitest test `lib/format.mobile.test.ts` that pins it — `mobile-only`, the web `MacroBar` renders one line with the width for it and issue #45 carries the `Platform: Mobile Only` label | - | done | [T30](.agents/specs/T30.md) |
+
+Evidence: `npx vitest run lib/format.mobile.test.ts` gives `Test Files 1 passed (1)` and
+`Tests 14 passed (14)`; the full `npx vitest run` gives `Test Files 45 passed (45)` and
+`Tests 742 passed (742)` against a measured baseline of 44 files / 728 tests on this checkout;
+`cd mobile && npx tsc --noEmit` exits 0 with no output; `npx tsc --noEmit` shows only the two
+pre-existing `FormData.get` errors on `app/api/scan-label/route.ts`, unchanged from `main`;
+`npx eslint -c eslint.ssr.config.mjs lib/format.mobile.test.ts mobile/src/utils/format.ts` exits 0,
+and on `mobile/app/tabs/index.tsx` it reports the one pre-existing
+`ssr/no-impure-values-in-render` error at the `new Date()` in `todayStr`, unchanged from `main`.
+AC9 to AC13 are not verified: no rendered surface was opened, so the owner must run the six manual
+steps in spec section 8. PR https://github.com/SoundsLikeJonny/FitTrk/pull/48.
+
+Review fix: the three `macroBarWrap` bars now align, because `styles.macroTarget` reserves two lines
+through `lineHeight: 16` and `minHeight: 32`. Re-run after the fix: `npx vitest run` gives
+`Test Files 45 passed (45)` and `Tests 742 passed (742)`; `npx vitest run lib/format.mobile.test.ts`
+gives `Test Files 1 passed (1)` and `Tests 14 passed (14)`; `cd mobile && npx tsc --noEmit` exits 0
+with no output; `npx tsc --noEmit` shows only the two pre-existing `FormData.get` errors at
+`app/api/scan-label/route.ts(20,27)` and `(22,32)`, and that file is unchanged from `main`; the SSR
+eslint run reports exactly one error, the pre-existing `ssr/no-impure-values-in-render` at
+`mobile/app/tabs/index.tsx:142:42`, so it exits 1. No rendered surface was opened for this fix
+either.
+
+Renumbered from `T28` to `T30` on merge: PR #47 landed `T28` on `main` for the mobile food entry
+edit, and PR #49 landed `T29` for the mobile active-workout banner tap. This row keeps its own spec
+at `.agents/specs/T30.md`.
+
+Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/45. Branch: `fix/t28-mobile-macro-target-wrap`.
+Acceptance: `npx vitest run` green with the new test, `cd mobile && npx tsc --noEmit` clean,
+`npx tsc --noEmit` shows only the pre-existing `scan-label` error, SSR eslint exit 0 on the touched
+files, a PR open to `main`, and a comment on issue #45 with the evidence and the PR link.
