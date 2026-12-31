@@ -485,3 +485,22 @@ files, a PR open to `main`, and a comment on issue #45 with the evidence and the
 - **Rendered surfaces.** Every row states that its surface was not visually verified unless someone
   opened it.
 - **One task per branch and PR.** No row pushes to `main`. Every row opens a PR and stops.
+## Run 20261230-185638-issue-54-mobile-auto-update
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T29 | Mobile in-app update check: `mobile/src/utils/appUpdate.ts` picks the highest `build-<n>` release from `GET /repos/SoundsLikeJonny/FitTrk/releases`, compares it with the build number baked in at build time through `EXPO_PUBLIC_APP_BUILD`, and `mobile/app/tabs/settings.tsx` shows an update row that opens the APK asset URL in the browser — `mobile-only`, the web app deploys on merge and has no APK to update (AGENTS.md section 9) | - | todo | [T29](.agents/specs/T29.md) |
+
+### Order
+
+One task, no wave. `T29` has no dependency and no parallel peer. It runs alone.
+
+### Build steps carried by this row
+
+- **Schema.** `T29` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T29` does not change it. It does not run `npx orval`.
+  `mobile/src/api/generated/**` stays untouched.
+- **Node on `PATH`.** The row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
