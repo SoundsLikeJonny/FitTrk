@@ -165,19 +165,6 @@ export function TodayView() {
           <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
         </div>
       )}
-      {suggested.length > 0 && (
-        <div className="mb-4" data-suggested-strip>
-          <p className="text-xs font-medium text-muted-foreground mb-2">Suggested</p>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {suggested.map(f => (
-              <button key={f.id} onClick={() => addEntry(f)} className="shrink-0 rounded-xl bg-card border border-border px-3 py-2 text-left hover:bg-accent" style={{ boxShadow: 'var(--shadow-sm)' }}>
-                <p className="text-sm font-medium truncate max-w-[9rem]">{f.name}</p>
-                <p className="text-[10px] text-muted-foreground">{f.count}× · {Math.round(f.typicalG)}g</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       <div className="space-y-2 mb-4">
         {entries.map(e => {
           const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? { amountG: 100, cal: 0, fatG: 0, carbG: 0, proteinG: 0, typicalG: 100 } })
@@ -197,6 +184,19 @@ export function TodayView() {
           )
         })}
       </div>
+      {suggested.length > 0 && (
+        <div className="mb-4" data-suggested-strip>
+          <p className="text-xs font-medium text-muted-foreground mb-2">Suggested</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {suggested.map(f => (
+              <button key={f.id} onClick={() => addEntry(f)} className="shrink-0 rounded-xl bg-card border border-border px-3 py-2 text-left hover:bg-accent" style={{ boxShadow: 'var(--shadow-sm)' }}>
+                <p className="text-sm font-medium truncate max-w-[9rem]">{f.name}</p>
+                <p className="text-[10px] text-muted-foreground">{f.count}× · {Math.round(f.typicalG)}g</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="flex gap-2">
         <button onClick={() => setShowAdd(true)} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90"><Plus className="w-5 h-5" /> Add Food</button>
         <Link href="/scan" className="flex items-center justify-center rounded-xl bg-card border border-border px-4 py-3 hover:bg-accent"><Camera className="w-5 h-5" /></Link>

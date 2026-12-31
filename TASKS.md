@@ -807,3 +807,65 @@ Issue: none. Follow-up from `T37` and PR #66.
 | AC4 | `cd mobile && npx tsc --noEmit` | pending |
 | AC5 | `python3 -c "import json;json.load(open('openapi.json'))"` | pending |
 | AC6 | `git diff --stat -- prisma/` | pending |
+
+## Run 20261231-issue-69-suggested-foods-position
+
+Issue: #69, state OPEN, label `Platform: Mobile And Web`. Title: Move "suggested" foods to below
+added foods and above the "add food" button. The body says the strip shows below the macro progress
+bars and above the added foods. It must move below the added foods list and above the "Add Food"
+button.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T39 | Move the "suggested" foods strip below the added foods list and above the Add Food control on both Today surfaces: `app/(app)/today/_components/today-view.tsx` moves the strip from lines 168-180 to after the entry list at line 199, and `mobile/app/tabs/index.tsx` moves the strip from `ListHeaderComponent` at lines 281-307 into a new `ListFooterComponent` on the `FlatList` at line 186, above the Add Food FAB at lines 328-334 — both surfaces, one task, per rule 17. The Foods page on both surfaces is out of scope: it has no macro progress bars and no Add Food button, so issue 69 does not describe it | T35 | todo | [T39](.agents/specs/T39.md) |
+
+### Order
+
+- **One wave, one task.** `T39` has no parallel peer. `T39` depends on `T35` because the strip and
+  the `GET /api/foods/suggested` route come from `T35`. Do not start `T39` before `T35` is `done`.
+- **Serial inside the task.** `spec` writes the spec. Then `tdd` moves the strip on both surfaces.
+  Then `testing` and `review` run in the same wave. A blocking finding starts a new `tdd` pass. The
+  cap is 5 iterations.
+- **Branch** `feat/t39-suggested-foods-position`, cut from `origin/main` at `1d7bf09`, PR to
+  `main`. The owner merges. Do not push to `main`.
+
+### Build steps carried by this row
+
+- **No schema change.** `T39` does not touch `prisma/schema.prisma`. It does not run
+  `prisma generate` and does not run `prisma db push`.
+- **No contract change.** `T39` does not change `openapi.json`. It does not run orval.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the manual check, because `mobile/`
+  has no test runner. Open the Today tab and make sure that the strip shows below the entry list
+  and above the Add Food FAB.
+- **Commits.** Use `git -c user.name=... -c user.email=... commit`. Do not modify the git config.
+- **One task per branch and PR.** `T39` opens one PR and stops. It does not push to `main`.
+
+### Evidence
+
+| AC | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run 'app/(app)/today/_components/today-view.test.tsx'` | 1 file, 39 tests passed, exit 0 |
+| AC2 | `npx vitest run lib/suggested-foods.mobile.test.ts` | 1 file, 74 tests passed, exit 0 |
+| AC9 | `npx vitest run` | 54 files, 1107 tests passed, 0 failed, exit 0 |
+| AC10 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the two pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors |
+| AC11 | `npx eslint -c eslint.ssr.config.mjs` on the four touched files | exit 0, no output |
+| AC12 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC13 | `git diff --stat -- openapi.json prisma/schema.prisma lib/suggested-foods.ts app/api/foods/suggested mobile/src/api/generated` | empty |
+| AC14 | `git diff --stat -- package.json mobile/package.json` | empty |
+| AC15 | `git diff -U0` on the two product files, grepped for `#hex` and `rgba(` | no match |
+| AC16-AC19 | manual M1 to M4 | not run: no browser and no device were opened |
+
+Review passes, per rule 16 (260 changed lines, over the 200-line threshold):
+
+| pass | blocking | non-blocking | outcome |
+| --- | --- | --- | --- |
+| 1 | 0 | 1 Medium, 1 Low | Medium fixed in tdd fix loop 1: the FAB guard could not fail because the slicer stopped inside the FlatList |
+| 2 | 0 | 4 Low | PR may open; the four Low findings are a follow-up |
+
+`rule-auditor`: 2 blocking at audit time, both closed by this section and by review pass 2. Fix loops: 1 of 5.
+
+No row is `done` until the acceptance command ran and the PR is open.
