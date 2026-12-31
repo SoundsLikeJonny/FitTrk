@@ -338,6 +338,16 @@ and on `mobile/app/tabs/index.tsx` it reports the one pre-existing
 AC9 to AC13 are not verified: no rendered surface was opened, so the owner must run the six manual
 steps in spec section 8. PR https://github.com/SoundsLikeJonny/FitTrk/pull/48.
 
+Review fix: the three `macroBarWrap` bars now align, because `styles.macroTarget` reserves two lines
+through `lineHeight: 16` and `minHeight: 32`. Re-run after the fix: `npx vitest run` gives
+`Test Files 45 passed (45)` and `Tests 742 passed (742)`; `npx vitest run lib/format.mobile.test.ts`
+gives `Test Files 1 passed (1)` and `Tests 14 passed (14)`; `cd mobile && npx tsc --noEmit` exits 0
+with no output; `npx tsc --noEmit` shows only the two pre-existing `FormData.get` errors at
+`app/api/scan-label/route.ts(20,27)` and `(22,32)`, and that file is unchanged from `main`; the SSR
+eslint run reports exactly one error, the pre-existing `ssr/no-impure-values-in-render` at
+`mobile/app/tabs/index.tsx:142:42`, so it exits 1. No rendered surface was opened for this fix
+either.
+
 Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/45. Branch: `fix/t28-mobile-macro-target-wrap`.
 Acceptance: `npx vitest run` green with the new test, `cd mobile && npx tsc --noEmit` clean,
 `npx tsc --noEmit` shows only the pre-existing `scan-label` error, SSR eslint exit 0 on the touched

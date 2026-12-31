@@ -299,7 +299,8 @@ const styles = StyleSheet.create({
   macroItem: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
   macroLabel: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginBottom: 4 },
   macroValue: { fontSize: 18, fontFamily: Fonts.monoBold },
-  macroTarget: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground, marginBottom: 6 },
+  // Two reserved lines keep the three bars on one line: protein renders a minimum, carbs and fat do not.
+  macroTarget: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground, marginBottom: 6, lineHeight: 16, minHeight: 32 },
   macroBarWrap: { width: '100%' },
   macroBar: {
     width: '100%',
