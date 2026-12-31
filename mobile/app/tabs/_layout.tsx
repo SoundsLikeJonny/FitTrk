@@ -77,6 +77,20 @@ export default function TabsLayout() {
             tabBarButtonTestID: 'tab-settings',
           }}
         />
+        <Tabs.Screen
+          name="exercises"
+          options={{
+            title: 'Exercises',
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="library" size={size} color={color} />
+            ),
+            tabBarButtonTestID: 'tab-exercises',
+          }}
+        />
+        <Tabs.Screen
+          name="foods"
+          options={{ href: null }}
+        />
       </Tabs>
     </View>
   );

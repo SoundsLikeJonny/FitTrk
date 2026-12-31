@@ -1460,6 +1460,12 @@
                 "restSeconds": {
                   "type": "integer"
                 },
+                "defaultSets": {
+                  "type": "integer"
+                },
+                "defaultReps": {
+                  "type": "integer"
+                },
                 "owner": {
                   "type": "string",
                   "enum": ["starter", "mine", "partner"]
@@ -1529,6 +1535,12 @@
                     "type": "string"
                   },
                   "restSeconds": {
+                    "type": "integer"
+                  },
+                  "defaultSets": {
+                    "type": "integer"
+                  },
+                  "defaultReps": {
                     "type": "integer"
                   }
                 },
@@ -1624,6 +1636,12 @@
                     "type": "string"
                   },
                   "restSeconds": {
+                    "type": "integer"
+                  },
+                  "defaultSets": {
+                    "type": "integer"
+                  },
+                  "defaultReps": {
                     "type": "integer"
                   }
                 }
@@ -3246,6 +3264,14 @@
           "restSeconds": {
             "type": "integer"
           },
+          "defaultSets": {
+            "type": "integer",
+            "default": 3
+          },
+          "defaultReps": {
+            "type": "integer",
+            "default": 10
+          },
           "owner": {
             "type": "string",
             "enum": ["starter", "mine", "partner"]
@@ -3258,7 +3284,9 @@
           "category",
           "weightType",
           "isCustom",
-          "restSeconds"
+          "restSeconds",
+          "defaultSets",
+          "defaultReps"
         ]
       },
       "TemplateExercise": {

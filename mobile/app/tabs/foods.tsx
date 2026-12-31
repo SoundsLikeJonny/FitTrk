@@ -13,18 +13,10 @@ import {
   useGetSuggestedFoods, useAddFoodEntry,
 } from '@/src/api/generated/api';
 import { ApiError, getErrorMessage } from '@/src/api/customFetch';
-import type { Food, PartnerState } from '@/src/api/generated/schemas';
+import type { Food } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { todayStr } from '@/src/utils/format';
-
-/**
- * The same rule as `partnerRowsEditable` in `lib/partner.ts`. `mobile/` cannot import that module
- * because it lives outside the mobile bundle root, so the body is copied here and the parity check
- * is the manual screen check in `.agents/specs/T28.md` section 7.9.
- */
-function partnerRowsEditable(partnership: PartnerState | null): boolean {
-  return partnership?.status === 'accepted' && partnership.canWritePartnerLibrary === true;
-}
+import { partnerRowsEditable } from '@/src/utils/libraryAccess';
 
 type FormState = {
   name: string;

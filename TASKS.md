@@ -449,7 +449,20 @@ files, a PR open to `main`, and a comment on issue #45 with the evidence and the
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
 | T31 | Shared starter library rows become editable and deletable in place: `writeGuard` stops returning 403 for `userId: null`, both `[id]` routes return 409 on a referenced delete, web `foods-view`, `exercise-database-section` and `food-database-section` show Edit/Delete on `starter` rows, mobile `foods.tsx` gates on `owner` instead of `isCustom`, `openapi.json` and the regenerated client follow — both surfaces for foods, `web-only` for the exercise library because `mobile/` has no exercise library screen (`useListExercises` has no caller). The mobile copy of `partnerRowsEditable` has no pinning test because `mobile/` has no runner; T32 adds one | - | done | [T31](.agents/specs/T31.md) |
-| T32 | Mobile exercise library screen with add, edit and delete, calling the `T31` contract through the generated client — `mobile-only`, the web editor already exists in `app/(app)/settings/_components/exercise-database-section.tsx` | T31 | todo | `.agents/specs/T32.md` |
+| T32 | Mobile exercise library screen with add, edit and delete, calling the `T31` contract through the generated client — `mobile-only`, the web editor already exists in `app/(app)/settings/_components/exercise-database-section.tsx` | T31 | done | [T32](.agents/specs/T32.md) |
+
+**Evidence.** PR [#63](https://github.com/SoundsLikeJonny/FitTrk/pull/63), branch
+`feat/t32-mobile-exercise-library`, commit `ae11fa3`. Acceptance commands run 2026-12-30:
+`npx vitest run lib/library-access.test.ts lib/exercise-form.test.ts` 31 passed; `npx vitest run`
+48 files / 809 tests passed; `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` only the two pre-existing
+`app/api/scan-label/route.ts(20,27)` and `(22,32)` errors; `cd mobile && npx tsc --noEmit` exit 0;
+`npx eslint -c eslint.ssr.config.mjs` on the five touched `mobile/` files exit 0; `openapi.json`
+parses, and `npx orval` regenerated three schema files. Manual checks M1 to M7 are **not** run: no
+device and no emulator were available, so no screen state is verified.
+
+One scope addition is recorded. `mobile/app/tabs/_layout.tsx` adds a `foods` `Tabs.Screen` with
+`href: null`. That entry is beyond the row's original scope. expo-router rendered the undeclared
+route as a sixth tab, so the entry hides it. The owner approved the addition.
 
 ### Order
 
