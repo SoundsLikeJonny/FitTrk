@@ -856,7 +856,7 @@ button.
 | --- | --- | --- |
 | AC1 | `npx vitest run 'app/(app)/today/_components/today-view.test.tsx'` | 1 file, 39 tests passed, exit 0 |
 | AC2 | `npx vitest run lib/suggested-foods.mobile.test.ts` | 1 file, 74 tests passed, exit 0 |
-| AC9 | `npx vitest run` | 54 files, 1107 tests passed, 0 failed, exit 0 |
+| AC9 | `npx vitest run` | 55 files, 1126 tests passed, 0 failed, exit 0 (re-run after merging `origin/main` at `59ef55c`) |
 | AC10 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the two pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors |
 | AC11 | `npx eslint -c eslint.ssr.config.mjs` on the four touched files | exit 0, no output |
 | AC12 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
@@ -874,5 +874,5 @@ Review passes, per rule 16 (260 changed lines, over the 200-line threshold):
 
 `rule-auditor`: 2 blocking at audit time, both closed by this section and by review pass 2. Fix loops: 1 of 5.
 
-PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commit `1ca8290`. The owner merges. Issue 69 stays open until the owner asks to close it.
+PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commits `1ca8290` and `c1a58d9`. The owner merges. Issue 69 stays open until the owner asks to close it.
 
