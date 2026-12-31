@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, type KeyboardEvent } from 'react'
 import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { CoopBadge } from '@/components/coop-badge'
@@ -33,6 +33,11 @@ const recipientOptions = (partnerName: string | null) => [
 const recipientBody = (recipient: Recipient): { coop?: true; coopFor?: 'partner' } =>
   recipient === 'me' ? {} : recipient === 'both' ? { coop: true } : { coop: true, coopFor: 'partner' }
 
+// The roving tabindex leaves one tab stop, so the arrow keys must carry the selection and the
+// focus. Without them the other two radios are unreachable from a keyboard.
+const recipientStep = (key: string): number =>
+  key === 'ArrowRight' || key === 'ArrowDown' ? 1 : key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 0
+
 export function TodayView() {
   const [date, setDate] = useState('')
 
@@ -54,6 +59,18 @@ export function TodayView() {
   const [partnership, setPartnership] = useState<PartnerState | null>(null)
   const [recipient, setRecipient] = useState<Recipient>('me')
   const searchListRef = useRef<HTMLDivElement>(null)
+  const recipientRefs = useRef<Array<HTMLButtonElement | null>>([])
+
+  const onRecipientKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = recipientStep(event.key)
+    if (step === 0) return
+    event.preventDefault()
+    const options = recipientOptions(partnership?.partnerName ?? null)
+    const current = options.findIndex(option => option.value === recipient)
+    const next = (current + step + options.length) % options.length
+    setRecipient(options[next].value)
+    recipientRefs.current[next]?.focus()
+  }
 
   const fetchData = useCallback(async () => {
     if (!date) return
@@ -177,7 +194,7 @@ export function TodayView() {
           <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
         </div>
       )}
-      <div className="space-y-2 mb-4">
+      <div className="space-y-2 mb-4" data-entry-list>
         {entries.map(e => {
           const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? { amountG: 100, cal: 0, fatG: 0, carbG: 0, proteinG: 0, typicalG: 100 } })
           return (
@@ -276,12 +293,13 @@ export function TodayView() {
                   <p className="text-[10px] text-muted-foreground mt-1">Defaults to typical serving ({Math.round(selectedFood.typicalG)}g)</p>
                 </div>
                 {partnership?.status === 'accepted' && !editingEntry && (
-                  <div role="radiogroup" aria-labelledby="coop-recipient-label" className="space-y-1.5">
+                  <div role="radiogroup" aria-labelledby="coop-recipient-label" className="space-y-1.5" onKeyDown={onRecipientKeyDown}>
                     <p id="coop-recipient-label" className="text-xs text-muted-foreground">Who is this for?</p>
                     <div className="flex gap-2">
-                      {recipientOptions(partnership.partnerName).map(option => (
+                      {recipientOptions(partnership.partnerName).map((option, index) => (
                         <button
                           key={option.value}
+                          ref={el => { recipientRefs.current[index] = el }}
                           type="button"
                           role="radio"
                           aria-checked={recipient === option.value}

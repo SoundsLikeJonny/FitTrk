@@ -90,11 +90,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const log = await prisma.dailyLog.upsert({
-    where: { userId_date: { userId: session.user.id, date: d } },
-    create: { userId: session.user.id, date: d },
-    update: {},
-  })
+  const log = await upsertDay(session.user.id, d)
   const count = await prisma.foodEntry.count({ where: { dailyLogId: log.id } })
 
   if (!groupId || !partnerId) {

@@ -158,7 +158,7 @@ function suggestedStrip() {
 // The entry list container holds no text when the log is empty, so the empty-log case anchors on
 // the container itself rather than on a row.
 function entryList() {
-  const el = document.querySelector('.space-y-2.mb-4')
+  const el = document.querySelector('[data-entry-list]')
   if (!(el instanceof HTMLElement)) throw new Error('no entry list container')
   return el
 }
@@ -424,6 +424,44 @@ describe('TodayView — recipient control', () => {
     expect(recipientRadio('Wife only')).toHaveAttribute('tabindex', '0')
   })
 
+  it('moves the selection and the focus with the arrow keys', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    recipientRadio('Just me').focus()
+
+    // fireEvent answers false when the handler called preventDefault, so the arrow must not scroll.
+    expect(fireEvent.keyDown(recipientRadio('Just me'), { key: 'ArrowRight' })).toBe(false)
+    expect(recipientRadio('Both')).toBeChecked()
+    expect(recipientRadio('Both')).toHaveFocus()
+    expect(recipientRadio('Both')).toHaveAttribute('tabindex', '0')
+
+    fireEvent.keyDown(recipientRadio('Both'), { key: 'ArrowDown' })
+    expect(recipientRadio('Wife only')).toBeChecked()
+    expect(recipientRadio('Wife only')).toHaveFocus()
+
+    fireEvent.keyDown(recipientRadio('Wife only'), { key: 'ArrowRight' })
+    expect(recipientRadio('Just me')).toBeChecked()
+    expect(recipientRadio('Just me')).toHaveFocus()
+
+    fireEvent.keyDown(recipientRadio('Just me'), { key: 'ArrowLeft' })
+    expect(recipientRadio('Wife only')).toBeChecked()
+    expect(recipientRadio('Wife only')).toHaveFocus()
+
+    fireEvent.keyDown(recipientRadio('Wife only'), { key: 'ArrowUp' })
+    expect(recipientRadio('Both')).toBeChecked()
+    expect(recipientRadio('Both')).toHaveFocus()
+
+    // A key that is not an arrow must leave the selection and the focus where they are.
+    fireEvent.keyDown(recipientRadio('Both'), { key: 'Tab' })
+    fireEvent.keyDown(recipientRadio('Both'), { key: 'a' })
+    fireEvent.keyDown(recipientRadio('Both'), { key: 'Enter' })
+
+    expect(recipientRadio('Both')).toBeChecked()
+    expect(recipientRadio('Both')).toHaveFocus()
+  })
+
   it('sends coop true and no coopFor key on Both', async () => {
     mockPartner(accepted)
     render(<TodayView />)
@@ -613,15 +651,35 @@ describe('TodayView — recipient body parity with mobile', () => {
     return new Function('recipient', `return (${match[1]})`) as (recipient: string) => unknown
   }
 
+  function expectBodies(build: (recipient: string) => unknown) {
+    const keys = (recipient: string) => Object.keys(build(recipient) as Record<string, unknown>)
+
+    expect(build('me')).toEqual({})
+    expect(keys('me')).toEqual([])
+    expect(build('both')).toEqual({ coop: true })
+    expect(keys('both')).toEqual(['coop'])
+    expect(build('partner')).toEqual({ coop: true, coopFor: 'partner' })
+    expect(keys('partner')).toEqual(['coop', 'coopFor'])
+  }
+
   it('builds the same three bodies on both surfaces', () => {
     const web = recipientBodyOf(todayViewSource, 'today-view.tsx')
     const mobile = recipientBodyOf(mobilePickerSource, 'food-picker.tsx')
 
-    for (const build of [web, mobile]) {
-      expect(build('me')).toEqual({})
-      expect(build('both')).toEqual({ coop: true })
-      expect(build('partner')).toEqual({ coop: true, coopFor: 'partner' })
-    }
+    for (const build of [web, mobile]) expectBodies(build)
+  })
+
+  // toEqual ignores an undefined-valued property, so the key list is asserted too. A copy that
+  // answers `{ coop: true, coopFor: undefined }` for 'both' drifts past toEqual alone.
+  it('rejects a copy that carries an undefined-valued key', () => {
+    const drifting = (recipient: string) =>
+      recipient === 'me'
+        ? {}
+        : recipient === 'both'
+          ? { coop: true, coopFor: undefined }
+          : { coop: true, coopFor: 'partner' }
+
+    expect(() => expectBodies(drifting)).toThrow()
   })
 })
 

@@ -18,8 +18,9 @@ test.skip(!coopEnvReady, coopSkipReason)
 const BADGE = '[data-coop-badge]'
 
 // A logged food also appears in the suggested strip, so a bare text locator resolves to two
-// elements. The entry list is the container above the strip.
-const ENTRY_LIST = '.space-y-2.mb-4'
+// elements. The entry list is the container above the strip, marked by its own attribute so a
+// class change cannot break the locator.
+const ENTRY_LIST = '[data-entry-list]'
 
 test('E1: a partner invite is sent and accepted', async ({ browser, request }) => {
   const a = makeAccount('a')

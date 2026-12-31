@@ -167,6 +167,21 @@ describe('POST /api/daily-log — single-user path', () => {
       update: {},
     })
   })
+
+  it('re-reads the caller day when its upsert loses the P2002 race', async () => {
+    signedIn()
+    findFirstFood.mockResolvedValue({ id: 'f2' } as never)
+    upsertLog.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+    findUniqueLog.mockResolvedValue({ id: 'l9' } as never)
+
+    const res = await POST(jsonRequest({ date: DATE, foodId: 'f2' }))
+
+    expect(res.status).toBe(200)
+    expect(findUniqueLog).toHaveBeenCalledWith({
+      where: { userId_date: { userId: CALLER, date: DAY } },
+    })
+    expect(createPayloads()[0].dailyLogId).toBe('l9')
+  })
 })
 
 describe('POST /api/daily-log — coop truthiness', () => {
