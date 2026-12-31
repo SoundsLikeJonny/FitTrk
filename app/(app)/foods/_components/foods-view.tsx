@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Plus, Search, Pencil, Trash2, X, Save, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
+import { cn, localDateStr } from '@/lib/utils'
 import type { LibraryOwner } from '@/lib/library-owner'
 import { partnerRowsEditable } from '@/lib/partner'
 import type { PartnerState } from '@/lib/partner'
@@ -12,6 +12,9 @@ interface Food {
   typicalG: number; isCustom: boolean; presets: string | null; owner: LibraryOwner
 }
 interface FormState { name: string; amountG: string; cal: string; fatG: string; carbG: string; proteinG: string; typicalG: string }
+interface SuggestedFood {
+  id: string; name: string; typicalG: number; count: number; lastLoggedAt: string
+}
 
 const emptyForm: FormState = { name: '', amountG: '100', cal: '0', fatG: '0', carbG: '0', proteinG: '0', typicalG: '100' }
 const foodToForm = (f: Food): FormState => ({
@@ -31,6 +34,7 @@ function Field({ label, value, onChange, type = 'number' }: { label: string; val
 
 export function FoodsView() {
   const [foods, setFoods] = useState<Food[]>([])
+  const [suggested, setSuggested] = useState<SuggestedFood[]>([])
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Food | null>(null)
@@ -41,10 +45,21 @@ export function FoodsView() {
   const [partnershipLoaded, setPartnershipLoaded] = useState(false)
 
   const fetchFoods = useCallback(async () => {
-    const res = await fetch('/api/foods')
-    if (res.ok) setFoods(await res.json())
+    const [foodsRes, suggestedRes] = await Promise.all([
+      fetch('/api/foods'), fetch('/api/foods/suggested'),
+    ])
+    if (foodsRes.ok) setFoods(await foodsRes.json())
+    if (suggestedRes.ok) setSuggested(await suggestedRes.json())
   }, [])
   useEffect(() => { fetchFoods() }, [fetchFoods])
+
+  // This view holds no date state, so a quick-add lands on the client-local today.
+  const quickAdd = async (foodId: string) => {
+    await fetch('/api/daily-log', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: localDateStr(), foodId, multiplier: 1, amountG: null }),
+    })
+  }
 
   // Fail closed: while this is in flight, or if it fails, partner rows render without controls.
   const fetchPartnership = useCallback(async () => {
@@ -110,6 +125,19 @@ export function FoodsView() {
   return (
     <div className="max-w-lg mx-auto px-4 pt-4" data-partnership-loaded={partnershipLoaded ? 'true' : 'false'}>
       <h1 className="font-display font-bold text-xl mb-4">Foods</h1>
+      {suggested.length > 0 && (
+        <div className="mb-4" data-suggested-strip>
+          <p className="text-xs font-medium text-muted-foreground mb-2">Suggested</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {suggested.map(f => (
+              <button key={f.id} onClick={() => quickAdd(f.id)} className="shrink-0 rounded-xl bg-card border border-border px-3 py-2 text-left hover:bg-accent" style={{ boxShadow: 'var(--shadow-sm)' }}>
+                <p className="text-sm font-medium truncate max-w-[9rem]">{f.name}</p>
+                <p className="text-[10px] text-muted-foreground">{f.count}x · {Math.round(f.typicalG)}g</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="flex gap-2 mb-4">
         <div className="flex-1 relative">
           <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />

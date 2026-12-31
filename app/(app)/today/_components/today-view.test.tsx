@@ -71,6 +71,37 @@ const settings = {
 
 const foods = [dailyLog.entries[0].food]
 
+const suggestedFoods = [
+  {
+    id: 'f4',
+    name: 'Greek Yogurt',
+    amountG: 100,
+    cal: 59,
+    fatG: 0.4,
+    carbG: 3.6,
+    proteinG: 10,
+    typicalG: 170,
+    presets: null,
+    owner: 'starter',
+    count: 5,
+    lastLoggedAt: '2026-12-28',
+  },
+  {
+    id: 'f5',
+    name: 'Oats',
+    amountG: 100,
+    cal: 380,
+    fatG: 7,
+    carbG: 60,
+    proteinG: 13,
+    typicalG: 40,
+    presets: null,
+    owner: 'mine',
+    count: 3,
+    lastLoggedAt: '2026-12-27',
+  },
+]
+
 const accepted = {
   partnerId: 'u2',
   partnerName: 'Wife',
@@ -80,7 +111,11 @@ const accepted = {
   partnerCanWriteMyLibrary: true,
 }
 
-function dispatcher(partnership: unknown, log: typeof dailyLog = dailyLog) {
+function dispatcher(
+  partnership: unknown,
+  log: typeof dailyLog = dailyLog,
+  suggested: unknown = [],
+) {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     if (url.startsWith('/api/daily-log')) {
@@ -90,6 +125,7 @@ function dispatcher(partnership: unknown, log: typeof dailyLog = dailyLog) {
       return jsonResponse(log)
     }
     if (url === '/api/settings') return jsonResponse(settings)
+    if (url === '/api/foods/suggested') return jsonResponse(suggested)
     if (url === '/api/foods') return jsonResponse(foods)
     if (url === '/api/partner') return jsonResponse({ partnership })
     return jsonResponse({})
@@ -98,6 +134,22 @@ function dispatcher(partnership: unknown, log: typeof dailyLog = dailyLog) {
 
 function mockPartner(partnership: unknown) {
   fetchMock.mockImplementation(dispatcher(partnership))
+}
+
+function mockSuggested(suggested: unknown) {
+  fetchMock.mockImplementation(dispatcher(null, dailyLog, suggested))
+}
+
+function suggestedStrip() {
+  const el = document.querySelector('[data-suggested-strip]')
+  if (!(el instanceof HTMLElement)) throw new Error('no suggested strip')
+  return el
+}
+
+function logReads() {
+  return fetchMock.mock.calls.filter(([input]) =>
+    String(input).startsWith('/api/daily-log?date='),
+  )
 }
 
 function logWith(coopGroupId: string | null) {
@@ -521,6 +573,56 @@ describe('TodayView — no-partner degrade', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /Add to Log/ })).toBeNull())
     expect(screen.queryByText('Shared')).toBeNull()
     expect(screen.queryByText(/failed|error/i)).toBeNull()
+  })
+})
+
+describe('TodayView — suggested strip', () => {
+  it('renders the suggested strip above the entry list with one control per food', async () => {
+    mockSuggested(suggestedFoods)
+    render(<TodayView />)
+
+    const strip = await waitFor(suggestedStrip)
+    expect(within(strip).getAllByRole('button')).toHaveLength(2)
+    expect(within(strip).getByText('Greek Yogurt')).toBeInTheDocument()
+    expect(within(strip).getByText('Oats')).toBeInTheDocument()
+
+    const loggedRow = screen.getByText('Chicken')
+    expect(
+      strip.compareDocumentPosition(loggedRow) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  it('hides the strip when the list is empty', async () => {
+    mockSuggested([])
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([input]) => String(input) === '/api/foods/suggested'),
+      ).toHaveLength(1),
+    )
+    expect(document.querySelector('[data-suggested-strip]')).toBeNull()
+  })
+
+  it('quick-add posts multiplier 1 and refetches', async () => {
+    mockSuggested(suggestedFoods)
+    render(<TodayView />)
+
+    const strip = await waitFor(suggestedStrip)
+    const readsBefore = logReads().length
+    fireEvent.click(within(strip).getByText('Greek Yogurt'))
+
+    await waitFor(() => expect(postBody()).toBeTruthy())
+    const body = postBody()
+    expect(body).toEqual({
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      foodId: 'f4',
+      multiplier: 1,
+      amountG: null,
+    })
+    expect('coop' in body).toBe(false)
+    await waitFor(() => expect(logReads().length).toBeGreaterThan(readsBefore))
   })
 })
 

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+import { localDateStr } from '@/lib/utils'
 import { FoodsView } from './foods-view'
 
 const fetchMock = vi.fn()
@@ -43,10 +44,11 @@ function ok(body: unknown) {
 }
 
 /** Routes by URL so the list and the partnership answer cannot be confused for each other. */
-function stubFetch(partnershipBody: unknown) {
+function stubFetch(partnershipBody: unknown, suggested: unknown = []) {
   fetchMock.mockImplementation(async (input: unknown) => {
     const url = String(input)
     if (url === '/api/partner') return ok({ partnership: partnershipBody })
+    if (url === '/api/foods/suggested') return ok(suggested)
     if (url === '/api/foods') {
       return ok([
         food({ id: 'f2', name: 'My Oats', isCustom: true, userId: 'u1', owner: 'mine' }),
@@ -137,6 +139,73 @@ describe('FoodsView — partner rows are editable when the flag permits', () => 
     )
     expect(screen.getAllByTitle('Edit')).toHaveLength(1)
     expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+  })
+})
+
+describe('FoodsView — suggested strip', () => {
+  const suggested = [
+    { id: 'f4', name: 'Greek Yogurt', typicalG: 170, count: 5, lastLoggedAt: '2026-12-28' },
+    { id: 'f5', name: 'Oats', typicalG: 40, count: 3, lastLoggedAt: '2026-12-27' },
+  ]
+
+  function strip() {
+    const el = document.querySelector('[data-suggested-strip]')
+    if (!(el instanceof HTMLElement)) throw new Error('no suggested strip')
+    return el
+  }
+
+  it('renders and hides the suggested strip', async () => {
+    stubFetch(partnership(), suggested)
+    render(<FoodsView />)
+
+    const el = await waitFor(strip)
+    expect(within(el).getAllByRole('button')).toHaveLength(2)
+    expect(within(el).getByText('Greek Yogurt')).toBeInTheDocument()
+
+    const searchBox = screen.getByPlaceholderText('Search foods...')
+    expect(el.compareDocumentPosition(searchBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    cleanup()
+    fetchMock.mockClear()
+    stubFetch(partnership(), [])
+
+    render(<FoodsView />)
+
+    await screen.findByText('My Oats')
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([input]) => String(input) === '/api/foods/suggested'),
+      ).toHaveLength(1),
+    )
+    expect(document.querySelector('[data-suggested-strip]')).toBeNull()
+  })
+
+  it('quick-add uses today from localDateStr', async () => {
+    stubFetch(partnership(), suggested)
+    render(<FoodsView />)
+
+    const el = await waitFor(strip)
+    fireEvent.click(within(el).getByText('Greek Yogurt'))
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(
+        ([input, init]) =>
+          String(input) === '/api/daily-log' && (init as RequestInit | undefined)?.method === 'POST',
+      )
+      expect(call).toBeTruthy()
+    })
+    const call = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        String(input) === '/api/daily-log' && (init as RequestInit | undefined)?.method === 'POST',
+    )
+    const body = JSON.parse(String((call?.[1] as RequestInit).body))
+
+    expect(body).toEqual({
+      date: localDateStr(),
+      foodId: 'f4',
+      multiplier: 1,
+      amountG: null,
+    })
   })
 })
 
