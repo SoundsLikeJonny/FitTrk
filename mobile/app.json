@@ -45,7 +45,14 @@
     },
     "plugins": [
       "expo-router",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "FitTracker reads a nutrition label photo you choose so it can fill the food form.",
+          "cameraPermission": "FitTracker uses the camera to photograph a nutrition label and the front of the package."
+        }
+      ]
     ],
     "scheme": "abacusai1792816416",
     "runtimeVersion": {
