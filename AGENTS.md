@@ -284,21 +284,25 @@ the same PR.
 
 As of 2026-12-30:
 
-- **Repository:** `github.com/SoundsLikeJonny/FitTrk`, branch `main` at `ebb4427`. No tags except
+- **Repository:** `github.com/SoundsLikeJonny/FitTrk`, branch `main` at `45b9c92`. No tags except
   the APK `build-*` releases.
-- **Tests:** `npx vitest run` passes 44 files / 740 tests. `npx tsc --noEmit` shows only the
+- **Tests:** `npx vitest run` passes 50 files / 955 tests. `npx tsc --noEmit` shows only the
   pre-existing `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors.
   `cd mobile && npx tsc --noEmit` is clean.
-- **Plan:** `TASKS.md` holds 20 tasks, all `done`, 0 `todo`. Specs are in `.agents/specs/T1.md` to
-  `T19.md`, plus `T13b.md`. `PLAN.md` holds the phased plan.
+- **Plan:** `TASKS.md` holds 42 tasks, 35 `done` and 1 `todo` (`T32`, the mobile exercise library
+  screen). Specs are in `.agents/specs/T1.md` to `T23.md`, `T26.md` to `T31.md` and `T33.md` to
+  `T35.md`, plus `T13b.md`; `T24`, `T25` and `T32` have no spec file. `PLAN.md` holds the phased
+  plan.
 - **Co-op wave shipped:** partnership invite/accept/permission, co-op meal twin (`coopGroupId`),
   co-op workout twin (`coopSessionId`), live set propagation (`coopSetId`), web and mobile 3s poll,
   twin finish, and the orphaned-twin read-path redaction.
-- **E2E:** `e2e/smoke.spec.ts` passes with no database. `e2e/coop.spec.ts` holds five two-account
-  tests and passes 6/6 against `npm run test:db` on two consecutive runs; it skips itself when
-  `DATABASE_URL` or `AUTH_SECRET` is absent.
-- **Mobile:** `build-10` published `FitTracker-build-10-release.apk` (152 MB) with
-  `assets/index.android.bundle` embedded and `updates.enabled: false`.
+- **E2E:** `e2e/` holds `smoke.spec.ts`, `coop.spec.ts`, `viewport.spec.ts` and `fixtures/`.
+  `e2e/smoke.spec.ts` passes with no database. `e2e/coop.spec.ts` holds five two-account tests and
+  passes 6/6 against `npm run test:db` on two consecutive runs; it skips itself when `DATABASE_URL`
+  or `AUTH_SECRET` is absent. The E2E suite was not re-run for this section's update.
+- **Mobile:** `build-27` is the latest release, `FitTracker Android build 27 (release)`, published
+  as a pre-release on 2026-12-31. Earlier builds embedded `assets/index.android.bundle` with
+  `updates.enabled: false`.
 - **Agents:** `.agents/agents/` holds nine role files and `.agents/skills/` two vendored skills, per
   rule 16.
 - **Open:** Google sign-in needs the `fit-trk.vercel.app` redirect URIs registered in the Google
