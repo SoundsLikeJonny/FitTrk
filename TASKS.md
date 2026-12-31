@@ -782,7 +782,7 @@ Issue: none. Follow-up from `T37` and PR #66.
 - **Serial inside the task.** `spec` writes the spec, `tdd` edits the contract and regenerates the
   client, then `review` and `rule-auditor` run in the same wave.
 
-### Order
+### Order (T41)
 
 - **One wave, one task.** `T41` has no dependency and no parallel peer. It runs alone.
 - **Serial inside the task.** `spec` writes `.agents/specs/T41.md`, `tdd` implements, then `testing`
@@ -795,7 +795,7 @@ Issue: none. Follow-up from `T37` and PR #66.
 - **Node on `PATH`.** Every npm command is prefixed with
   `export PATH=/home/jonev/.local/node/bin:$PATH`.
 - **Acceptance command.** `npm ls mysql2` shows `3.27.0` as an override, `npx prisma validate`
-  exits 0, and `npx vitest run` gives 50 files / 955 tests passing.
+  exits 0, and `npx vitest run` gives 55 files / 1126 tests passing.
 - **Commits.** Every commit uses
   `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
   modified. The owner has approved that identity.
@@ -904,13 +904,13 @@ PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commits 
 - **Acceptance command.** `npm ls mysql2` exited 0 and printed `mysql2@3.27.0 overridden` under
   `prisma@7.10.1`. `npx prisma validate` exited 0 and printed
   `The schema at prisma/schema.prisma is valid`. `npx vitest run` exited 0 and printed
-  `Test Files 54 passed (54)` and `Tests 1097 passed (1097)` on the rebased commit `a63af15`. The
-  count is 54 files / 1097 tests, not the 955 that AGENTS.md section 11 records. T32, T37 and T38
-  added test files after that section was written, so the baseline is stale. Stale after the main
-  merge; re-measured by the testing pass.
+  `Test Files 55 passed (55)` and `Tests 1126 passed (1126)` on merge commit `a488a13`. The
+  count is 55 files / 1126 tests, not the 955 that AGENTS.md section 11 records. T32, T37 and T38
+  added test files after that section was written, so the baseline is stale. Measured on merge
+  commit `a488a13`.
 - **Other gates.** `npx prisma generate` exited 0 and printed `Generated Prisma Client (v7.10.1)`.
   `npm audit --json` reported 15 vulnerabilities with `mysql2` absent, down from 16.
-  `git diff --stat origin/main...HEAD` printed 4 files, 417 insertions and 19 deletions: the two
+  `git diff --stat origin/main...HEAD` printed 4 files, 416 insertions and 19 deletions: the two
   manifest files plus `TASKS.md` and `.agents/specs/T41.md`.
 - **Types.** `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` printed only the two pre-existing
   `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors.
