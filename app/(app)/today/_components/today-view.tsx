@@ -1,9 +1,11 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save } from 'lucide-react'
+import { toast } from 'sonner'
 import { CoopBadge } from '@/components/coop-badge'
 import { Switch } from '@/components/ui/switch'
 import { calcEntryNutrition, calcTargets } from '@/lib/nutrition'
+import type { LibraryOwner } from '@/lib/library-owner'
 import type { PartnerState } from '@/lib/partner'
 import { cn, localDateStr, scrollContainerToTop } from '@/lib/utils'
 import Link from 'next/link'
@@ -11,6 +13,9 @@ import { MacroBar } from './macro-bar'
 
 interface FoodItem {
   id: string; name: string; amountG: number; cal: number; fatG: number; carbG: number; proteinG: number; typicalG: number; presets: string | null
+}
+interface SuggestedFood extends FoodItem {
+  owner: LibraryOwner; count: number; lastLoggedAt: string
 }
 interface Entry {
   id: string; foodId: string; multiplier: number; amountG: number | null; order: number; coopGroupId: string | null; food: FoodItem
@@ -25,6 +30,7 @@ export function TodayView() {
   const [log, setLog] = useState<{ id: string; entries: Entry[] } | null>(null)
   const [settings, setSettings] = useState<any>(null)
   const [foods, setFoods] = useState<FoodItem[]>([])
+  const [suggested, setSuggested] = useState<SuggestedFood[]>([])
   const [showAdd, setShowAdd] = useState(false)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -40,12 +46,15 @@ export function TodayView() {
   const fetchData = useCallback(async () => {
     if (!date) return
     setLoading(true)
-    const [logRes, settingsRes, foodsRes] = await Promise.all([
+    // allSettled: a failing suggested read must never blank the log, the macro card or the list.
+    const [logRes, settingsRes, foodsRes, suggestedRes] = await Promise.allSettled([
       fetch(`/api/daily-log?date=${date}`), fetch('/api/settings'), fetch('/api/foods'),
+      fetch('/api/foods/suggested'),
     ])
-    if (logRes.ok) setLog(await logRes.json())
-    if (settingsRes.ok) setSettings(await settingsRes.json())
-    if (foodsRes.ok) setFoods(await foodsRes.json())
+    if (logRes.status === 'fulfilled' && logRes.value.ok) setLog(await logRes.value.json())
+    if (settingsRes.status === 'fulfilled' && settingsRes.value.ok) setSettings(await settingsRes.value.json())
+    if (foodsRes.status === 'fulfilled' && foodsRes.value.ok) setFoods(await foodsRes.value.json())
+    if (suggestedRes.status === 'fulfilled' && suggestedRes.value.ok) setSuggested(await suggestedRes.value.json())
     setLoading(false)
   }, [date])
 
@@ -61,10 +70,15 @@ export function TodayView() {
   }, [])
 
   const addEntry = async (food: FoodItem, mult = 1, amountG?: number, coop = false) => {
-    await fetch('/api/daily-log', {
+    const res = await fetch('/api/daily-log', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ date, foodId: food.id, multiplier: mult, amountG: amountG ?? null, ...(coop ? { coop: true } : {}) }),
     })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      toast.error(data?.error ?? 'Failed to add food')
+      return
+    }
     setShowAdd(false); setSearch(''); setSelectedFood(null); setMultInput('1'); setWeightInput(''); setEditingEntry(null); setCoop(false); fetchData()
   }
 
@@ -149,6 +163,19 @@ export function TodayView() {
           <MacroBar value={totals.proteinG} target={targets.proteinTarget} label="Protein" unit="g" min={targets.proteinMin} color="bg-blue-500" />
           <MacroBar value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-yellow-500" />
           <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
+        </div>
+      )}
+      {suggested.length > 0 && (
+        <div className="mb-4" data-suggested-strip>
+          <p className="text-xs font-medium text-muted-foreground mb-2">Suggested</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {suggested.map(f => (
+              <button key={f.id} onClick={() => addEntry(f)} className="shrink-0 rounded-xl bg-card border border-border px-3 py-2 text-left hover:bg-accent" style={{ boxShadow: 'var(--shadow-sm)' }}>
+                <p className="text-sm font-medium truncate max-w-[9rem]">{f.name}</p>
+                <p className="text-[10px] text-muted-foreground">{f.count}× · {Math.round(f.typicalG)}g</p>
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <div className="space-y-2 mb-4">

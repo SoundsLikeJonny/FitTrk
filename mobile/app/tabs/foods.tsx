@@ -10,10 +10,12 @@ import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useListFoods, useCreateFood, useUpdateFood, useDeleteFood, useGetPartner,
+  useGetSuggestedFoods, useAddFoodEntry,
 } from '@/src/api/generated/api';
 import { ApiError, getErrorMessage } from '@/src/api/customFetch';
 import type { Food, PartnerState } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
+import { todayStr } from '@/src/utils/format';
 
 /**
  * The same rule as `partnerRowsEditable` in `lib/partner.ts`. `mobile/` cannot import that module
@@ -56,9 +58,12 @@ export default function FoodsScreen() {
   const { data: foods, isLoading, refetch } = useListFoods({ q: search || undefined });
   const { data: partnerData } = useGetPartner();
   const partnership = partnerData?.partnership ?? null;
+  const { data: suggested, refetch: refetchSuggested } = useGetSuggestedFoods();
   const createMutation = useCreateFood();
   const updateMutation = useUpdateFood();
   const deleteMutation = useDeleteFood();
+  const addEntryMutation = useAddFoodEntry();
+  const suggestedFoods = suggested ?? [];
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Food | null>(null);
@@ -141,6 +146,21 @@ export default function FoodsScreen() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: doDelete },
     ]);
+  };
+
+  // This screen holds no date state, so a quick-add lands on today from todayStr(). It sends no
+  // amountG and no coop key, and the suggested counts move after the write.
+  const quickAdd = (foodId: string) => {
+    addEntryMutation.mutate(
+      { data: { date: todayStr(), foodId, multiplier: 1 } },
+      {
+        onSuccess: () => {
+          refetchSuggested();
+          refetch();
+        },
+        onError: (e) => notify(getErrorMessage(e, 'Failed to add food')),
+      },
+    );
   };
 
   const openAdd = () => {
@@ -251,6 +271,32 @@ export default function FoodsScreen() {
           }}
         />
       </View>
+
+      {suggestedFoods.length > 0 && (
+        <View style={styles.suggestedStrip}>
+          <Text style={styles.suggestedTitle}>Suggested</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.suggestedRow}
+          >
+            {suggestedFoods.map((food) => (
+              <Pressable
+                key={food.id}
+                style={({ pressed }) => [styles.suggestedChip, pressed && styles.pressed]}
+                onPress={() => quickAdd(food.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Add ${food.name} to today`}
+              >
+                <Text style={styles.suggestedChipName} numberOfLines={1}>{food.name}</Text>
+                <Text style={styles.suggestedChipMeta}>
+                  {food.count}× · {Math.round(food.typicalG)}g
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       {isLoading ? (
         <View style={styles.loadingContainer}>
@@ -385,6 +431,31 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.8 },
   searchContainer: { paddingHorizontal: Spacing.md, marginBottom: Spacing.sm },
   searchInput: { backgroundColor: Colors.dark.card },
+  suggestedStrip: { paddingHorizontal: Spacing.md, marginBottom: Spacing.sm },
+  suggestedTitle: {
+    fontSize: 12,
+    fontFamily: Fonts.bodySemiBold,
+    color: Colors.dark.mutedForeground,
+    letterSpacing: 0.5,
+    marginBottom: Spacing.xs,
+  },
+  suggestedRow: { gap: Spacing.sm, paddingRight: Spacing.md },
+  suggestedChip: {
+    backgroundColor: Colors.dark.card,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    maxWidth: 180,
+  },
+  suggestedChipName: { fontSize: 14, fontFamily: Fonts.bodyMedium, color: Colors.dark.foreground },
+  suggestedChipMeta: {
+    fontSize: 11,
+    fontFamily: Fonts.mono,
+    color: Colors.dark.mutedForeground,
+    marginTop: 2,
+  },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   listContent: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.xxl },
   foodCard: {
