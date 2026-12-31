@@ -325,11 +325,20 @@ verified: no browser check ran, so the owner must run the five manual steps in s
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T28 | Mobile edit of a food entry on Today: tap an entry to change its multiplier and grams through the existing `PUT /api/daily-log/[id]` contract — `mobile-only`, the web edit control and the route already ship at `app/(app)/today/_components/today-view.tsx:203` and `app/api/daily-log/[id]/route.ts:14` | - | todo | [T28](.agents/specs/T28.md) |
+| T28 | Mobile edit of a food entry on Today: tap an entry to change its multiplier and grams through the existing `PUT /api/daily-log/[id]` contract — `mobile-only`, the web edit control and the route already ship at `app/(app)/today/_components/today-view.tsx:203` and `app/api/daily-log/[id]/route.ts:14` | - | done | [T28](.agents/specs/T28.md) |
 
 ### Order
 
 One task, no wave. `T28` has no dependency and no parallel peer. It runs alone.
+
+### Evidence
+
+- Branch `feat/t28-mobile-edit-food-entry`, head `9df27e0`, PR [#47](https://github.com/SoundsLikeJonny/FitTrk/pull/47) open against `main`.
+- `cd mobile && npx tsc --noEmit` → exit 0.
+- `npx eslint -c eslint.ssr.config.mjs mobile/app/tabs/index.tsx mobile/src/components/EditEntrySheet.tsx` → exit 0.
+- `npx vitest run` → 44 files / 728 tests passed.
+- `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` → only the pre-existing `app/api/scan-label/route.ts` FormData errors.
+- Manual check M1–M10 not run: no device or simulator. `mobile/` has no test runner.
 
 ### Build steps carried by this row
 
