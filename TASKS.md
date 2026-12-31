@@ -1072,7 +1072,7 @@ merges.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T45 | Partner set attribution and a shared rest timer on the live co-op session, on both surfaces: `SetLog.createdByUserId` separates the caller's own sets from the partner's mirrored sets in `GET /api/sessions/[id]` and both session screens label each set by its owner, and `WorkoutSession.restStartedAt` plus `WorkoutSession.restDurationSec` carry the rest timer so both partners see one countdown — web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx`, one task, per rule 17. The three columns are additive and nullable, so `prisma db push` accepts them without `--accept-data-loss`. The codegen step runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after `npx orval`, because `clean: true` at `mobile/orval.config.ts:13` deletes that tracked file and `T39` is still `todo` | T7, T13, T13b, T14, T15 | todo | [T45](.agents/specs/T45.md) |
+| T45 | Partner set attribution and a shared rest timer on the live co-op session, on both surfaces: `SetLog.createdByUserId` separates the caller's own sets from the partner's mirrored sets in `GET /api/sessions/[id]` and both session screens label each set by its owner, and `WorkoutSession.restStartedAt` plus `WorkoutSession.restDurationSec` carry the rest timer so both partners see one countdown — web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx`, one task, per rule 17. The three columns are additive and nullable, so `prisma db push` accepts them without `--accept-data-loss`. The codegen step runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after `npx orval`, because `clean: true` at `mobile/orval.config.ts:13` deletes that tracked file and `T39` is still `todo` | T7, T13, T13b, T14, T15 | done | [T45](.agents/specs/T45.md) |
 
 ### Order
 
@@ -1120,8 +1120,16 @@ merges.
 | G4 | `cd mobile && npx tsc --noEmit` | exit 0 |
 | G5 | `npx eslint 'mobile/app/session/[id]/index.tsx'` | 0 errors, 4 warnings (baseline) |
 | G6 | `npx prisma db push` against `localhost:55432/fittrk_test` | in sync, no `--accept-data-loss` |
-| G7 | `npx playwright test e2e/coop.spec.ts --workers=1` | 6 passed, 1 failed; the new `E8` panel test passed, `E2` failed on a strict-mode locator and fails the same way on `origin/main` full suite (5 passed, 1 failed) |
+| G7 | `npx playwright test e2e/coop.spec.ts --workers=1` | 6 passed, 1 failed; the new `E9` panel test passed, `E2` failed on a strict-mode locator and fails the same way on `origin/main` full suite (5 passed, 1 failed) |
 | M1 | manual mobile check | not run: no device or emulator was reachable |
+
+PR: [#76](https://github.com/SoundsLikeJonny/FitTrk/pull/76) to `main`, merge commit `846479d`. The
+owner asked for the merge in this run. Acceptance command `npx vitest run`, 58 files / 1316 tests
+passed on the merged branch. `Build check` and `Vercel` both passed before the merge.
+
+The task id moved twice while the PR was open: `main` took T43 for the partner-only meal task
+(PR #75) and T44 for the partner daily intake task (PR #74), so this task is T45 and its panel E2E
+test is E9. Both renumbers are recorded in the merge commits `4e3d4c3` and `f13bd2d`.
 ## Run 20261231-134852-coop-live-partner-sets
 
 | id | title | depends on | status | spec |
