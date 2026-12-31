@@ -224,8 +224,8 @@ Run the commands that cover the change, and quote their output. The minimum bar 
 change:
 
 1. `npx vitest run` — the full suite, not one file, unless the change is confined to one module.
-2. `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` — no new error beyond the pre-existing
-   `app/api/scan-label/route.ts(20,27)` and `(22,32)`.
+2. `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` — no new error beyond the two pre-existing
+   `FormData.get` errors in `app/api/scan-label/route.ts`.
 3. `npx eslint -c eslint.ssr.config.mjs <touched files>` — exit 0.
 4. `cd mobile && npx tsc --noEmit` when `mobile/` changed.
 5. The PR's `Build check` is green. It runs only for PRs targeting `main`, on `opened`,
@@ -286,13 +286,12 @@ As of 2026-12-30:
 
 - **Repository:** `github.com/SoundsLikeJonny/FitTrk`, branch `main` at `45b9c92`. No tags except
   the APK `build-*` releases.
-- **Tests:** `npx vitest run` passes 50 files / 955 tests. `npx tsc --noEmit` shows only the
-  pre-existing `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors.
+- **Tests:** `npx vitest run` passes 52 files / 997 tests. `npx tsc --noEmit` shows only the two
+  pre-existing `FormData.get` errors in `app/api/scan-label/route.ts`.
   `cd mobile && npx tsc --noEmit` is clean.
-- **Plan:** `TASKS.md` holds 42 tasks, 35 `done` and 1 `todo` (`T32`, the mobile exercise library
-  screen). Specs are in `.agents/specs/T1.md` to `T23.md`, `T26.md` to `T31.md` and `T33.md` to
-  `T35.md`, plus `T13b.md`; `T24`, `T25` and `T32` have no spec file. `PLAN.md` holds the phased
-  plan.
+- **Plan:** `TASKS.md` holds 39 tasks, 36 `done` and 3 `todo` (`T36`, `T37`, `T38`). Specs are in
+  `.agents/specs/T1.md` to `T23.md`, `T26.md` to `T36.md`, plus `T13b.md`; `T24`, `T25` and `T32`
+  have no spec file. `PLAN.md` holds the phased plan.
 - **Co-op wave shipped:** partnership invite/accept/permission, co-op meal twin (`coopGroupId`),
   co-op workout twin (`coopSessionId`), live set propagation (`coopSetId`), web and mobile 3s poll,
   twin finish, and the orphaned-twin read-path redaction.
