@@ -14,7 +14,6 @@ import {
   canWriteOnRow,
   canWritePartnerLibrary,
   partnerReadOnly,
-  sharedReadOnly,
   writeAccessFor,
   writeGuard,
 } from '@/lib/ownership'
@@ -67,11 +66,8 @@ describe('writeGuard with a resolved access — AC2', () => {
 })
 
 describe('writeGuard with a resolved access — AC3', () => {
-  it('403s a starter row even when the access allows a partner', async () => {
-    const response = writeGuard({ userId: null }, CALLER, 'food', allowPartner)
-
-    expect(response?.status).toBe(403)
-    await expect(response?.json()).resolves.toEqual(await sharedReadOnly('food').json())
+  it('allows a starter row even when the access allows a partner', () => {
+    expect(writeGuard({ userId: null }, CALLER, 'food', allowPartner)).toBeNull()
   })
 })
 

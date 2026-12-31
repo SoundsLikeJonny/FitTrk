@@ -7,6 +7,7 @@ vi.mock('@/lib/db', () => ({
   prisma: {
     partnership: { findUnique: vi.fn() },
     food: { findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    foodEntry: { count: vi.fn() },
   },
 }))
 
@@ -18,14 +19,15 @@ const authMock = vi.mocked(auth)
 const findUnique = vi.mocked(prisma.food.findUnique)
 const update = vi.mocked(prisma.food.update)
 const remove = vi.mocked(prisma.food.delete)
+const countEntries = vi.mocked(prisma.foodEntry.count)
 const findPartnership = vi.mocked(prisma.partnership.findUnique)
 
 const CALLER = 'u1'
 const PARTNER = 'u2'
 const THIRD = 'u3'
 
-const STARTER_MESSAGE =
-  "Shared starter foods can't be edited or deleted. Add your own instead."
+const REFERENCED_MESSAGE =
+  'This food is still used by a food entry. Remove those entries first.'
 const PARTNER_MESSAGE = "Your partner hasn't allowed you to edit their food library."
 
 /** Builds a full Partnership row so the generated type is exercised on every case. */
@@ -87,6 +89,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   signedIn()
   partnershipFor(null)
+  countEntries.mockResolvedValue(0)
   update.mockResolvedValue({ id: 'f1', name: 'Renamed' } as never)
   remove.mockResolvedValue({ id: 'f1' } as never)
 })
@@ -188,14 +191,17 @@ describe('PUT /api/foods/[id] — pending and declined partnership', () => {
 })
 
 describe('PUT /api/foods/[id] — starter row', () => {
-  it('returns 403 for a shared starter row and writes nothing', async () => {
+  it('updates a shared starter row and returns it', async () => {
     ownedBy(null)
 
-    const res = await PUT(putRequest(), params('f1'))
+    const res = await PUT(putRequest({ name: 'Renamed' }), params('f1'))
 
-    expect(res.status).toBe(403)
-    await expect(res.json()).resolves.toEqual({ error: STARTER_MESSAGE })
-    expect(update).not.toHaveBeenCalled()
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toEqual({ id: 'f1', name: 'Renamed' })
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'f1' },
+      data: expect.objectContaining({ name: 'Renamed' }),
+    })
   })
 })
 
@@ -257,6 +263,17 @@ describe('DELETE /api/foods/[id] — partner row', () => {
     await expect(res.json()).resolves.toEqual({ error: PARTNER_MESSAGE })
     expect(remove).not.toHaveBeenCalled()
   })
+
+  it('404s a third user row even when the partnership grants the partner', async () => {
+    ownedBy(THIRD)
+    partnershipFor(partnership({ canWriteAtoB: true, canWriteBtoA: true }))
+
+    const res = await DELETE(deleteRequest(), params('f1'))
+
+    expect(res.status).toBe(404)
+    await expect(res.json()).resolves.toEqual({ error: 'Not found' })
+    expect(remove).not.toHaveBeenCalled()
+  })
 })
 
 describe('DELETE /api/foods/[id] — pending and declined partnership', () => {
@@ -284,14 +301,62 @@ describe('DELETE /api/foods/[id] — pending and declined partnership', () => {
 })
 
 describe('DELETE /api/foods/[id] — starter row', () => {
-  it('returns 403 for a shared starter row and deletes nothing', async () => {
+  it('deletes a shared starter row', async () => {
     ownedBy(null)
 
     const res = await DELETE(deleteRequest(), params('f1'))
 
-    expect(res.status).toBe(403)
-    await expect(res.json()).resolves.toEqual({ error: STARTER_MESSAGE })
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toEqual({ success: true })
+    expect(remove).toHaveBeenCalledWith({ where: { id: 'f1' } })
+  })
+})
+
+describe('DELETE /api/foods/[id] — referenced row', () => {
+  it('409s a row a food entry still references and deletes nothing', async () => {
+    ownedBy(CALLER)
+    countEntries.mockResolvedValue(2)
+
+    const res = await DELETE(deleteRequest(), params('f1'))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: REFERENCED_MESSAGE })
+    expect(countEntries).toHaveBeenCalledWith({ where: { foodId: 'f1' } })
     expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('deletes the row when no food entry references it', async () => {
+    ownedBy(CALLER)
+    countEntries.mockResolvedValue(0)
+
+    const res = await DELETE(deleteRequest(), params('f1'))
+
+    expect(res.status).toBe(200)
+    expect(remove).toHaveBeenCalledWith({ where: { id: 'f1' } })
+  })
+
+  it('409s when an entry lands between the count and the delete', async () => {
+    ownedBy(CALLER)
+    countEntries.mockResolvedValue(0)
+    remove.mockRejectedValue(
+      Object.assign(new Error('Foreign key constraint failed on the field: `foodId`'), {
+        code: 'P2003',
+      })
+    )
+
+    const res = await DELETE(deleteRequest(), params('f1'))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: REFERENCED_MESSAGE })
+    expect(remove).toHaveBeenCalledWith({ where: { id: 'f1' } })
+  })
+
+  it('rethrows a delete failure that is not a foreign key violation', async () => {
+    ownedBy(CALLER)
+    countEntries.mockResolvedValue(0)
+    remove.mockRejectedValue(Object.assign(new Error('connection reset'), { code: 'P1001' }))
+
+    await expect(DELETE(deleteRequest(), params('f1'))).rejects.toThrow('connection reset')
   })
 })
 

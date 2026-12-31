@@ -9,13 +9,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  useListFoods, useCreateFood, useUpdateFood, useDeleteFood,
+  useListFoods, useCreateFood, useUpdateFood, useDeleteFood, useGetPartner,
   useGetSuggestedFoods, useAddFoodEntry,
 } from '@/src/api/generated/api';
 import { ApiError, getErrorMessage } from '@/src/api/customFetch';
-import type { Food } from '@/src/api/generated/schemas';
+import type { Food, PartnerState } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { todayStr } from '@/src/utils/format';
+
+/**
+ * The same rule as `partnerRowsEditable` in `lib/partner.ts`. `mobile/` cannot import that module
+ * because it lives outside the mobile bundle root, so the body is copied here and the parity check
+ * is the manual screen check in `.agents/specs/T28.md` section 7.9.
+ */
+function partnerRowsEditable(partnership: PartnerState | null): boolean {
+  return partnership?.status === 'accepted' && partnership.canWritePartnerLibrary === true;
+}
 
 type FormState = {
   name: string;
@@ -47,6 +56,8 @@ const typicalProtein = (f: Food) => Math.round((f.proteinG / (f.amountG || 1)) *
 export default function FoodsScreen() {
   const [search, setSearch] = useState('');
   const { data: foods, isLoading, refetch } = useListFoods({ q: search || undefined });
+  const { data: partnerData } = useGetPartner();
+  const partnership = partnerData?.partnership ?? null;
   const { data: suggested, refetch: refetchSuggested } = useGetSuggestedFoods();
   const createMutation = useCreateFood();
   const updateMutation = useUpdateFood();
@@ -185,8 +196,11 @@ export default function FoodsScreen() {
         </View>
         <Text style={styles.foodMeta}>{item.typicalG}g · {typicalCal(item)} cal · {typicalProtein(item)}g P</Text>
       </View>
-      {/* Shared starter foods are read-only; only the user's own foods can be edited or deleted. */}
-      {item.isCustom && (
+      {/* A starter row is writable by any signed-in user; a partner row needs the caller-side flag.
+          An allowlist, not a `!== 'partner'` deny, because `owner` is optional in the generated type. */}
+      {(item.owner === 'starter' ||
+        item.owner === 'mine' ||
+        (item.owner === 'partner' && partnerRowsEditable(partnership))) && (
         <>
           <Pressable onPress={() => openEdit(item)} hitSlop={8} style={styles.iconButton}>
             <Ionicons name="pencil" size={18} color={Colors.dark.mutedForeground} />
