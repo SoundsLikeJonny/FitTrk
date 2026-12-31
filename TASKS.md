@@ -838,14 +838,15 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
 - **Acceptance command.** `npm ls mysql2` exited 0 and printed `mysql2@3.27.0 overridden` under
   `prisma@7.10.1`. `npx prisma validate` exited 0 and printed
   `The schema at prisma/schema.prisma is valid`. `npx vitest run` exited 0 and printed
-  `Test Files 52 passed (52)` and `Tests 988 passed (988)`. The count is 52 files / 988 tests, not
-  the 955 that AGENTS.md section 11 records. T32 added two test files after that section was
-  written, so the baseline is stale.
+  `Test Files 54 passed (54)` and `Tests 1097 passed (1097)` on the rebased commit `a63af15`. The
+  count is 54 files / 1097 tests, not the 955 that AGENTS.md section 11 records. T32, T37 and T38
+  added test files after that section was written, so the baseline is stale.
 - **Other gates.** `npx prisma generate` exited 0 and printed `Generated Prisma Client (v7.10.1)`.
   `npm audit --json` reported 15 vulnerabilities with `mysql2` absent, down from 16.
-  `git diff --stat main...HEAD` printed 2 files, 8 insertions and 19 deletions.
+  `git diff --stat origin/main...HEAD` printed 4 files, 417 insertions and 19 deletions: the two
+  manifest files plus `TASKS.md` and `.agents/specs/T39.md`.
 - **Types.** `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` printed only the two pre-existing
-  `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors.
+  `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors.
 - **Lint.** `npx eslint -c eslint.ssr.config.mjs .` printed `0 errors, 6 warnings` with exit 0. No
   `.ts` or `.tsx` file changed, so no per-file lint target exists.
 - **Review passes.** `review` pass 1 found 0 Critical, 0 High and 3 Low. `security-reviewer` found
