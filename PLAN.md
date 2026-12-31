@@ -566,3 +566,75 @@ and `amountG`.
 - A change to the `GET /api/foods` contract or its 500-row cap.
 - A mobile test runner, a mobile CI job, or a new Playwright suite.
 - Reworking the pre-existing lint baseline or the `mobile/` type noise.
+
+## Phase 21 — T33 mobile in-app update check
+
+### 1. Request
+
+Issue #54 asks for an in-app update check on mobile. The app must find the highest `build-<n>`
+release. It must compare that number with the build number baked in at build time. Settings must
+show an update row that opens the APK asset URL. The row is `mobile-only`. Scope is confirmed, and
+this run does not re-open it.
+
+### 2. Current state
+
+- `.github/workflows/mobile-apk.yml:109` publishes a release with tag
+  `build-${{ github.run_number }}` and `prerelease: true`. Line `:95` names the asset
+  `FitTracker-build-<n>-release.apk`.
+- `ci/github-workflows/mobile-apk.yml` is the staged duplicate. It carries the same tag at `:110`
+  and the same asset name at `:96`.
+- Neither workflow sets `EXPO_PUBLIC_APP_BUILD`. A repo-wide search finds no occurrence of that
+  name. The build number is not baked in today.
+- `mobile/app.json` holds `version: "1.0.0"` and `android.versionCode: 1`. Neither value tracks the
+  release number.
+- `mobile/src/utils/` holds `format.ts` and `macros.ts`. There is no `appUpdate.ts`.
+- `mobile/app/tabs/settings.tsx` ends with the Sign Out `Pressable`. It holds no update row.
+- `mobile/package.json` lists `expo-web-browser` at `~15.0.11` and `expo-constants` at `~18.0.13`.
+  `mobile/app.json` lists `expo-web-browser` in `plugins`.
+- `mobile/` has no `test` script and no jest config, so no unit test runs there.
+
+### 3. Approach
+
+One row, `T33`. `mobile/src/utils/appUpdate.ts` exports a pure `pickLatestBuild(releases)` and a
+`checkForUpdate()` that fetches the releases list. The pure function parses each `tag_name` against
+`^build-(\d+)$`. It returns the highest number with its APK asset URL. `checkForUpdate()` compares
+that number with `Number(process.env.EXPO_PUBLIC_APP_BUILD)`.
+
+Settings gains an Update section below Partner. It shows the current build, the latest build and an
+"Open download" control. The control calls `WebBrowser.openBrowserAsync(apkUrl)`.
+
+Rejected: `expo-updates`. `mobile/app.json` sets `updates.enabled: false`, and the APK is signed
+with the debug key, so an OTA bundle cannot replace it. Rejected: a new API route on the web app.
+The releases list is public and needs no session. Rejected: a check on app start. The request names
+a settings row.
+
+### 4. Risks
+
+- **`EXPO_PUBLIC_APP_BUILD` is unset.** No workflow sets it, so the baked value is `undefined` and
+  every check reports an update. Mitigation: the spec must add
+  `EXPO_PUBLIC_APP_BUILD: ${{ github.run_number }}` to the `env:` block of both workflow copies.
+  The row must treat an absent value as unknown, not as build 0.
+- **The unauthenticated GitHub API is rate limited.** It allows 60 requests per hour per IP.
+  Mitigation: one request per Settings focus, a cached result and a stated failure message.
+- **`/releases` returns prereleases.** The workflow publishes with `prerelease: true`, and
+  `/releases/latest` excludes a prerelease. Mitigation: the row reads `/releases`, which the title
+  already names.
+- **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit`
+  plus a named manual check.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+- **Ambiguity — the update row placement.** The request names Settings only. **Interpretation
+  chosen:** a section below Partner and above Save, matching the order in `settings.tsx`.
+- **Ambiguity — the build number source.** The request names `EXPO_PUBLIC_APP_BUILD`, and no
+  workflow sets it. **Interpretation chosen:** the workflow sets it from `github.run_number`, the
+  same value the tag carries. A fallback to `expo-constants` is rejected because `app.json` does
+  not track the release number.
+
+### 5. Out of scope
+
+- Any change to `prisma/schema.prisma`, `openapi.json` or `mobile/src/api/generated/**`.
+- Any change to `vercel.json` or `--accept-data-loss`.
+- A mobile test runner or a mobile CI job.
+- In-app download and install of the APK. The row opens the browser only.
+- The web surface. It deploys on merge and has no APK.
+- A changelog or a release notes screen.

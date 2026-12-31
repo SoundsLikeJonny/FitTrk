@@ -514,8 +514,8 @@ describe('GET /api/foods/suggested — read only', () => {
   })
 })
 
-describe('T33 spec — groupBy pool bound', () => {
-  const spec = readFileSync(path.resolve(process.cwd(), '.agents/specs/T33.md'), 'utf8')
+describe('T34 spec — groupBy pool bound', () => {
+  const spec = readFileSync(path.resolve(process.cwd(), '.agents/specs/T34.md'), 'utf8')
 
   it('records the no-take pool bound that the route implements', () => {
     // The route keeps the whole distinct-food pool so a newest food can enter it. A `limit * 4`

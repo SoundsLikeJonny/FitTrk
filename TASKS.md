@@ -558,3 +558,37 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
   Both surfaces stay visually unverified.
 - **Database.** No database ran. The route test mocks `@/lib/db` and asserts call arguments.
 - **Security review.** No security review ran for T34.
+
+## Run 20261230-185638-issue-54-mobile-auto-update
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T33 | Mobile in-app update check: `mobile/src/utils/appUpdate.ts` picks the highest `build-<n>` release from `GET /repos/SoundsLikeJonny/FitTrk/releases`, compares it with the build number baked in at build time through `EXPO_PUBLIC_APP_BUILD`, and `mobile/app/tabs/settings.tsx` shows an update row that opens the APK asset URL in the browser — `mobile-only`, the web app deploys on merge and has no APK to update (AGENTS.md section 9) | - | done | [T33](.agents/specs/T33.md) |
+
+**Evidence.** PR [#55](https://github.com/SoundsLikeJonny/FitTrk/pull/55), branch
+`feat/t29-mobile-auto-update`, commit `9fac231`. Acceptance command run 2026-12-30:
+`npx vitest run lib/app-update.test.ts` 24 passed; `npx vitest run` 45 files / 752 tests passed;
+`npx tsc --noEmit 2>&1 | grep -v '^mobile/'` only the two pre-existing
+`app/api/scan-label/route.ts(20,27)` and `(22,32)` errors; `cd mobile && npx tsc --noEmit` exit 0;
+`npx eslint -c eslint.ssr.config.mjs mobile/src/utils/appUpdate.ts mobile/app/tabs/settings.tsx`
+exit 0. Manual checks M1 to M8 are **not** run: `mobile/` has no test runner and no device was
+attached, so no mobile screen state is verified.
+
+### Order
+
+One task, no wave. `T33` has no dependency and no parallel peer. It runs alone.
+
+Renumbered from `T29` to `T33` on rebase: `main` landed `T29` for the mobile active-workout
+banner tap (PR #49), `T30` for the mobile macro target line (PR #48), `T31` for the shared starter
+library (PR #50) and `T32` for the mobile exercise library. This row keeps its own spec at
+`.agents/specs/T33.md`.
+
+### Build steps carried by this row
+
+- **Schema.** `T33` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T33` does not change it. It does not run `npx orval`.
+  `mobile/src/api/generated/**` stays untouched.
+- **Node on `PATH`.** The row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
