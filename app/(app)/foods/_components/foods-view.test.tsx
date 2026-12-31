@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { localDateStr } from '@/lib/utils'
+import { toast } from 'sonner'
 import { FoodsView } from './foods-view'
 
 const fetchMock = vi.fn()
@@ -76,6 +77,7 @@ function stubFetchWithFailingPartnership() {
 
 beforeEach(() => {
   fetchMock.mockReset()
+  vi.mocked(toast.error).mockClear()
   stubFetch(partnership())
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -206,6 +208,116 @@ describe('FoodsView — suggested strip', () => {
       multiplier: 1,
       amountG: null,
     })
+  })
+})
+
+describe('FoodsView — a failing suggested read stays off the food list', () => {
+  it('keeps the foods list and leaks no unhandled rejection', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+    process.on('unhandledRejection', onUnhandled)
+
+    try {
+      fetchMock.mockImplementation(async (input: unknown) => {
+        const url = String(input)
+        if (url === '/api/partner') return ok({ partnership: partnership() })
+        if (url === '/api/foods/suggested') throw new TypeError('Failed to fetch')
+        if (url === '/api/foods') {
+          return ok([food({ id: 'f2', name: 'My Oats', isCustom: true, userId: 'u1', owner: 'mine' })])
+        }
+        return { ok: false, status: 404, json: async () => ({}) }
+      })
+
+      render(<FoodsView />)
+
+      expect(await screen.findByText('My Oats')).toBeInTheDocument()
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/foods/suggested'))
+      // Let the rejected promise settle before asking whether it escaped.
+      await new Promise(resolve => setTimeout(resolve, 0))
+
+      expect(unhandled).toHaveLength(0)
+      expect(document.querySelector('[data-suggested-strip]')).toBeNull()
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+})
+
+describe('FoodsView — a failed quick-add is reported', () => {
+  const suggested = [
+    { id: 'f4', name: 'Greek Yogurt', typicalG: 170, count: 5, lastLoggedAt: '2026-12-28' },
+  ]
+
+  function strip() {
+    const el = document.querySelector('[data-suggested-strip]')
+    if (!(el instanceof HTMLElement)) throw new Error('no suggested strip')
+    return el
+  }
+
+  it('calls toast.error with the route error when the daily-log post fails', async () => {
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const url = String(input)
+      if (url === '/api/partner') return ok({ partnership: partnership() })
+      if (url === '/api/foods/suggested') return ok(suggested)
+      if (url === '/api/foods') {
+        return ok([food({ id: 'f2', name: 'My Oats', isCustom: true, userId: 'u1', owner: 'mine' })])
+      }
+      if (url === '/api/daily-log' && init?.method === 'POST') {
+        return { ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    })
+
+    render(<FoodsView />)
+
+    const el = await waitFor(strip)
+    fireEvent.click(within(el).getByText('Greek Yogurt'))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Unauthorized'))
+    expect(within(el).getAllByRole('button')).toHaveLength(1)
+  })
+})
+
+describe('FoodsView — a quick-add refreshes the strip', () => {
+  function strip() {
+    const el = document.querySelector('[data-suggested-strip]')
+    if (!(el instanceof HTMLElement)) throw new Error('no suggested strip')
+    return el
+  }
+
+  it('refetches the suggested strip after a successful post', async () => {
+    let suggestedCalls = 0
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const url = String(input)
+      if (url === '/api/partner') return ok({ partnership: partnership() })
+      if (url === '/api/foods/suggested') {
+        suggestedCalls += 1
+        return ok([
+          {
+            id: 'f4',
+            name: 'Greek Yogurt',
+            typicalG: 170,
+            count: suggestedCalls === 1 ? 5 : 6,
+            lastLoggedAt: '2026-12-28',
+          },
+        ])
+      }
+      if (url === '/api/foods') {
+        return ok([food({ id: 'f2', name: 'My Oats', isCustom: true, userId: 'u1', owner: 'mine' })])
+      }
+      if (url === '/api/daily-log' && init?.method === 'POST') return ok({})
+      return { ok: false, status: 404, json: async () => ({}) }
+    })
+
+    render(<FoodsView />)
+
+    const el = await waitFor(strip)
+    expect(within(el).getByText('5x · 170g')).toBeInTheDocument()
+
+    fireEvent.click(within(el).getByText('Greek Yogurt'))
+
+    await waitFor(() => expect(within(strip()).getByText('6x · 170g')).toBeInTheDocument())
+    expect(suggestedCalls).toBe(2)
   })
 })
 

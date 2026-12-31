@@ -45,20 +45,27 @@ export function FoodsView() {
   const [partnershipLoaded, setPartnershipLoaded] = useState(false)
 
   const fetchFoods = useCallback(async () => {
-    const [foodsRes, suggestedRes] = await Promise.all([
+    // allSettled: a failing suggested read must never blank the food list.
+    const [foodsRes, suggestedRes] = await Promise.allSettled([
       fetch('/api/foods'), fetch('/api/foods/suggested'),
     ])
-    if (foodsRes.ok) setFoods(await foodsRes.json())
-    if (suggestedRes.ok) setSuggested(await suggestedRes.json())
+    if (foodsRes.status === 'fulfilled' && foodsRes.value.ok) setFoods(await foodsRes.value.json())
+    if (suggestedRes.status === 'fulfilled' && suggestedRes.value.ok) setSuggested(await suggestedRes.value.json())
   }, [])
   useEffect(() => { fetchFoods() }, [fetchFoods])
 
   // This view holds no date state, so a quick-add lands on the client-local today.
   const quickAdd = async (foodId: string) => {
-    await fetch('/api/daily-log', {
+    const res = await fetch('/api/daily-log', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ date: localDateStr(), foodId, multiplier: 1, amountG: null }),
     })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      toast.error(data?.error ?? 'Failed to add food')
+      return
+    }
+    fetchFoods()
   }
 
   // Fail closed: while this is in flight, or if it fails, partner rows render without controls.
