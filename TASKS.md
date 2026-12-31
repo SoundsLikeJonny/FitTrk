@@ -451,7 +451,7 @@ Issue https://github.com/SoundsLikeJonny/FitTrk/issues/52, label `Platform: Mobi
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T31 | Suggested foods: `GET /api/foods/suggested` ranks the caller's most-logged foods, and a quick-add strip on the web Today page, the web Foods page, the mobile Today screen and the mobile Foods screen adds one with multiplier 1 | - | todo | [T31](.agents/specs/T31.md) |
+| T31 | Suggested foods: `GET /api/foods/suggested` ranks the caller's most-logged foods, and a quick-add strip on the web Today page, the web Foods page, the mobile Today screen and the mobile Foods screen adds one with multiplier 1 | - | done | [T31](.agents/specs/T31.md) |
 
 ### Order
 
@@ -489,4 +489,22 @@ Issue https://github.com/SoundsLikeJonny/FitTrk/issues/52, label `Platform: Mobi
 
 Filled at close. No row is `done` until the acceptance command ran and the PR is open.
 
-`T31` is `todo`. No branch exists, no PR is open, and no check has run.
+`T31` is `done` on branch `feat/t31-suggested-foods`, head `d903c85`, PR
+[#57](https://github.com/SoundsLikeJonny/FitTrk/pull/57) open to `main`. The owner merges.
+
+- **Acceptance command.** `npx vitest run` gave `Test Files 48 passed (48)`, `Tests 889 passed
+  (889)`, 0 failed. The three T31 files alone gave 124 passed.
+- **Types.** `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` gave only the two pre-existing
+  `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors. `cd mobile && npx tsc --noEmit` exited
+  0 with no output.
+- **Lint.** `npx eslint -c eslint.ssr.config.mjs` exited 0 on every touched file.
+- **Contract.** `openapi.json` parses, and `mobile/src/api/generated/api.ts` exports
+  `useGetSuggestedFoods`.
+- **Review passes.** `review` pass 1 found 2 High and 3 Medium; pass 2 found 3 Medium and 5 Low,
+  no Critical and no High. `security-reviewer` found no Critical, High or Medium and traced the
+  five surfaces clean. `rule-auditor` passed every product rule and failed only the bookkeeping
+  this section now records.
+- **Fix loops.** Two `tdd` fix passes closed 12 findings, each with the test that would have
+  caught it.
+- **Not verified.** No browser and no device were available, so no surface was opened. The five
+  manual checks in the PR body stay manual.
