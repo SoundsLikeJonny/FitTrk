@@ -320,3 +320,40 @@ Evidence: `npx vitest run` gives `Test Files 43 passed (43)` and `Tests 719 pass
 `npx eslint -c eslint.ssr.config.mjs` on the three touched files exits 0; `openapi.json` parses.
 PR https://github.com/SoundsLikeJonny/FitTrk/pull/41, `Build check` pass. AC4 to AC8 are not
 verified: no browser check ran, so the owner must run the five manual steps in spec section 7.
+
+## Run 20261230-issue-43-mobile-edit-food-entry
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T28 | Mobile edit of a food entry on Today: tap an entry to change its multiplier and grams through the existing `PUT /api/daily-log/[id]` contract — `mobile-only`, the web edit control and the route already ship at `app/(app)/today/_components/today-view.tsx:203` and `app/api/daily-log/[id]/route.ts:14` | - | done | [T28](.agents/specs/T28.md) |
+
+### Order
+
+One task, no wave. `T28` has no dependency and no parallel peer. It runs alone.
+
+### Evidence
+
+- Branch `feat/t28-mobile-edit-food-entry`, head `9df27e0`, PR [#47](https://github.com/SoundsLikeJonny/FitTrk/pull/47) open against `main`.
+- `cd mobile && npx tsc --noEmit` → exit 0.
+- `npx eslint -c eslint.ssr.config.mjs mobile/app/tabs/index.tsx mobile/src/components/EditEntrySheet.tsx` → exit 0.
+- `npx vitest run` → 44 files / 728 tests passed.
+- `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` → only the pre-existing `app/api/scan-label/route.ts` FormData errors.
+- Manual check M1–M10 not run: no device or simulator. `mobile/` has no test runner.
+
+### Build steps carried by this row
+
+- **Schema.** `T28` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T28` does not change it. It does not run `npx orval`.
+  `mobile/src/api/generated/api.ts:647` already exports `useUpdateFoodEntry`, and
+  `openapi.json:449` already carries the path with `multiplier` and `amountG` in the request body.
+  `mobile/src/api/generated/**` stays untouched.
+- **Node on `PATH`.** The row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Evidence.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no test
+  runner, so the row claims no RED/GREEN cycle.
+- **Rendered surface.** The row states that no surface was opened unless someone opened it.
+- **Out of scope, recorded not fixed.** `mobile/app/food-picker.tsx:52-57` still omits `amountG`,
+  so a mobile-logged entry always takes the `typicalG` path. That is not a second task.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.

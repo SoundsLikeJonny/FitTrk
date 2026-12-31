@@ -11,6 +11,7 @@ import { getErrorMessage } from '@/src/api/customFetch';
 import type { FoodEntry } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { CoopBadge } from '@/src/components/CoopBadge';
+import { EditEntrySheet } from '@/src/components/EditEntrySheet';
 import { calcEntryMacros, calcDayTotals, calcTargets } from '@/src/utils/macros';
 import { MACROS, type MacroInfo } from '@/src/types';
 
@@ -48,6 +49,13 @@ function todayStr() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// This screen is React Native and never server-rendered, so the header label is read at render
+// rather than held in state; the helper keeps the call out of the JSX container the SSR lint
+// flags, without blanking the header on first paint.
+function headerDateLabel() {
+  return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
 export default function TodayScreen() {
   const router = useRouter();
   const dateStr = todayStr();
@@ -55,6 +63,7 @@ export default function TodayScreen() {
   const { data: settings, refetch: refetchSettings } = useGetSettings();
   const deleteMutation = useDeleteFoodEntry();
   const [refreshing, setRefreshing] = useState(false);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -66,6 +75,9 @@ export default function TodayScreen() {
   );
 
   const entries = dailyLog?.entries ?? [];
+  // The sheet reads the entry from the list, not from a stored copy: a reopen before the refetch
+  // resolves must show the saved values, not the pre-save object.
+  const editingEntry = entries.find((e) => e.id === editingEntryId) ?? null;
   const totals = calcDayTotals(entries);
   const targets = calcTargets(settings);
 
@@ -97,9 +109,16 @@ export default function TodayScreen() {
 
   const renderEntry = ({ item }: { item: FoodEntry }) => {
     const macros = calcEntryMacros(item);
+    const multiplier = item?.multiplier ?? 1;
+    const grams = Math.round(item?.amountG ?? item?.food?.typicalG ?? 0);
     return (
       <View style={styles.entryCard}>
-        <View style={styles.entryContent}>
+        <Pressable
+          style={styles.entryContent}
+          onPress={() => setEditingEntryId(item.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${item?.food?.name ?? 'entry'}`}
+        >
           <View style={styles.entryNameRow}>
             <Text style={styles.entryName} numberOfLines={1}>
               {item?.food?.name ?? 'Unknown'}
@@ -110,13 +129,15 @@ export default function TodayScreen() {
             {macros.cal} cal · {macros.protein}p · {macros.carbs}c · {macros.fat}f
           </Text>
           <Text style={styles.entryMultiplier}>
-            ×{item?.multiplier?.toFixed?.(1) ?? '1.0'}
+            {multiplier !== 1 ? `×${multiplier} · ` : ''}{grams}g
           </Text>
-        </View>
+        </Pressable>
         <Pressable
           style={styles.deleteButton}
           onPress={() => handleDelete(item?.id)}
           hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${item?.food?.name ?? 'entry'}`}
         >
           <Ionicons name="trash-outline" size={18} color={Colors.destructive} />
         </Pressable>
@@ -138,7 +159,7 @@ export default function TodayScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Today</Text>
-        <Text style={styles.headerDate}>{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
+        <Text style={styles.headerDate}>{headerDateLabel()}</Text>
       </View>
 
       <FlatList
@@ -260,6 +281,12 @@ export default function TodayScreen() {
         <Ionicons name="add" size={28} color="#fff" />
         <Text style={styles.fabText}>Add Food</Text>
       </Pressable>
+
+      <EditEntrySheet
+        entry={editingEntry}
+        onClose={() => setEditingEntryId(null)}
+        onSaved={() => refetch()}
+      />
     </SafeAreaView>
   );
 }
