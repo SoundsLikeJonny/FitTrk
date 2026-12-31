@@ -3,6 +3,7 @@
 export * from './acceptPartnerInvite200';
 export * from './acceptPartnerInviteBody';
 export * from './addFoodEntryBody';
+export * from './addFoodEntryBodyCoopFor';
 export * from './addSessionSetBody';
 export * from './checkCredentialsBody';
 export * from './createExerciseBody';

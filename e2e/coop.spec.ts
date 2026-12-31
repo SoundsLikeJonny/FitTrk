@@ -17,15 +17,20 @@ test.skip(!coopEnvReady, coopSkipReason)
 
 const BADGE = '[data-coop-badge]'
 
+// A logged food also appears in the suggested strip, so a bare text locator resolves to two
+// elements. The entry list is the container above the strip, marked by its own attribute so a
+// class change cannot break the locator.
+const ENTRY_LIST = '[data-entry-list]'
+
 // A cold dev server compiles the session route on the first request, and seven parallel workers
 // share that compile. The panel wait covers it, so a slow first compile reads as slow, not as a
 // missing element.
 const COLD_ROUTE_TIMEOUT_MS = 30_000
 
 // The wait budget above is only real when the per-test timeout is larger. Playwright defaults to
-// 30 s per test, and E7 spends part of that budget on two sign-ups, two sign-ins, a partner link,
+// 30 s per test, and E8 spends part of that budget on two sign-ups, two sign-ins, a partner link,
 // an exercise create, a session start, a join and a set post before the first wait.
-const E7_TEST_TIMEOUT_MS = 90_000
+const E8_TEST_TIMEOUT_MS = 90_000
 
 test('E1: a partner invite is sent and accepted', async ({ browser, request }) => {
   const a = makeAccount('a')
@@ -79,14 +84,14 @@ test('E2: a co-op meal carries the shared badge on both accounts', async ({ brow
   await pageA.getByRole('button', { name: 'Add Food' }).click()
   await pageA.getByPlaceholder('Search foods...').fill(food.name)
   await pageA.getByText(food.name, { exact: true }).click()
-  await pageA.getByLabel('Share with partner').click()
+  await pageA.getByRole('radio', { name: 'Both' }).click()
   await pageA.getByRole('button', { name: 'Add to Log' }).click()
 
   await expect(pageA.locator(BADGE)).toBeVisible()
 
   const pageB = await ctxB.newPage()
   await pageB.goto('/today')
-  await expect(pageB.getByText(food.name)).toBeVisible()
+  await expect(pageB.locator(ENTRY_LIST).getByText(food.name, { exact: true })).toBeVisible()
   await expect(pageB.locator(BADGE)).toBeVisible()
 
   await ctxA.close()
@@ -246,14 +251,10 @@ test('E6: removing a partner clears both sides and hides the ex-partner foods', 
   await ctxB.close()
 })
 
-// Spec T43 section 7.8 asks for this test as "E6". T42 shipped its partner-remove test under that
-// name first, so the panel test takes the next free number rather than renaming a shipped test.
-test('E7: the partner panel shows the other account set and rest countdown', async ({
+test('E7: a partner-only meal lands on the partner day and not on the caller day', async ({
   browser,
   request,
 }) => {
-  test.setTimeout(E7_TEST_TIMEOUT_MS)
-
   const a = makeAccount('a')
   const b = makeAccount('b')
   const ctxA = await browser.newContext()
@@ -263,6 +264,64 @@ test('E7: the partner panel shows the other account set and rest countdown', asy
   await signUp(request, b)
   await signIn(ctxA, a)
   await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const food = await createFood(ctxA, `Partner Only ${a.email}`)
+
+  // The day comes from B's own Today read, so the assertion does not depend on the host time zone
+  // (rule 13): the page builds the date with localDateStr(), not a UTC slice. The response is
+  // awaited, not the request: a request that is still in flight upserts the same (partnerId, date)
+  // row the POST below writes, and the two then race on DailyLog_userId_date_key.
+  const pageB = await ctxB.newPage()
+  const dayResponse = pageB.waitForResponse((res) => res.url().includes('/api/daily-log?date='))
+  await pageB.goto('/today')
+  const day = await dayResponse
+  expect(day.status(), `B day read: ${await day.text()}`).toBe(200)
+  const date = new URL(day.url()).searchParams.get('date')
+  expect(date, 'B reads a dated day').toMatch(/^\d{4}-\d{2}-\d{2}$/)
+
+  const post = await ctxA.request.post('/api/daily-log', {
+    data: { foodId: food.id, coop: true, coopFor: 'partner', date },
+  })
+  expect(post.status(), `partner-only post: ${await post.text()}`).toBe(200)
+  const entry = await post.json()
+
+  const logA = await (await ctxA.request.get(`/api/daily-log?date=${date}`)).json()
+  expect(logA.entries.map((row: { foodId: string }) => row.foodId)).not.toContain(food.id)
+  expect(entry.dailyLogId, 'the row belongs to a day A does not own').not.toBe(logA.id)
+
+  const logB = await (await ctxB.request.get(`/api/daily-log?date=${date}`)).json()
+  const rows = logB.entries.filter((row: { foodId: string }) => row.foodId === food.id)
+  expect(rows, 'B holds exactly one partner-only row').toHaveLength(1)
+  expect(rows[0].coopGroupId, 'the row carries a coopGroupId').toBeTruthy()
+  expect(rows[0].dailyLogId, 'the row sits in the day the response named').toBe(entry.dailyLogId)
+
+  await pageB.reload()
+  await expect(pageB.locator(ENTRY_LIST).getByText(food.name, { exact: true })).toBeVisible()
+  await expect(pageB.locator(BADGE)).toBeVisible()
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto('/today')
+  await expect(pageA.getByRole('button', { name: 'Add Food' })).toBeVisible()
+  await expect(pageA.getByText(food.name, { exact: true })).toHaveCount(0)
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+// Spec T44 section 7.8 asks for this test as "E6". T42 shipped its partner-remove test under that
+// name first and T43 shipped the partner-only meal test as E7, so the panel test takes the next
+// free number rather than renaming a shipped test.
+test('E8: the partner panel shows the other account set and rest countdown', async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(E8_TEST_TIMEOUT_MS)
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
 
   await linkPartners(ctxA, ctxB, b.email)
 
