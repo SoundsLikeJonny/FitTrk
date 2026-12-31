@@ -619,3 +619,76 @@ and the mobile Foods screen use `localDateStr()` for today.
 - A rank across the partnership. The window reads the caller's own entries only.
 - A hand edit to `mobile/src/api/generated/**`.
 - The `amountG` gap in `mobile/app/food-picker.tsx:52-57`. Recorded, not fixed.
+## Phase 22 — T32 mobile exercise library
+
+### 1. Request
+
+The `T31` row leaves the exercise library on the web surface only. The Expo app must list, add, edit
+and delete an exercise through the `T31` contract. The row is `mobile-only`, because the web editor
+already ships at `app/(app)/settings/_components/exercise-database-section.tsx`. Scope is confirmed,
+and this run does not re-open it.
+
+### 2. Current state
+
+- `mobile/app/tabs/_layout.tsx` registers four screens: `index`, `workouts`, `history` and
+  `settings`. No exercise screen exists.
+- `useListExercises` at `mobile/src/api/generated/api.ts:1513` has no caller. `useCreateExercise`,
+  `useUpdateExercise` and `useDeleteExercise` have no caller either.
+- `mobile/app/tabs/foods.tsx:18-25` holds a local copy of `partnerRowsEditable`. `lib/partner.ts:47`
+  holds the web copy. No test pins the two together.
+- `openapi.json` omits `defaultSets` and `defaultReps` from the `Exercise` schema, while
+  `prisma/schema.prisma:80-81` carries both columns and `app/api/exercises/[id]/route.ts:26-27`
+  writes both.
+- `mobile/` has no test runner, so no mobile screen state is covered by a test.
+
+### 3. Approach
+
+One row, `T32`. Two pure modules hold the logic. `mobile/src/utils/libraryAccess.ts` holds the moved
+gate. `mobile/src/utils/exerciseForm.ts` holds the form state, the payload mapping, the badge label
+and the editable allowlist. Neither module imports `react-native`.
+
+`mobile/app/tabs/exercises.tsx` renders a `FlatList` with a search box, a body-part chip row and one
+modal for add and edit. `mobile/app/tabs/_layout.tsx` registers the fifth tab.
+
+Two root vitest files pin the logic. `lib/library-access.test.ts` runs the mobile gate and the
+`lib/partner.ts` gate over one fixture set. `lib/exercise-form.test.ts` pins the mapping and the
+allowlist.
+
+`openapi.json` gains `defaultSets` and `defaultReps`, and `npx orval` regenerates three schema files.
+
+Rejected: a screen inside Settings. The owner settled a fifth tab on 2026-12-30. Rejected: a schema
+change. Both columns already exist. Rejected: a new native dependency. `react-native-paper` and
+`Pressable` already cover the form and the chips.
+
+### 4. Risks
+
+- **Five tabs on a 360dp screen.** The bar is `height: 64 + insets.bottom` at
+  `mobile/app/tabs/_layout.tsx:30`, so a fifth label can clip. Mitigation: manual check M1 records
+  the result, and a clipped label needs an owner decision outside this task.
+- **No device and no emulator.** Mitigation: the row records M1 to M7 as unrun and claims no screen
+  state.
+- **`mobile/src/api/generated/**` is system-managed.** Mitigation: only `npx orval` writes that
+  tree, and no hand edit lands there.
+- **The `foods.tsx` gate move can change behavior.** Mitigation: `lib/library-access.test.ts` pins
+  the mobile copy to `lib/partner.ts` over one fixture set.
+- **`openapi.json` was outside the original row scope.** Mitigation: `.agents/specs/T32.md` section
+  5.5 records the amendment, and the row evidence names it.
+- **The `foods` `Tabs.Screen` entry is a scope addition.** `mobile/app/tabs/_layout.tsx` adds a
+  `foods` entry with `href: null`, because expo-router rendered the undeclared route as a sixth tab.
+  `.agents/specs/T32.md` section 10 item 7 excludes that entry. Mitigation: the owner approved the
+  addition, and the row evidence records it.
+- **Ambiguity — the tab label and the icon.** The request names no label. **Interpretation chosen:**
+  the label `Exercises` and the `Ionicons` icon `library`, recorded in `.agents/specs/T32.md` R13.
+- **Ambiguity — the heading text.** `.agents/specs/T32.md` R18 names the heading with the trailing
+  word `screen`. This entry uses the wording the close request carries. The difference is that one
+  word, and no fact changes.
+
+### 5. Out of scope
+
+- `prisma/schema.prisma`. No column, no `prisma generate` and no `prisma db push`.
+- A mobile test runner, a mobile CI job and a new Playwright suite.
+- The web exercise editor. It already ships.
+- A `Tabs.Screen` entry for `mobile/app/tabs/foods.tsx` beyond the `href: null` entry that hides the
+  undeclared route.
+- A new native dependency, including `@react-native-picker/picker` as a caller.
+- `vercel.json`, `--accept-data-loss` and the deploy command.
