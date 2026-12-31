@@ -179,6 +179,10 @@
                     "items": {
                       "type": "number"
                     }
+                  },
+                  "force": {
+                    "type": "boolean",
+                    "description": "Set true to skip the duplicate-name check"
                   }
                 },
                 "required": [
@@ -373,6 +377,10 @@
                     "items": {
                       "type": "number"
                     }
+                  },
+                  "force": {
+                    "type": "boolean",
+                    "description": "Set true to skip the duplicate-name check"
                   }
                 }
               }
@@ -3465,7 +3473,11 @@
             "type": "object",
             "properties": {
               "template": {
-                "$ref": "#/components/schemas/WorkoutTemplateBase",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/WorkoutTemplateBase"
+                  }
+                ],
                 "nullable": true
               }
             }
