@@ -309,3 +309,65 @@ one field.
 - Any edit to the system-managed files listed in AGENTS.md.
 - The `sex` field, the history `CoopBadge` and the mobile `refetchInterval`. Those are at parity.
 - Reworking the pre-existing lint baseline or the `mobile/` type noise.
+
+## Run 20261230-issue-43-mobile-edit-food-entry
+
+### 1. Request
+
+Issue #43 asks for a mobile edit of a food entry on Today. A tap on an entry must let the user
+change the multiplier and the grams. The change must use the existing `PUT /api/daily-log/[id]`
+contract. The web edit control and the route already ship. The row is `mobile-only`. Scope is
+confirmed, and this run does not re-open it.
+
+### 2. Current state
+
+- `app/(app)/today/_components/today-view.tsx:158` opens the detail sheet on a row tap. The Edit
+  button at `:203` calls `startEdit` at `:89`. `confirmEdit` at `:98` sends `{ multiplier, amountG }`
+  to `PUT /api/daily-log/${id}` at `:102-105`.
+- `app/api/daily-log/[id]/route.ts:14` holds the PUT. It scopes the entry through `dailyLog.userId`
+  at `:8-12`. It mirrors `multiplier` and `amountG` to the co-op twin inside one transaction at
+  `:31-38`.
+- `openapi.json:449` lists the path, and its request body carries `multiplier` and `amountG`.
+  `mobile/src/api/generated/api.ts:647` exports `useUpdateFoodEntry`.
+- `mobile/app/tabs/index.tsx:98-124` renders each entry. The only control is the trash `Pressable`
+  at `:116-121`, which calls `handleDelete` at `:78`. No edit control exists.
+- `mobile/app/food-picker.tsx:52-57` sends `foodId`, `multiplier`, `date` and `coop`. It sends no
+  `amountG`.
+
+### 3. Approach
+
+One row, `T28`. The mobile Today entry card gains a tap target on its content area. The tap opens
+an edit sheet with the multiplier presets, a multiplier input, a grams input and a Save button.
+Save calls `useUpdateFoodEntry` with `{ multiplier, amountG }`. The sheet closes and `refetch()`
+runs.
+
+Rejected: route to `mobile/app/food-picker.tsx` with an `entryId` param. That screen is the add
+flow and holds no grams field. Rejected: a new mobile route. One screen change is smaller and keeps
+the entry in place. Rejected: a second task for `amountG` in the add flow. It is out of scope for
+`T28`.
+
+### 4. Risks
+
+- **The tap target collides with the trash button.** The trash `Pressable` sits inside the card at
+  `mobile/app/tabs/index.tsx:116`. Mitigation: the tap target covers the content `View` only, and
+  the trash keeps its own handler.
+- **The row cites `:203`, not `:206`.** The request named `today-view.tsx:206` for the web edit
+  control. Line `:206` is the closing tag of the detail sheet, and the Edit button is at `:203`.
+  The row cites `:203`. This is a correction, not a scope change.
+- **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit`
+  plus a named manual check as its evidence.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+- **Ambiguity — the mobile edit control placement.** The request does not name a control.
+  **Interpretation chosen:** an edit sheet inside `mobile/app/tabs/index.tsx`, matching the web
+  detail sheet at `today-view.tsx:181-207`.
+- **Ambiguity — the grams default.** The request does not name a default. **Interpretation
+  chosen:** `entry.amountG ?? entry.food.typicalG`, the same rule as the web `startEdit` at `:93`.
+
+### 5. Out of scope
+
+- `amountG` in the mobile add flow at `mobile/app/food-picker.tsx:52-57`. Recorded, not fixed.
+- Any change to `prisma/schema.prisma`, `openapi.json` or `mobile/src/api/generated/**`.
+- Any change to `vercel.json` or `--accept-data-loss`.
+- A mobile test runner or a mobile CI job.
+- The web edit control. It ships.
