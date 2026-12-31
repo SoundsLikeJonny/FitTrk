@@ -490,21 +490,21 @@ files, a PR open to `main`, and a comment on issue #45 with the evidence and the
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T34 | Suggested food items on Today for quick adds, on both surfaces: a new `GET /api/foods/suggested` route ranks the caller's own most-logged `FoodEntry` rows and falls back to shared starter foods, `app/(app)/today/_components/today-view.tsx` renders a Suggested chip row above the entry list, `mobile/app/tabs/index.tsx` renders the same row in the `ListHeaderComponent`, a tap logs one typical serving through the existing `POST /api/daily-log`, and `openapi.json` plus the regenerated client follow — both surfaces, one contract | - | done | [T34](.agents/specs/T34.md) |
+| T35 | Suggested food items on Today for quick adds, on both surfaces: a new `GET /api/foods/suggested` route ranks the caller's own most-logged `FoodEntry` rows and falls back to shared starter foods, `app/(app)/today/_components/today-view.tsx` renders a Suggested chip row above the entry list, `mobile/app/tabs/index.tsx` renders the same row in the `ListHeaderComponent`, a tap logs one typical serving through the existing `POST /api/daily-log`, and `openapi.json` plus the regenerated client follow — both surfaces, one contract | - | done | [T35](.agents/specs/T35.md) |
 
 ### Order
 
-- **One wave, one task.** `T34` runs alone in one wave. It has no dependency and no parallel peer.
+- **One wave, one task.** `T35` runs alone in one wave. It has no dependency and no parallel peer.
 - **Serial inside the task.** `spec` writes the spec, `tdd` implements, then `testing` and `review`
   run in the same wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
 - **Branch** `feat/t33-suggested-foods`, PR to `main`. The owner merges.
 
 ### Build steps carried by this row
 
-- **Schema.** `T34` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+- **Schema.** `T35` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
   `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
   `vercel.json`.
-- **`openapi.json`.** `T34` adds the `GET /api/foods/suggested` path. It carries
+- **`openapi.json`.** `T35` adds the `GET /api/foods/suggested` path. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
   `mobile/src/api/generated/**` is written by orval and never hand-edited.
 - **Node on `PATH`.** The row prefixes npm commands with
@@ -557,7 +557,7 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
 - **Rendered surfaces.** Neither surface was opened. No `npm run dev` ran and no `yarn start` ran.
   Both surfaces stay visually unverified.
 - **Database.** No database ran. The route test mocks `@/lib/db` and asserts call arguments.
-- **Security review.** No security review ran for T34.
+- **Security review.** No security review ran for T35.
 
 ## Run 20261230-185638-issue-54-mobile-auto-update
 
