@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Runs the FitTrk delivery loop end to end. Use when the user has confirmed a request and it needs planning, spec, TDD implementation, testing and review across one or more tasks. Owns task ordering, subagent slots, and the fix loop.
+description: Runs the FitTrk delivery loop end to end. Use for every user request, per AGENTS.md rule 18, including a question, a docs edit or a one-line fix. Owns task ordering, subagent slots, the dispatch plan and the fix loop.
 ---
 
 # Orchestrator
