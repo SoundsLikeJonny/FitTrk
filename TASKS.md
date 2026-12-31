@@ -320,3 +320,23 @@ Evidence: `npx vitest run` gives `Test Files 43 passed (43)` and `Tests 719 pass
 `npx eslint -c eslint.ssr.config.mjs` on the three touched files exits 0; `openapi.json` parses.
 PR https://github.com/SoundsLikeJonny/FitTrk/pull/41, `Build check` pass. AC4 to AC8 are not
 verified: no browser check ran, so the owner must run the five manual steps in spec section 7.
+
+## Run 20261230-173921-mobile-banner-tap
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/46, label `Platform: Mobile Only`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T28 | Mobile active-workout banner is tappable: the banner clears the status bar and the notch, so a tap on its top area opens `/session/<id>` — `mobile-only`, issue 46 carries the `Platform: Mobile Only` label and the web banner at `components/active-workout-banner.tsx:47` is already a clickable `<button>` | - | todo | [T28](.agents/specs/T28.md) |
+
+## Order
+
+- **One wave, one task.** `T28` has no dependency. It touches
+  `mobile/src/components/ActiveWorkoutBanner.tsx` only.
+- **Serial inside the task.** `spec` writes the spec, `tdd` implements, then `testing` and `review`
+  run in the same wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
+- **Branch** `fix/t28-mobile-banner-tap`, PR to `main`. The owner merges.
+
+## Evidence
+
+Filled at close. No row is `done` until the acceptance command ran and the PR is open.

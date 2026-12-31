@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGetActiveSession } from '@/src/api/generated/api';
 import { CoopBadge } from '@/src/components/CoopBadge';
 import { Colors, Fonts, Spacing } from '@/src/theme';
@@ -9,6 +10,7 @@ import { formatDuration } from '@/src/utils/format';
 
 export function ActiveWorkoutBanner() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { data: session } = useGetActiveSession({
     query: { refetchInterval: 10000 },
   });
@@ -47,7 +49,7 @@ export function ActiveWorkoutBanner() {
 
   return (
     <Pressable
-      style={styles.banner}
+      style={[styles.banner, { paddingTop: insets.top + Spacing.sm }]}
       onPress={() => router.push(`/session/${id}`)}
       accessibilityRole="button"
       accessibilityLabel={`Active workout ${session?.name ?? 'Workout'}`}
