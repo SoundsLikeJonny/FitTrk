@@ -5,6 +5,7 @@ export * from './acceptPartnerInviteBody';
 export * from './addFoodEntryBody';
 export * from './addFoodEntryBodyCoopFor';
 export * from './addSessionSetBody';
+export * from './analyseDescriptionBody';
 export * from './checkCredentialsBody';
 export * from './createExerciseBody';
 export * from './createFoodBody';

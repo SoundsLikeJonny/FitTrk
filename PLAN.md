@@ -1125,3 +1125,99 @@ a separate table. Two nullable columns on the session row need no join and no ne
 - Any edit to the system-managed files listed in AGENTS.md.
 - A mobile test runner or a mobile CI job.
 - Any other row in `TASKS.md`. No row changes status in this run.
+## Run 20261231-150136-t47-describe-food
+
+### Request
+
+`T47` adds a food from a text description on both surfaces. `POST /api/analyse-description` takes
+`{ description }` and streams the same `processing`, `completed` and `error` SSE events as
+`POST /api/scan-label`. It returns the same seven fields. `lib/food-approximation.ts` bounds and
+clamps the model output. The web `/describe` page and the mobile `mobile/app/describe.tsx` screen
+stage the result in `app/scan/_components/scan-review-form.tsx` and accept it through
+`POST /api/foods`. `openapi.json` gains the path and orval regenerates
+`mobile/src/api/generated/**`. Rule 17 makes the two surfaces one deliverable. This run writes
+`TASKS.md` and `PLAN.md` only. It writes no spec, no test and no product code.
+
+### Current state
+
+- `app/api/scan-label/route.ts:1` sets `export const dynamic = 'force-dynamic'`. `:19` calls
+  `auth()` and returns 401. `:21-23` returns 500 when `ABACUSAI_API_KEY` is absent. `:29` calls
+  `checkScanRateLimit`. `:33` returns 429 with `Retry-After`. `:85` names the model
+  `gemma-4-31b-it`. `:138-163` enqueues the `completed`, `processing` and `error` events.
+- `lib/scan-rate-limit.ts` and `lib/scan-rate-limit.test.ts` exist. `prisma/schema.prisma:272-280`
+  holds `ScanRateLimit` with `@@unique([userId, windowStart])` and `@@index([windowStart])`.
+- `app/scan/page.tsx` guards with `auth()`, redirects to `/login`, and renders `ScanView`.
+  `app/scan/_components/scan-view.tsx:233-269` holds the review form: the name field, the
+  `NUMERIC_FIELDS` grid, the Add button, the duplicate block and the Scan another control.
+  `:196-231` holds the capture controls instead.
+- `lib/scan.mobile.test.ts:23` reads `app/scan/_components/scan-view.tsx` as text through
+  `readFileSync`. `:381` asserts that the file contains the three validation messages.
+- `app/api/foods/route.ts:45` writes `isCustom: true, userId: session.user.id`. The route returns
+  409 on a duplicate name unless the body sets `force`.
+- `openapi.json:2497` holds `/api/scan-label`. `openapi.json:14` holds `/api/foods`. No
+  `/api/analyse-description` path exists.
+- `mobile/app/scan.tsx` exists. `mobile/app/_layout.tsx` renders a bare `Stack` with no `Screen`
+  entries, so expo-router picks up a new route file without a registration.
+  `mobile/src/api/customFetch.ts:145` exports `customFetchStream`, the XHR-based transport.
+- `mobile/orval.config.ts:13` sets `clean: true`. `mobile/src/api/generated/API_REFERENCE.md`
+  exists and `T39` records it as tracked.
+- `lib/food-approximation.ts` does not exist. `app/describe/` does not exist.
+
+### Approach
+
+One row, `T47`, with `depends on` `-`, status `todo` and spec `.agents/specs/T47.md`. Five
+decisions:
+
+1. **A new route, not an extension of `app/api/scan-label/route.ts`.** The photo route reads
+   `FormData` at `:33` and returns 413 and 415 for the parts. A JSON body needs no part checks.
+   A second route keeps the photo contract unchanged. Rejected: an optional `description` part on
+   the photo route, because it mixes two body types and two error sets in one handler.
+2. **SSE with the same event shape.** The route streams `processing`, `completed` and `error`
+   through a `ReadableStream`, as `:138-163` does. Both clients already parse that shape.
+   Rejected: a plain JSON response, because a slow provider call then holds the request open with
+   no progress.
+3. **The review form is extracted to `app/scan/_components/scan-review-form.tsx`.** The block at
+   `scan-view.tsx:233-269` moves into a component that takes the staged result and the accept
+   handler. The scan page and the new describe page both render it. Rejected: a second copy of the
+   form, because two copies drift.
+4. **`lib/food-approximation.ts` bounds the model output.** The module clamps each numeric field to
+   a stated range and fills a missing field with a default. A model reply then cannot write a
+   negative calorie count or a missing name. Rejected: a clamp inside the route, because the rule
+   then has no unit test of its own.
+5. **The 500 path when `ABACUSAI_API_KEY` is absent.** The route returns 500 with `{ error }`
+   before it reads the body, as `:21-23` does. Rejected: a 503, because both clients already read
+   the 500 body.
+
+### Risks
+
+- **`lib/scan.mobile.test.ts:381` reads `app/scan/_components/scan-view.tsx` as text.** The
+  extraction moves the three validation messages out of that file, so the assertion fails.
+  Mitigation: the row updates the read at `:23` and the assertion at `:381` to the new file in the
+  same change.
+- **Orval deletes `mobile/src/api/generated/API_REFERENCE.md`.** `mobile/orval.config.ts:13` sets
+  `clean: true`, so `npx orval` wipes the output directory and does not regenerate that file.
+  Mitigation: the row runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after every
+  orval run and records that in the PR. `T39` stays `todo`.
+- **The request cites two wrong line numbers.** The model id sits at
+  `app/api/scan-label/route.ts:85`, not `:103`. The review form sits at
+  `app/scan/_components/scan-view.tsx:233-269`, not `:196-231`. Mitigation: the row cites the
+  measured lines and records each as a correction, not a scope change.
+- **The text path spends the same provider credit as the photo path.** Mitigation: the row shares
+  the existing 30-per-hour `ScanRateLimit` window, per the owner decision.
+- **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit`
+  plus a named manual check.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+
+### Out of scope
+
+- The `T39` row. It stays `todo`, and this run does not change it.
+- Any change to `prisma/schema.prisma`, `prisma generate`, `prisma db push` or
+  `--accept-data-loss`.
+- Any change to `vercel.json` or the deploy command.
+- Any edit to the system-managed files listed in AGENTS.md, including
+  `mobile/src/api/generated/**` and `mobile/orval.config.ts`.
+- A second task row. `T47` is the only row this run adds.
+- A mobile test runner, a mobile CI job and a new Playwright suite.
+- Any other row in `TASKS.md`. No row changes status in this run.
+- `AGENTS.md`. This run does not edit it.
