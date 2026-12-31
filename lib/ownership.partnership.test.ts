@@ -3,7 +3,12 @@ import type { Partnership } from '@prisma/client'
 
 vi.mock('@/lib/db', () => ({
   prisma: {
-    partnership: { findUnique: vi.fn(), findFirst: vi.fn(), upsert: vi.fn() },
+    partnership: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      upsert: vi.fn(),
+      deleteMany: vi.fn(),
+    },
     exercise: { count: vi.fn() },
   },
 }))
@@ -14,6 +19,7 @@ import {
   acceptedPartnerId,
   canWritePartnerLibrary,
   canonicalPair,
+  deletePartnership,
   getPartnership,
   upsertPartnership,
 } from '@/lib/ownership'
@@ -21,6 +27,7 @@ import {
 const findUnique = vi.mocked(prisma.partnership.findUnique)
 const findFirst = vi.mocked(prisma.partnership.findFirst)
 const upsert = vi.mocked(prisma.partnership.upsert)
+const removeMany = vi.mocked(prisma.partnership.deleteMany)
 
 /** Builds a full Partnership row so the generated type is exercised on every case. */
 function makeRow(overrides: Partial<Partnership> = {}): Partnership {
@@ -193,6 +200,37 @@ describe('upsertPartnership', () => {
       'A partnership needs two different users'
     )
     expect(upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('deletePartnership', () => {
+  it('deletes on the canonical pair key and the status it read', async () => {
+    removeMany.mockResolvedValue({ count: 1 })
+
+    await deletePartnership('b', 'a', 'accepted')
+
+    expect(removeMany).toHaveBeenCalledWith({
+      where: { userAId: 'a', userBId: 'b', status: 'accepted' },
+    })
+  })
+
+  it('resolves to the number of rows removed', async () => {
+    removeMany.mockResolvedValue({ count: 1 })
+
+    await expect(deletePartnership('a', 'b', 'accepted')).resolves.toBe(1)
+  })
+
+  it('resolves to 0 when the row changed status after the read', async () => {
+    removeMany.mockResolvedValue({ count: 0 })
+
+    await expect(deletePartnership('a', 'b', 'pending')).resolves.toBe(0)
+  })
+
+  it('rejects a pair of the same user without deleting', async () => {
+    await expect(deletePartnership('a', 'a', 'accepted')).rejects.toThrow(
+      'A partnership needs two different users'
+    )
+    expect(removeMany).not.toHaveBeenCalled()
   })
 })
 

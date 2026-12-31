@@ -190,3 +190,48 @@ test('E5: finishing one side finishes the twin and badges the partner history ro
   await ctxA.close()
   await ctxB.close()
 })
+
+test('E6: removing a partner clears both sides and hides the ex-partner foods', async ({
+  browser,
+  request,
+}) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  // The account email carries the per-run stamp, so the name is unique per run without reading
+  // the wall clock (rule 13).
+  const food = await createFood(ctxB, `Partner Food ${b.email}`)
+
+  // While the partnership holds, A reads B's private food.
+  const before = await (await ctxA.request.get('/api/foods')).json()
+  expect(before.map((row: { name: string }) => row.name)).toContain(food.name)
+
+  // `toPartnerState` reports the other party, so A's own state names B.
+  const stateA = await (await ctxA.request.get('/api/partner')).json()
+  const partnerId = stateA?.partnership?.partnerId
+  expect(partnerId, 'A sees the accepted partner').toBeTruthy()
+
+  const remove = await ctxA.request.post('/api/partner/remove', { data: { partnerId } })
+  expect(remove.status(), `remove: ${await remove.text()}`).toBe(200)
+  expect(await remove.json()).toEqual({ partnership: null })
+
+  const afterA = await (await ctxA.request.get('/api/partner')).json()
+  expect(afterA.partnership, 'A has no partner').toBeNull()
+  const afterB = await (await ctxB.request.get('/api/partner')).json()
+  expect(afterB.partnership, 'B has no partner').toBeNull()
+
+  const foodsA = await (await ctxA.request.get('/api/foods')).json()
+  expect(foodsA.map((row: { name: string }) => row.name)).not.toContain(food.name)
+
+  await ctxA.close()
+  await ctxB.close()
+})

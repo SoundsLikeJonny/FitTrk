@@ -924,3 +924,74 @@ PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commits 
 - **Not verified.** No browser and no device were opened, so no surface was opened. The E2E suite
   did not run. No root `yarn install` ran, so the `resolutions` gap stays open. No Prisma Studio run
   against a MySQL database, so the `prisma@7.10.1` / `mysql2@3.27.0` pair stays untested upstream.
+
+## Run 20261231-011801-t42-partner-remove-cancel
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T42 | Remove an accepted partner and cancel a pending outgoing invite on both surfaces: a new `POST /api/partner/remove` route deletes the `Partnership` row through a new `deletePartnership` helper in `lib/ownership.ts`, `app/(app)/settings/_components/partner-section.tsx` gains a Remove control in the accepted branch at `:188-197` and a Cancel control in the outgoing pending branch at `:242-251`, `mobile/app/tabs/settings.tsx` gains both controls at `:571-580` and `:632-641`, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | - | done | [T42](.agents/specs/T42.md) |
+
+### Order
+
+- **One wave, one task.** `T42` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T42.md`. Then `tdd` adds the route, the
+  helper and both surfaces. Then `testing` and `review` run in the same wave. A blocking finding
+  starts a new `tdd` pass. The cap is 5 iterations.
+- **Branch** `feat/t42-partner-remove-cancel`, PR to `main`. The owner merges. Do not push to
+  `main`.
+
+### Build steps carried by this row
+
+- **No schema change.** `T42` does not touch `prisma/schema.prisma`. It does not run
+  `prisma generate` and does not run `prisma db push`.
+- **`openapi.json`.** `T42` adds the `/api/partner/remove` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  Then it runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md`. The `clean: true` flag
+  at `mobile/orval.config.ts:13` deletes that tracked file. `mobile/src/api/generated/**` is
+  written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
+  modified. Git identity is unset, so a plain `git commit` fails.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the manual check, because `mobile/`
+  has no test runner. Open Settings, remove the partner, and make sure the invite form returns.
+- **One task per branch and PR.** `T42` opens one PR and stops. It does not push to `main`.
+
+### Evidence
+
+| AC | command | result |
+| --- | --- | --- |
+| AC1-AC4 | `npx vitest run lib/ownership.partnership.test.ts` | 30 tests passed, exit 0 |
+| AC5-AC14 | `npx vitest run app/api/partner/remove/route.test.ts` | 20 tests passed, exit 0 |
+| AC15-AC20 | `npx vitest run 'app/(app)/settings/_components/partner-section.test.tsx'` | 22 tests passed, exit 0 |
+| AC26-AC28 | `npx vitest run lib/openapi.contract.test.ts` | 19 tests passed, exit 0, 27 path keys |
+| AC30 | `npx vitest run` | 56 files, 1159 tests passed, 0 failed, exit 0 |
+| AC31 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the two pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors |
+| AC32 | `npx eslint -c eslint.ssr.config.mjs` on every touched file | exit 0, no output |
+| AC33 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC29 | `npx playwright test e2e/coop.spec.ts --workers=1` against `npm run test:db:reset` | 6 passed, exit 0, including `E6: removing a partner clears both sides and hides the ex-partner foods` |
+| AC34 | `git diff --stat -- prisma/ vercel.json` | empty |
+| M1, M2 | manual mobile checks | not run: no device or emulator was reachable |
+
+The E2E result needs its conditions recorded. The suite passes 6/6 only against a freshly started
+dev server. Three earlier runs reported 4/6 with `E1` and `E2` failing, because a `next-server` from
+a previous run still held port 3000 and Playwright's `reuseExistingServer` reused it against a
+database that had since been reset. `origin/main` passed 5/5 under the same fresh-server conditions.
+Kill the stale server before the suite, or the result is not about the branch.
+
+Review passes, per rule 16 (1713 changed lines, over the 200-line threshold):
+
+| pass | blocking | non-blocking | outcome |
+| --- | --- | --- | --- |
+| 1 (wave A) | 1 | 7 | the blocking finding was the missing surface control, closed by wave B; the Medium concurrent-delete 500 was closed with a RED test |
+| 2 (wave B) | 0 | 3 | the false 403 text and the wall-clock food name were closed in the fix pass |
+| 3 (final) | 0 | 0 | PR may open |
+
+`rule-auditor`: 9 violations at audit time, all closed by the fix pass. Fix loops: 1 of 5.
+`security-reviewer`: 6 of 6 attack paths traced, no reachable finding, 3 hardening notes; note 1 (the
+non-atomic read-then-delete) was closed by the status-guarded `deleteMany`.
+
+PR: [#73](https://github.com/SoundsLikeJonny/FitTrk/pull/73) to `main`, commit `1128217`. The owner
+merges.

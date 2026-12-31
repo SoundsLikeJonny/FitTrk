@@ -26,6 +26,14 @@ export function isForeignKeyViolation(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === 'P2003'
 }
 
+/**
+ * True when a Prisma delete or update matched no row. Two requests can pass the same read and the
+ * second write then finds nothing, so the caller answers 404 instead of 500.
+ */
+export function isMissingRecord(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === 'P2025'
+}
+
 /** Where a food or exercise row came from, from the caller's point of view. */
 export type { LibraryOwner } from '@/lib/library-owner'
 
@@ -144,6 +152,24 @@ export async function upsertPartnership(
     create: { userAId, userBId, ...data },
     update: data,
   })
+}
+
+/**
+ * The only sanctioned delete path for a Partnership row. It runs the pair through canonicalPair and
+ * deletes on the `userAId_userBId` compound key, so a body id alone can never address a row. The
+ * status the caller read is part of the filter, so a row that changed between that read and this
+ * write (an invite accepted on another device) is left alone and the count is 0. A same-user pair
+ * throws from canonicalPair and deletes nothing. Prisma stores `status` as a plain String, so the
+ * parameter is a string rather than the narrower PartnershipStatus.
+ */
+export async function deletePartnership(
+  userId: string,
+  partnerId: string,
+  status: string
+): Promise<number> {
+  const { userAId, userBId } = canonicalPair(userId, partnerId)
+  const { count } = await prisma.partnership.deleteMany({ where: { userAId, userBId, status } })
+  return count
 }
 
 /** The partnership row for a pair, in either argument order, whatever its status. */
