@@ -948,7 +948,6 @@ describe('TodayView — Mine | Partner control', () => {
     await waitFor(() => expect(partnerDayCalls()).toHaveLength(1))
     const url = String(partnerDayCalls()[0][0])
     expect(url).toMatch(/^\/api\/daily-log\/partner\?date=\d{4}-\d{2}-\d{2}$/)
-    expect(url).toBe(`/api/daily-log/partner?date=${url.slice(-10)}`)
     expect(url.slice(-10)).toBe(String(logReads()[0][0]).slice(-10))
   })
 
@@ -967,10 +966,71 @@ describe('TodayView — Mine | Partner control', () => {
     expect(screen.getByRole('progressbar', { name: 'Calories' })).toBeInTheDocument()
   })
 
+  it('clears the partner day when the date changes', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+    await screen.findByText('Partner Rice')
+
+    // The next day's partner read never resolves, so a card that is not cleared stays on screen.
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('/api/daily-log/partner')) return new Promise(() => {})
+      return dispatcher(accepted)(input, init)
+    })
+
+    fireEvent.click(nextDayButton())
+
+    await waitFor(() => expect(screen.queryByText('Partner Rice')).toBeNull())
+    expect(within(partnerTotals()).getByText('0')).toBeInTheDocument()
+  })
+
+  it('hides the add controls on Partner', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, dailyLog, suggestedFoods, partnerDay))
+    render(<TodayView />)
+
+    expect(await screen.findByText('Suggested')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Add Food/ })).toBeInTheDocument()
+
+    fireEvent.click(segment('Partner'))
+    await screen.findByText('Partner Rice')
+
+    expect(screen.queryByRole('button', { name: /Add Food/ })).toBeNull()
+    expect(document.querySelector('[data-suggested-strip]')).toBeNull()
+    expect(document.querySelector('a[href="/scan"]')).toBeNull()
+  })
+
   it('carries the control and the hook in the mobile source', () => {
     expect(mobileTodaySource).toContain('useGetPartner')
     expect(mobileTodaySource).toContain('useGetPartnerDailyLog')
     expect(mobileTodaySource).toContain('Mine')
     expect(mobileTodaySource).toContain('Partner')
+  })
+
+  it('refetches the partner day on pull-to-refresh and on focus', () => {
+    expect(mobileTodaySource).toContain('refetch: refetchPartnerDay')
+
+    const onRefresh = mobileTodaySource.match(/const onRefresh = async \(\) => \{[\s\S]*?\n  \};/)?.[0] ?? ''
+    expect(onRefresh).toContain('refetchPartnerDay()')
+
+    const focus = mobileTodaySource.match(/useFocusEffect\([\s\S]*?\n  \);/)?.[0] ?? ''
+    expect(focus).toContain('refetchPartnerDay()')
+  })
+
+  it('gives the mobile segment a button role and a selected state', () => {
+    expect(mobileTodaySource).not.toContain('accessibilityRole="tab"')
+
+    const block =
+      mobileTodaySource.match(
+        /key=\{v\}[\s\S]*?accessibilityLabel=\{v === 'mine' \? 'Mine' : 'Partner'\}/,
+      )?.[0] ?? ''
+    expect(block).toContain('accessibilityRole="button"')
+    expect(block).toContain('accessibilityState={{ selected: view === v }}')
+  })
+
+  it('resets the mobile segment to mine when the partnership stops being accepted', () => {
+    expect(mobileTodaySource).toMatch(
+      /useEffect\(\(\) => \{\n\s*if \(!partnerAccepted\) setView\('mine'\)\n\s*\}, \[partnerAccepted\]\)/,
+    )
   })
 })

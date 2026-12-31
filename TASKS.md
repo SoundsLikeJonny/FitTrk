@@ -631,7 +631,7 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T36 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces, one task, per rule 17; no `web-only` or `mobile-only` marker owed | T2, T5, T18 | todo | [T36](.agents/specs/T36.md) |
+| T36 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | todo | [T36](.agents/specs/T36.md) |
 
 ### Order
 
@@ -650,6 +650,9 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
 - **`openapi.json`.** `T36` adds the `/api/daily-log/partner` path. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
   `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **`mobile/src/api/generated/API_REFERENCE.md` is deleted by orval.** `mobile/orval.config.ts` sets
+  `clean: true`, so every regeneration removes that file. The deletion in this branch is codegen
+  output, not a hand edit, and the file is not restored by hand.
 - **Node on `PATH`.** Every npm command is prefixed with
   `export PATH=/home/jonev/.local/node/bin:$PATH`.
 - **Commits.** Every commit uses

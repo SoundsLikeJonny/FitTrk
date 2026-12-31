@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable, ScrollView,
   ActivityIndicator, RefreshControl, Alert, Platform,
@@ -70,10 +70,16 @@ export default function TodayScreen() {
   const partnerAccepted = partnership?.partnership?.status === 'accepted';
   // The partner day is read only while the partner segment is selected, so the caller's own day
   // costs one query and never two.
-  const { data: partnerDay } = useGetPartnerDailyLog(
+  const { data: partnerDay, refetch: refetchPartnerDay } = useGetPartnerDailyLog(
     { date: dateStr },
     { query: { enabled: partnerAccepted && view === 'partner' } },
   );
+
+  // A partnership that stops being accepted takes the partner segment with it, so the screen
+  // cannot stay on a day it may no longer read.
+  useEffect(() => {
+    if (!partnerAccepted) setView('mine')
+  }, [partnerAccepted])
 
   useFocusEffect(
     useCallback(() => {
@@ -83,7 +89,10 @@ export default function TodayScreen() {
       refetchSettings();
       // The suggested counts move after a quick-add on any surface, so the strip is refreshed too.
       refetchSuggested();
-    }, [refetch, refetchSettings, refetchSuggested]),
+      // The partner day is its own query, so a focus must refresh it or the partner card stays
+      // stale after a change made on the other surface.
+      refetchPartnerDay();
+    }, [refetch, refetchSettings, refetchSuggested, refetchPartnerDay]),
   );
 
   const entries = dailyLog?.entries ?? [];
@@ -98,7 +107,7 @@ export default function TodayScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([refetch(), refetchPartnerDay()]);
     setRefreshing(false);
   };
 
@@ -238,7 +247,7 @@ export default function TodayScreen() {
                     key={v}
                     style={[styles.segment, view === v && styles.segmentActive]}
                     onPress={() => setView(v)}
-                    accessibilityRole="tab"
+                    accessibilityRole="button"
                     accessibilityState={{ selected: view === v }}
                     accessibilityLabel={v === 'mine' ? 'Mine' : 'Partner'}
                   >
@@ -352,7 +361,7 @@ export default function TodayScreen() {
               </View>
             </View>
             )}
-            {suggestedFoods.length > 0 && (
+            {view !== 'partner' && suggestedFoods.length > 0 && (
               <View style={styles.suggestedStrip}>
                 <Text style={styles.suggestedTitle}>Suggested</Text>
                 <ScrollView
@@ -404,13 +413,15 @@ export default function TodayScreen() {
         }
       />
 
-      <Pressable
-        style={styles.fab}
-        onPress={() => router.push('/food-picker')}
-      >
-        <Ionicons name="add" size={28} color="#fff" />
-        <Text style={styles.fabText}>Add Food</Text>
-      </Pressable>
+      {view !== 'partner' && (
+        <Pressable
+          style={styles.fab}
+          onPress={() => router.push('/food-picker')}
+        >
+          <Ionicons name="add" size={28} color="#fff" />
+          <Text style={styles.fabText}>Add Food</Text>
+        </Pressable>
+      )}
 
       <EditEntrySheet
         entry={editingEntry}

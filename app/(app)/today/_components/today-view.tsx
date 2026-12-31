@@ -83,10 +83,12 @@ export function TodayView() {
   }, [])
 
   // One read per date while the partner segment is selected. A failed read leaves the partner card
-  // at zero rather than blanking the caller's own day.
+  // at zero rather than blanking the caller's own day. The previous day is cleared first, so a new
+  // date never renders the old day's entries and totals under it.
   useEffect(() => {
     if (view !== 'partner' || partnership?.status !== 'accepted' || !date) return
     let active = true
+    setPartnerDay(null)
     fetch(`/api/daily-log/partner?date=${date}`)
       .then(res => (res.ok ? res.json() : null))
       .then(data => { if (active) setPartnerDay(data ?? null) })
@@ -216,7 +218,7 @@ export function TodayView() {
           <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
         </div>
       )}
-      {suggested.length > 0 && (
+      {view !== 'partner' && suggested.length > 0 && (
         <div className="mb-4" data-suggested-strip>
           <p className="text-xs font-medium text-muted-foreground mb-2">Suggested</p>
           <div className="flex gap-2 overflow-x-auto pb-1">
@@ -269,10 +271,12 @@ export function TodayView() {
           })
         )}
       </div>
-      <div className="flex gap-2">
-        <button onClick={() => setShowAdd(true)} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90"><Plus className="w-5 h-5" /> Add Food</button>
-        <Link href="/scan" className="flex items-center justify-center rounded-xl bg-card border border-border px-4 py-3 hover:bg-accent"><Camera className="w-5 h-5" /></Link>
-      </div>
+      {view !== 'partner' && (
+        <div className="flex gap-2">
+          <button onClick={() => setShowAdd(true)} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90"><Plus className="w-5 h-5" /> Add Food</button>
+          <Link href="/scan" className="flex items-center justify-center rounded-xl bg-card border border-border px-4 py-3 hover:bg-accent"><Camera className="w-5 h-5" /></Link>
+        </div>
+      )}
       {detailEntry && (() => {
         const e = detailEntry
         const n = calcEntryNutrition({ multiplier: e.multiplier ?? 1, amountG: e.amountG ?? null, food: e.food })

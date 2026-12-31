@@ -254,6 +254,39 @@ describe('GET /api/daily-log/partner — the date param', () => {
   })
 })
 
+describe('GET /api/daily-log/partner — an invalid date', () => {
+  beforeEach(() => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+  })
+
+  it('returns 400 for a malformed date and queries nothing', async () => {
+    const res = await GET(getRequest('?date=garbage'))
+
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toEqual({ error: 'Invalid date' })
+    expect(findFirstPartnership).not.toHaveBeenCalled()
+    expect(findUniqueLog).not.toHaveBeenCalled()
+    expect(findUniqueUser).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 for an empty date param', async () => {
+    const res = await GET(getRequest('?date='))
+
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toEqual({ error: 'Invalid date' })
+    expect(findUniqueLog).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 for a date the calendar does not have', async () => {
+    const res = await GET(getRequest('?date=2026-13-45'))
+
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toEqual({ error: 'Invalid date' })
+    expect(findUniqueLog).not.toHaveBeenCalled()
+  })
+})
+
 describe('GET /api/daily-log/partner — source', () => {
   it('puts dynamic on line 1', () => {
     const source = readFileSync(new URL('./route.ts', import.meta.url), 'utf8')

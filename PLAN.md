@@ -680,7 +680,7 @@ cover both.
   route calls it with the resolved partner id.
 - **The partner id must come from `acceptedPartnerId` and never from the request.** Mitigation: the
   route takes no partner id parameter, and a test sends one and asserts it is ignored.
-- **A revoked partnership returns an empty body.** Mitigation: `acceptedPartnerIdOrNull` returns
+- **A revoked partnership returns an empty body.** Mitigation: `acceptedPartnerId` returns
   null, and the route returns an empty entry list with 200.
 - **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit`
   plus a named manual check.
