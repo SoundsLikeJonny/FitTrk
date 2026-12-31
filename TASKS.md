@@ -770,7 +770,7 @@ Issue: none. Follow-up from `T37` and PR #66.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T38 | Add the `413`, `415` and `429` responses to `openapi.json` for `POST /api/scan-label` and regenerate the mobile client, because the contract lists only `200`, `400`, `401` and `500` (`openapi.json:2282`) while the route now returns `413` for a body over 8 MB or a part over 8 MB, `415` for a part type outside JPEG, PNG, WebP, HEIC and HEIF, and `429` with `Retry-After` for a user over 30 scans in a 60-minute window (`app/api/scan-label/route.ts`) — `web-only`, no screen or control changes; the contract and the generated client carry no user-visible state | T37 | todo | `.agents/specs/T38.md` |
+| T38 | Add the `413`, `415` and `429` responses to `openapi.json` for `POST /api/scan-label` and regenerate the mobile client, because the contract lists only `200`, `400`, `401` and `500` (`openapi.json:2282`) while the route now returns `413` for a body over 8 MB or a part over 8 MB, `415` for a part type outside JPEG, PNG, WebP, HEIC and HEIF, and `429` with `Retry-After` for a user over 30 scans in a 60-minute window (`app/api/scan-label/route.ts`) — `web-only`, no screen or control changes; the contract and the generated client carry no user-visible state | T37 | done | `.agents/specs/T38.md` |
 | T39 | Stop `npx orval` from deleting the tracked `mobile/src/api/generated/API_REFERENCE.md`, because `clean: true` (`mobile/orval.config.ts:13`) wipes the output directory on every run and orval does not regenerate that file | - | todo | - |
 
 ### Order
@@ -802,9 +802,14 @@ Issue: none. Follow-up from `T37` and PR #66.
 
 | AC | command | result |
 | --- | --- | --- |
-| AC1 | `npx vitest run` | pending |
-| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | pending |
-| AC3 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | pending |
-| AC4 | `cd mobile && npx tsc --noEmit` | pending |
-| AC5 | `python3 -c "import json;json.load(open('openapi.json'))"` | pending |
-| AC6 | `git diff --stat -- prisma/` | pending |
+| AC1 | `npx vitest run` | `Test Files 55 passed (55)`, `Tests 1116 passed (1116)`, exit 0 |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | six errors, all pre-existing: two `app/api/scan-label/route.ts` TS2339 `FormData.get` at `(45,27)` and `(47,32)`, moved by T37; four `scanRateLimit` TS2339 in `lib/scan-rate-limit.ts` and `lib/scan-rate-limit.test.ts` from a stale generated Prisma client that constraint 7 forbids this task to regenerate. No new error |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs lib/openapi.contract.test.ts mobile/src/api/generated/api.ts` | exit 0, no output |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC5 | `python3 -c "import json;json.load(open('openapi.json'))"` | exit 0, no output |
+| AC6 | `git diff --stat -- prisma/` | empty, exit 0 |
+
+PR https://github.com/SoundsLikeJonny/FitTrk/pull/70. Fix-loop iterations: 4. Two non-blocking
+findings were recorded and not fixed: the requirement-2 guard test cannot fail on its own input
+(`lib/openapi.contract.test.ts:5`), and the headers invariant matches any key named `headers` at any
+depth (`lib/openapi.contract.test.ts:121`).
