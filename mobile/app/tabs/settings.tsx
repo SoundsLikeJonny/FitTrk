@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, Switch,
-  ActivityIndicator, Alert, Platform, KeyboardAvoidingView,
+  ActivityIndicator, Alert, Platform, KeyboardAvoidingView, Linking,
 } from 'react-native';
 import { TextInput, SegmentedButtons } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +17,16 @@ import { getErrorMessage } from '@/src/api/customFetch';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { isSex, DEFAULT_SEX } from '@/src/utils/macros';
+import { resolveUpdateStatus, type Release, type UpdateStatus } from '@/src/utils/appUpdate';
 import type { PartnerState, UserSettings } from '@/src/api/generated/schemas';
+
+// The list endpoint is mandatory: every release sets prerelease: true, so /releases/latest
+// answers 404 and the row would read "Could not check for updates" forever.
+const RELEASES_URL = 'https://api.github.com/repos/SoundsLikeJonny/FitTrk/releases?per_page=10';
+// One-shot abort for a stalled connection. It is not a poll: it fires once per check.
+const UPDATE_CHECK_TIMEOUT_MS = 10_000;
+// Expo inlines EXPO_PUBLIC_* at build time; the APK workflow bakes in github.run_number.
+const INSTALLED_BUILD_RAW = process.env.EXPO_PUBLIC_APP_BUILD;
 
 export default function SettingsScreen() {
   const { user, logout } = useAuth();
@@ -55,6 +64,11 @@ export default function SettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [partnerEmail, setPartnerEmail] = useState('');
   const [partnerBusy, setPartnerBusy] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  // The in-flight check outlives the screen unless the mount cleanup can reach it. The ref holds
+  // the controller and the one-shot abort timer, so the cleanup can abort and clear both.
+  const updateCheckRef = useRef<{ controller: AbortController; timer: ReturnType<typeof setTimeout> } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -126,6 +140,59 @@ export default function SettingsScreen() {
     if (Platform.OS === 'web') alert(message ? `${title}: ${message}` : title);
     else Alert.alert(title, message);
   }, []);
+
+  // One request per call, no retry and no poll: a 403, a 404, a thrown fetch and a bad body all
+  // land in the could-not-check state, and the user runs the check again by hand.
+  const runUpdateCheck = useCallback(async () => {
+    setCheckingUpdate(true);
+    // A stale result must not stay tappable while a new check runs.
+    setUpdateStatus(null);
+    const controller = new AbortController();
+    // A stalled connection never settles, so the row would stay on "Checking..." and the control
+    // would stay disabled. The one-shot abort turns that into the could-not-check state.
+    const timer = setTimeout(() => controller.abort(), UPDATE_CHECK_TIMEOUT_MS);
+    updateCheckRef.current = { controller, timer };
+    try {
+      const response = await fetch(RELEASES_URL, {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        setUpdateStatus(resolveUpdateStatus(INSTALLED_BUILD_RAW, { ok: false, reason: 'http' }));
+        return;
+      }
+      const releases = (await response.json()) as Release[];
+      setUpdateStatus(resolveUpdateStatus(INSTALLED_BUILD_RAW, { ok: true, releases }));
+    } catch {
+      // An abort lands here too, so a stalled request reads as a network failure.
+      setUpdateStatus(resolveUpdateStatus(INSTALLED_BUILD_RAW, { ok: false, reason: 'network' }));
+    } finally {
+      clearTimeout(timer);
+      if (updateCheckRef.current?.controller === controller) updateCheckRef.current = null;
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  // Mount only. The tab screen stays mounted, so a focus or interval check would repeat the
+  // request on every tab switch.
+  useEffect(() => {
+    void runUpdateCheck();
+    return () => {
+      const inFlight = updateCheckRef.current;
+      if (!inFlight) return;
+      inFlight.controller.abort();
+      clearTimeout(inFlight.timer);
+      updateCheckRef.current = null;
+    };
+  }, [runUpdateCheck]);
+
+  const handleDownloadApk = async (apkUrl: string) => {
+    try {
+      await Linking.openURL(apkUrl);
+    } catch (e) {
+      showAlert('Error', getErrorMessage(e, 'Could not open the download link'));
+    }
+  };
 
   // A failed partner read alerts once per failed fetch cycle, and `errorUpdatedAt` changes once
   // per cycle. A read that fails with no cached data renders the error branch with a Retry
@@ -213,6 +280,20 @@ export default function SettingsScreen() {
       background: Colors.dark.card,
     },
   };
+
+  const installedBuildLabel = INSTALLED_BUILD_RAW && INSTALLED_BUILD_RAW.trim() !== ''
+    ? `Installed build ${INSTALLED_BUILD_RAW.trim()}`
+    : 'Installed build unknown';
+
+  const updateStatusLabel = checkingUpdate || !updateStatus
+    ? 'Checking...'
+    : updateStatus.kind === 'current'
+      ? 'Up to date'
+      : updateStatus.kind === 'available'
+        ? `Update available: build ${updateStatus.latestBuild}`
+        : updateStatus.kind === 'unknown-build'
+          ? 'Installed build unknown'
+          : 'Could not check for updates';
 
   const inviteForm = (
     <View style={styles.partnerInviteRow}>
@@ -522,6 +603,34 @@ export default function SettingsScreen() {
           <Pressable style={styles.signOutButton} onPress={handleSignOut}>
             <Text style={styles.signOutText}>Sign Out</Text>
           </Pressable>
+
+          <Text style={styles.sectionTitle}>App Update</Text>
+          <View style={styles.updateCard}>
+            <Text style={styles.partnerMuted}>{installedBuildLabel}</Text>
+            {updateStatus?.kind !== 'unknown-build' && (
+              <Text style={styles.updateStatus} accessibilityLiveRegion="polite">{updateStatusLabel}</Text>
+            )}
+            {updateStatus?.kind === 'available' && !checkingUpdate && (
+              <Pressable
+                style={[styles.partnerButton, styles.updateControl]}
+                onPress={() => handleDownloadApk(updateStatus.apkUrl)}
+                accessibilityRole="button"
+                accessibilityLabel="Download APK"
+              >
+                <Text style={styles.partnerButtonText}>Download APK</Text>
+              </Pressable>
+            )}
+            <Pressable
+              style={[styles.partnerSecondaryButton, styles.updateControl, checkingUpdate && styles.disabledButton]}
+              onPress={() => void runUpdateCheck()}
+              disabled={checkingUpdate}
+              accessibilityRole="button"
+              accessibilityLabel="Check for updates"
+              accessibilityState={{ disabled: checkingUpdate, busy: checkingUpdate }}
+            >
+              <Text style={styles.partnerSecondaryText}>Check for updates</Text>
+            </Pressable>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -647,4 +756,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   signOutText: { color: Colors.destructive, fontSize: 16, fontFamily: Fonts.bodySemiBold, fontWeight: '600' },
+  updateCard: {
+    backgroundColor: Colors.dark.card,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    gap: Spacing.sm,
+  },
+  updateStatus: { fontSize: 14, fontFamily: Fonts.bodySemiBold, color: Colors.dark.foreground },
+  updateControl: { alignSelf: 'flex-start', minWidth: 160 },
 });
