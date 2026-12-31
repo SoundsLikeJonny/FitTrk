@@ -4,6 +4,7 @@ export const Colors = {
   primary: '#22c55e',
   primaryLight: '#4ade80',
   primaryDark: '#16a34a',
+  onPrimary: '#ffffff',
   destructive: '#ef4444',
   destructiveDark: '#7f1d1d',
   light: {

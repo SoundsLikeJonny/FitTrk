@@ -80,5 +80,7 @@ export * from './userSettingsSex';
 export * from './weightLog';
 export * from './workoutSession';
 export * from './workoutSessionHistory';
+export * from './workoutSessionPartner';
+export * from './workoutSessionWithPartner';
 export * from './workoutTemplate';
 export * from './workoutTemplateBase';

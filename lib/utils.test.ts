@@ -1,6 +1,6 @@
 import type { FocusEvent } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { formatDuration, localDateStr, scrollContainerToTop, scrollFocusedIntoView } from '@/lib/utils'
+import { formatDuration, localDateStr, restRemainingSec, scrollContainerToTop, scrollFocusedIntoView } from '@/lib/utils'
 
 describe('localDateStr', () => {
   it('formats a date as local YYYY-MM-DD with zero padding', () => {
@@ -29,6 +29,43 @@ describe('formatDuration', () => {
 
   it('handles durations under a minute', () => {
     expect(formatDuration(45)).toBe('00:00:45')
+  })
+})
+
+describe('restRemainingSec', () => {
+  const NOW = 1767225600000
+  const START = '2026-01-01T00:00:00.000Z'
+
+  it('returns 0 when the start is null', () => {
+    expect(restRemainingSec(null, 90, NOW)).toBe(0)
+  })
+
+  it('returns 0 when the duration is null', () => {
+    expect(restRemainingSec(START, null, NOW)).toBe(0)
+  })
+
+  it('returns the full duration at the start instant', () => {
+    expect(restRemainingSec(START, 90, NOW)).toBe(90)
+  })
+
+  it('counts down from the persisted start', () => {
+    expect(restRemainingSec(START, 90, NOW + 30_000)).toBe(60)
+  })
+
+  it('returns 0 exactly at the end of the rest', () => {
+    expect(restRemainingSec(START, 90, NOW + 90_000)).toBe(0)
+  })
+
+  it('clamps at 0 once the rest is over', () => {
+    expect(restRemainingSec(START, 90, NOW + 120_000)).toBe(0)
+  })
+
+  it('returns 0 when the start does not parse', () => {
+    expect(restRemainingSec('not-a-date', 90, NOW)).toBe(0)
+  })
+
+  it('accepts a Date instance', () => {
+    expect(restRemainingSec(new Date(START), 90, NOW + 30_000)).toBe(60)
   })
 })
 

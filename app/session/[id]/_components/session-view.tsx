@@ -3,7 +3,8 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Plus, Timer, Square, ChevronLeft, ChevronUp, ChevronDown, X, Trash2, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import { cn, scrollContainerToTop } from '@/lib/utils'
+import { cn, formatRestClock, restRemainingSec, scrollContainerToTop } from '@/lib/utils'
+import { SafeNumber } from '@/components/safe-format'
 
 const REST_PRESETS = [30, 60, 90, 120, 180]
 const POLL_INTERVAL_MS = 3000
@@ -11,8 +12,6 @@ const POLL_INTERVAL_MS = 3000
 export function SessionView({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState<any>(null)
   const [elapsed, setElapsed] = useState(0)
-  const [restTimer, setRestTimer] = useState(0)
-  const [restActive, setRestActive] = useState(false)
   const [selectedRestDuration, setSelectedRestDuration] = useState(90)
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [showExercisePicker, setShowExercisePicker] = useState(false)
@@ -20,12 +19,25 @@ export function SessionView({ sessionId }: { sessionId: string }) {
   const [allExercises, setAllExercises] = useState<any[]>([])
   const [exerciseSearch, setExerciseSearch] = useState('')
   const [templateChanged, setTemplateChanged] = useState(false)
+  // The clock is seeded with 0 and set inside the effect: Date.now() in a state initialiser runs
+  // during SSR and again on the client, which is a hydration mismatch.
+  const [nowMs, setNowMs] = useState(0)
   const router = useRouter()
 
   const requestRef = useRef<AbortController | null>(null)
   const inFlightRef = useRef(false)
+  // The rest PUT holds its own flag. One shared boolean cannot work: a poll GET that settles first
+  // clears it, and the PUT's finally would then restore the stale value and stop the poll for good.
+  const writeInFlightRef = useRef(false)
   const searchListRef = useRef<HTMLDivElement>(null)
   const [notFound, setNotFound] = useState(false)
+
+  // The rest countdown is derived from the persisted start, so a refresh restores it and no
+  // per-second write is needed. nowMs is 0 until the effect runs, and a 0 clock reads as an
+  // enormous countdown.
+  const restRemaining = nowMs > 0
+    ? restRemainingSec(session?.restStartedAt, session?.restDurationSec, nowMs)
+    : 0
 
   const fetchSession = useCallback(async () => {
     requestRef.current?.abort()
@@ -52,7 +64,7 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     // Skip a tick while a request is still in flight: aborting it would starve a poll slower than
     // the interval and live updates would never land.
     const i = setInterval(() => {
-      if (inFlightRef.current) return
+      if (inFlightRef.current || writeInFlightRef.current) return
       fetchSession()
     }, POLL_INTERVAL_MS)
     return () => clearInterval(i)
@@ -65,26 +77,36 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     const i = setInterval(update, 1000)
     return () => clearInterval(i)
   }, [session?.startedAt])
+  const prevRestRemaining = useRef(0)
+  // Set when a local action stops the timer, so the drop to zero reads as a stop and not as a
+  // completion. Without it a cancel fires "Rest timer done!" for a timer the user just stopped.
+  const restCancelledRef = useRef(false)
   useEffect(() => {
-    if (!restActive) return
-    const i = setInterval(() => {
-      setRestTimer(prev => {
-        if (prev <= 1) {
-          setRestActive(false)
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('Rest timer done!', { body: 'Time for your next set' })
-          }
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
-    return () => clearInterval(i)
-  }, [restActive])
+    if (prevRestRemaining.current > 0 && restRemaining === 0) {
+      if (restCancelledRef.current) {
+        restCancelledRef.current = false
+      } else if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('Rest timer done!', { body: 'Time for your next set' })
+      }
+    }
+    prevRestRemaining.current = restRemaining
+  }, [restRemaining])
 
   useEffect(() => {
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission()
+    }
+  }, [])
+
+  useEffect(() => {
+    // The clock is set from a timer callback, not from the effect body, so the effect subscribes
+    // and does not call setState synchronously.
+    const tick = () => setNowMs(Date.now())
+    const first = setTimeout(tick, 0)
+    const i = setInterval(tick, 1000)
+    return () => {
+      clearTimeout(first)
+      clearInterval(i)
     }
   }, [])
 
@@ -98,9 +120,51 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     return () => { cancelled = true }
   }, [showExercisePicker])
 
-  const startRest = (duration: number) => {
-    setRestTimer(duration)
-    setRestActive(true)
+  // A poll that lands mid-write returns the row the write has not committed, so the write holds
+  // its own in-flight flag and the tick skips until it settles.
+  const writeRest = async (body: Record<string, unknown>) => {
+    writeInFlightRef.current = true
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) throw new Error(`rest write failed with ${res.status}`)
+    } finally {
+      writeInFlightRef.current = false
+    }
+  }
+
+  const startRest = async (duration: number) => {
+    const restStartedAt = new Date().toISOString()
+    const previousStartedAt = session?.restStartedAt ?? null
+    const previousDurationSec = session?.restDurationSec ?? null
+    restCancelledRef.current = false
+    // Optimistic: the next poll confirms the row, and a refresh restores it from the row.
+    setSession((prev: any) => (prev ? { ...prev, restStartedAt, restDurationSec: duration } : prev))
+    try {
+      await writeRest({ restStartedAt, restDurationSec: duration })
+    } catch {
+      // The row was never written, so the card must go back to what the server holds.
+      restCancelledRef.current = previousStartedAt === null
+      setSession((prev: any) => (prev ? { ...prev, restStartedAt: previousStartedAt, restDurationSec: previousDurationSec } : prev))
+      toast.error('Could not start the rest timer')
+    }
+  }
+
+  const cancelRest = async () => {
+    const previousStartedAt = session?.restStartedAt ?? null
+    const previousDurationSec = session?.restDurationSec ?? null
+    restCancelledRef.current = true
+    setSession((prev: any) => (prev ? { ...prev, restStartedAt: null, restDurationSec: null } : prev))
+    try {
+      await writeRest({ restStartedAt: null, restDurationSec: null })
+    } catch {
+      // The row still holds the timer, so the countdown goes back up.
+      restCancelledRef.current = false
+      setSession((prev: any) => (prev ? { ...prev, restStartedAt: previousStartedAt, restDurationSec: previousDurationSec } : prev))
+      toast.error('Could not cancel the rest timer')
+    }
   }
 
   const toggleSet = async (setLog: any) => {
@@ -110,7 +174,9 @@ export function SessionView({ sessionId }: { sessionId: string }) {
       body: JSON.stringify({ setId: setLog.id, completed: newCompleted, weight: setLog.weight, reps: setLog.reps }),
     })
     if (newCompleted) {
-      startRest(selectedRestDuration)
+      // Await the write before the poll: a GET that lands first returns the row the PUT has not
+      // committed, and the timer disappears until the next 3000 ms tick.
+      await startRest(selectedRestDuration)
     }
     fetchSession()
   }
@@ -249,16 +315,19 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     router.push('/workouts')
   }
 
-  const formatTime = (s: number) => `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`
-
   if (!session) return <div className="p-4"><p className="text-muted-foreground">Loading...</p></div>
-
   const exerciseGroups = (session?.setLogs ?? []).reduce((acc: any, log: any) => {
     const eid = log?.exerciseId ?? 'unknown'
     if (!acc[eid]) acc[eid] = { name: log?.exercise?.name ?? 'Exercise', id: eid, restSeconds: log?.exercise?.restSeconds ?? 90, sets: [] }
     acc[eid].sets.push(log)
     return acc
   }, {} as Record<string, any>)
+
+  const partnerSets = session?.partner?.setLogs ?? []
+  const partnerCompleted = partnerSets.filter((s: any) => s?.completed).length
+  const partnerRest = nowMs > 0
+    ? restRemainingSec(session?.partner?.restStartedAt, session?.partner?.restDurationSec, nowMs)
+    : 0
 
   const filteredExercises = (allExercises ?? []).filter((e: any) =>
     (e?.name ?? '').toLowerCase().includes(exerciseSearch.toLowerCase())
@@ -276,18 +345,18 @@ export function SessionView({ sessionId }: { sessionId: string }) {
         <button onClick={() => router.back()} className="p-2 rounded-lg hover:bg-accent"><ChevronLeft className="w-5 h-5" /></button>
         <div className="text-center">
           <p className="font-display font-bold">{session?.name}</p>
-          <p className="text-xs text-muted-foreground font-mono">{formatTime(elapsed)}</p>
+          <p className="text-xs text-muted-foreground font-mono">{formatRestClock(elapsed)}</p>
         </div>
         <div className="w-9" />
       </div>
 
-      <div className="bg-primary/10 border border-primary/20 rounded-2xl p-4 mb-4 text-center">
+      <div data-testid="rest-timer-card" className="bg-primary/10 border border-primary/20 rounded-2xl p-4 mb-4 text-center">
         <Timer className="w-6 h-6 mx-auto text-primary mb-1" />
-        {restActive ? (
+        {restRemaining > 0 ? (
           <>
-            <p className="text-2xl font-mono font-bold text-primary">{formatTime(restTimer)}</p>
+            <p className="text-2xl font-mono font-bold text-primary">{formatRestClock(restRemaining)}</p>
             <p className="text-xs text-muted-foreground">Rest Timer</p>
-            <button onClick={() => setRestActive(false)} className="mt-2 text-xs text-primary hover:underline">Cancel</button>
+            <button onClick={cancelRest} className="mt-2 text-xs text-primary hover:underline">Cancel</button>
           </>
         ) : (
           <p className="text-xs text-muted-foreground">Rest Timer</p>
@@ -304,6 +373,37 @@ export function SessionView({ sessionId }: { sessionId: string }) {
           <Timer className="w-4 h-4" /> Start Timer
         </button>
       </div>
+
+      {session?.partner && (
+        <div data-testid="partner-panel" className="bg-card border border-border rounded-xl p-4 mb-3">
+          <div className="flex items-center justify-between mb-3">
+            <p className="font-display font-bold">{session.partner.name}</p>
+            <div className="text-right">
+              {session.partner.restStartedAt && (
+                <p className="text-xs font-mono text-primary">
+                  {partnerRest > 0 ? formatRestClock(partnerRest) : 'Resting'}
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                <SafeNumber value={partnerCompleted} />/<SafeNumber value={partnerSets.length} /> sets
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {partnerSets.map((set: any) => (
+              <div key={set.id} className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground w-6"><SafeNumber value={set?.setNumber ?? 0} /></span>
+                <span className="text-sm"><SafeNumber value={set?.weight ?? 0} /></span>
+                <span className="text-xs text-muted-foreground">lb ×</span>
+                <span className="text-sm"><SafeNumber value={set?.reps ?? 0} /></span>
+                <span className={cn('p-2 rounded-lg', set?.completed ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+                  <Check className="w-4 h-4" />
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {Object.values(exerciseGroups).map((g: any, index: number, groups: any[]) => (
         <div key={g.id} className="bg-card rounded-xl p-4 mb-3" style={{ boxShadow: 'var(--shadow-sm)' }}>

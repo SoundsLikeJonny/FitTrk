@@ -296,12 +296,27 @@ const WORKOUT_SESSION_BASELINE_FIELDS = [
 
 describe('model WorkoutSession', () => {
   it('appends the twin link after setLogs without moving an existing field', () => {
+    // The rest columns join the scalar group after notes, so setLogs follows them.
     expect(fieldNames('WorkoutSession')).toEqual([
-      ...WORKOUT_SESSION_BASELINE_FIELDS,
+      ...WORKOUT_SESSION_BASELINE_FIELDS.slice(0, -1),
+      'restStartedAt',
+      'restDurationSec',
+      'setLogs',
       'coopSessionId',
       'coopSession',
       'twinSessions',
     ])
+  })
+
+  // T43 carries the shared rest timer on the session row: one write per timer start, no per-second
+  // write. Both columns are nullable and additive, so `prisma db push` accepts them without
+  // --accept-data-loss.
+  it('stores the rest start as a nullable DateTime with no default', () => {
+    expect(fieldLine('WorkoutSession', 'restStartedAt')).toBe('restStartedAt DateTime?')
+  })
+
+  it('stores the rest duration as a nullable Int with no default', () => {
+    expect(fieldLine('WorkoutSession', 'restDurationSec')).toBe('restDurationSec Int?')
   })
 
   it('keeps the two existing indexes first and appends the twin index', () => {
@@ -341,10 +356,17 @@ describe('model SetLog', () => {
   it('appends the twin link after rpe without moving an existing field', () => {
     expect(fieldNames('SetLog')).toEqual([
       ...SET_LOG_BASELINE_FIELDS,
+      'createdByUserId',
       'coopSetId',
       'coopSet',
       'twinSets',
     ])
+  })
+
+  // T43 attribution: the user who performed the set. Nullable with no default and no relation, so
+  // a legacy row stays null and the read path resolves it to the session owner.
+  it('stores the set author as a nullable String with no default', () => {
+    expect(fieldLine('SetLog', 'createdByUserId')).toBe('createdByUserId String?')
   })
 
   it('keeps the two existing indexes first and appends the twin index', () => {

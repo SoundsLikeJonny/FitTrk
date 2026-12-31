@@ -105,6 +105,8 @@ export async function POST(request: NextRequest) {
               reps: set.reps,
               completed: false,
               coopSetId: set.id,
+              // The copy reproduces the partner's set, so attribution follows the author.
+              createdByUserId: set.createdByUserId ?? partnerId,
             },
           })
           await tx.setLog.updateMany({
@@ -155,6 +157,7 @@ export async function POST(request: NextRequest) {
             weight: prevLog?.weight ?? te.weight,
             reps: prevLog?.reps ?? te.reps,
             completed: false,
+            createdByUserId: session.user.id,
           })
         }
       }

@@ -2362,7 +2362,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkoutSession"
+                  "$ref": "#/components/schemas/WorkoutSessionWithPartner"
                 }
               }
             }
@@ -2460,6 +2460,15 @@
                   },
                   "notes": {
                     "type": "string"
+                  },
+                  "restStartedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "nullable": true
+                  },
+                  "restDurationSec": {
+                    "type": "integer",
+                    "nullable": true
                   },
                   "sets": {
                     "type": "array",
@@ -3657,6 +3666,10 @@
             "type": "string",
             "nullable": true
           },
+          "createdByUserId": {
+            "type": "string",
+            "nullable": true
+          },
           "exercise": {
             "$ref": "#/components/schemas/Exercise"
           }
@@ -3705,6 +3718,15 @@
             "type": "string",
             "nullable": true
           },
+          "restStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "restDurationSec": {
+            "type": "integer",
+            "nullable": true
+          },
           "coopSessionId": {
             "type": "string",
             "nullable": true
@@ -3742,6 +3764,66 @@
               }
             }
           }
+        ]
+      },
+      "WorkoutSessionWithPartner": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WorkoutSession"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "partner": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/WorkoutSessionPartner"
+                  }
+                ],
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "WorkoutSessionPartner": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "restStartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "restDurationSec": {
+            "type": "integer",
+            "nullable": true
+          },
+          "setLogs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetLog"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "name",
+          "setLogs"
         ]
       },
       "Food": {

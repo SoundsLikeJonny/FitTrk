@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
-import { acceptedPartnerId, notFound } from '@/lib/ownership'
+import { acceptedPartnerId, acceptedPartnerIdOrNull, notFound } from '@/lib/ownership'
 
 // The twin session is the caller's coopSessionId, re-scoped to the resolved partner. No finishedAt
 // filter: an already-finished twin is still resolved, and the write below is what declines to touch
@@ -14,6 +14,18 @@ const twinSessionFor = async (coopSessionId: string | null, partnerId: string | 
     select: { id: true },
   })
   return twin?.id ?? null
+}
+
+// The partner's session as the read path returns it. The `userId: partnerId` term is what keeps
+// rule 2: the twin read is scoped to the resolved partner, never to a body id.
+const partnerSessionFor = async (coopSessionId: string | null, partnerId: string | null) => {
+  if (!coopSessionId || !partnerId) return null
+  return prisma.workoutSession.findFirst({
+    where: { id: coopSessionId, userId: partnerId },
+    include: {
+      setLogs: { include: { exercise: true }, orderBy: [{ order: 'asc' }, { setNumber: 'asc' }] },
+    },
+  })
 }
 
 export async function GET(
@@ -31,7 +43,30 @@ export async function GET(
     },
   })
   if (!ws) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  return NextResponse.json(ws)
+
+  // A legacy row carries no author. The fallback runs once, here, so neither surface repeats it.
+  // A partnership query that errors degrades to "no partner": the caller still gets their own row.
+  // A solo session has no twin link, so it pays no partnership query on any poll tick.
+  const partnerId = ws.coopSessionId ? await acceptedPartnerIdOrNull(session.user.id) : null
+  const partner = await partnerSessionFor(ws.coopSessionId, partnerId)
+  return NextResponse.json({
+    ...ws,
+    setLogs: ws.setLogs.map((s) => ({ ...s, createdByUserId: s.createdByUserId ?? ws.userId })),
+    partner: partner
+      ? {
+          id: partner.id,
+          userId: partner.userId,
+          name: partner.name,
+          finishedAt: partner.finishedAt,
+          restStartedAt: partner.restStartedAt,
+          restDurationSec: partner.restDurationSec,
+          setLogs: partner.setLogs.map((s) => ({
+            ...s,
+            createdByUserId: s.createdByUserId ?? partner.userId,
+          })),
+        }
+      : null,
+  })
 }
 
 export async function PUT(
@@ -49,7 +84,34 @@ export async function PUT(
   if (!owned) return notFound()
 
   const body = await request.json()
-  const { finishedAt, durationSec, notes, sets, exerciseOrder } = body ?? {}
+  const { finishedAt, durationSec, notes, sets, exerciseOrder, restStartedAt, restDurationSec } =
+    body ?? {}
+  // `?? undefined` cannot express "clear this column", so a present-key test decides whether the
+  // rest fields are written at all. An absent key leaves the stored value alone.
+  const hasRestStartedAt = Object.prototype.hasOwnProperty.call(body ?? {}, 'restStartedAt')
+  const hasRestDurationSec = Object.prototype.hasOwnProperty.call(body ?? {}, 'restDurationSec')
+
+  // A bad rest value is the caller's mistake, so it is a 400 and never reaches Prisma.
+  if (hasRestStartedAt && restStartedAt !== null && restStartedAt !== undefined) {
+    if (typeof restStartedAt !== 'string' || Number.isNaN(new Date(restStartedAt).getTime())) {
+      return NextResponse.json(
+        { error: 'restStartedAt must be a date string or null' },
+        { status: 400 }
+      )
+    }
+  }
+  if (hasRestDurationSec && restDurationSec !== null && restDurationSec !== undefined) {
+    if (
+      typeof restDurationSec !== 'number' ||
+      !Number.isInteger(restDurationSec) ||
+      restDurationSec < 0
+    ) {
+      return NextResponse.json(
+        { error: 'restDurationSec must be a non-negative integer or null' },
+        { status: 400 }
+      )
+    }
+  }
 
   // Persist the exercise order the user arranged mid-workout.
   if (Array.isArray(exerciseOrder) && exerciseOrder.length > 0) {
@@ -85,6 +147,8 @@ export async function PUT(
     finishedAt: finishedAt ? new Date(finishedAt) : undefined,
     durationSec: durationSec ?? undefined,
     notes: notes ?? undefined,
+    restStartedAt: hasRestStartedAt ? (restStartedAt ? new Date(restStartedAt) : null) : undefined,
+    restDurationSec: hasRestDurationSec ? (restDurationSec ?? null) : undefined,
   }
   const include = {
     setLogs: {
@@ -100,7 +164,11 @@ export async function PUT(
   const twinSessionId = finishedAt ? await twinSessionFor(owned.coopSessionId, partnerId) : null
 
   if (!twinSessionId || !partnerId) {
-    const updated = await prisma.workoutSession.update({ where: { id }, data, include })
+    const updated = await prisma.workoutSession.update({
+      where: { id, userId: session.user.id },
+      data,
+      include,
+    })
     return NextResponse.json(updated)
   }
 
@@ -108,7 +176,7 @@ export async function PUT(
   // decision: a twin the partner already finished matches 0 rows and keeps its own values.
   const [updated] = await prisma.$transaction(
     [
-      prisma.workoutSession.update({ where: { id }, data, include }),
+      prisma.workoutSession.update({ where: { id, userId: session.user.id }, data, include }),
       prisma.workoutSession.updateMany({
         where: { id: twinSessionId, userId: partnerId, finishedAt: null },
         data: { finishedAt: data.finishedAt, durationSec: data.durationSec },

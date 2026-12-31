@@ -718,7 +718,7 @@ reach a device until a new APK ships.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T44 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T44](.agents/specs/T44.md) |
+| T44 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T45](.agents/specs/T45.md) |
 
 ### Order
 
@@ -1069,6 +1069,60 @@ PR: [#73](https://github.com/SoundsLikeJonny/FitTrk/pull/73) to `main`, commit `
 merges.
 
 ## Run 20261231-135600-t43-partner-only-meal
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T45 | Partner set attribution and a shared rest timer on the live co-op session, on both surfaces: `SetLog.createdByUserId` separates the caller's own sets from the partner's mirrored sets in `GET /api/sessions/[id]` and both session screens label each set by its owner, and `WorkoutSession.restStartedAt` plus `WorkoutSession.restDurationSec` carry the rest timer so both partners see one countdown — web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx`, one task, per rule 17. The three columns are additive and nullable, so `prisma db push` accepts them without `--accept-data-loss`. The codegen step runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after `npx orval`, because `clean: true` at `mobile/orval.config.ts:13` deletes that tracked file and `T39` is still `todo` | T7, T13, T13b, T14, T15 | todo | [T45](.agents/specs/T45.md) |
+
+### Order
+
+- **One wave, one task.** `T44` runs alone. Every task in its `Deps` is `done`. `T7` built the twin
+  session. `T13` mirrors every set write to the twin. `T13b` finishes the twin. `T14` and `T15`
+  added the poll on the web surface and on the mobile surface.
+- **Serial inside the task.** `spec` writes `.agents/specs/T44.md`. Then `tdd` implements slice A
+  (schema, routes, `openapi.json`, regenerated client), slice B (the web panel) and slice C (the
+  mobile panel). Then `testing` and `review` run in the same wave. A blocking finding starts a new
+  `tdd` pass. The cap is 5 iterations.
+- **Branch** `feat/t43-coop-live-partner-sets`, PR to `main`. The owner merges. Do not push to
+  `main`.
+
+### Build steps carried by this row
+
+- **Schema change.** `T44` adds three nullable columns: `SetLog.createdByUserId String?`,
+  `WorkoutSession.restStartedAt DateTime?` and `WorkoutSession.restDurationSec Int?`. It runs
+  `npx prisma generate`. It runs `prisma db push` only against the throwaway cluster from
+  `npm run test:db`, never against another database. `--accept-data-loss` never goes back into
+  `vercel.json`.
+- **`openapi.json`.** `T44` adds the `WorkoutSessionWithPartner` schema, the `SetLog.createdByUserId`
+  property, the two rest properties on `WorkoutSession` and the `PUT` request body fields. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  Then it runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md`. The `clean: true` flag
+  at `mobile/orval.config.ts:13` deletes that tracked file. `mobile/src/api/generated/**` is
+  written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
+  modified. Git identity is unset, so a plain `git commit` fails.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the manual check, because `mobile/`
+  has no test runner. Open a co-op session on two accounts and confirm the partner panel and both
+  countdowns.
+- **One task per branch and PR.** `T44` opens one PR and stops. It does not push to `main`.
+
+### Evidence
+
+| AC | command | result |
+| --- | --- | --- |
+| G1 | `npx vitest run` | 57 files / 1241 tests passed |
+| G2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` |
+| G3 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | exit 0 |
+| G4 | `cd mobile && npx tsc --noEmit` | exit 0 |
+| G5 | `npx eslint 'mobile/app/session/[id]/index.tsx'` | 0 errors, 4 warnings (baseline) |
+| G6 | `npx prisma db push` against `localhost:55432/fittrk_test` | in sync, no `--accept-data-loss` |
+| G7 | `npx playwright test e2e/coop.spec.ts --workers=1` | 6 passed, 1 failed; the new `E8` panel test passed, `E2` failed on a strict-mode locator and fails the same way on `origin/main` full suite (5 passed, 1 failed) |
+| M1 | manual mobile check | not run: no device or emulator was reachable |
+## Run 20261231-134852-coop-live-partner-sets
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |

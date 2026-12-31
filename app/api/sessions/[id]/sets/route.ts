@@ -69,7 +69,7 @@ export async function POST(
   if (!twinSessionId) {
     const order = await orderFor(prisma, id, exerciseId)
     const setLog = await prisma.setLog.create({
-      data: { sessionId: id, ...data, order, coopSetId: null },
+      data: { sessionId: id, ...data, order, coopSetId: null, createdByUserId: session.user.id },
       include: { exercise: true },
     })
     return NextResponse.json(setLog)
@@ -81,12 +81,18 @@ export async function POST(
     async (tx) => {
       const order = await orderFor(tx, id, exerciseId)
       const callerSet = await tx.setLog.create({
-        data: { sessionId: id, ...data, order },
+        data: { sessionId: id, ...data, order, createdByUserId: session.user.id },
         include: { exercise: true },
       })
       const twinOrder = await orderFor(tx, twinSessionId, exerciseId)
       const twinSet = await tx.setLog.create({
-        data: { sessionId: twinSessionId, ...data, order: twinOrder, coopSetId: callerSet.id },
+        data: {
+          sessionId: twinSessionId,
+          ...data,
+          order: twinOrder,
+          coopSetId: callerSet.id,
+          createdByUserId: session.user.id,
+        },
       })
       await tx.setLog.updateMany({
         where: { id: callerSet.id, sessionId: id },

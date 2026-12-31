@@ -15,6 +15,10 @@ export interface WorkoutSession {
   /** @nullable */
   notes?: string | null;
   /** @nullable */
+  restStartedAt?: string | null;
+  /** @nullable */
+  restDurationSec?: number | null;
+  /** @nullable */
   coopSessionId?: string | null;
   setLogs: SetLog[];
 }

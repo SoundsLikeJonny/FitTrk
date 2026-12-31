@@ -15,7 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { SetLog } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
-import { formatDuration } from '@/src/utils/format';
+import { formatDuration, formatRestClock, restRemainingSec } from '@/src/utils/format';
 
 const SESSION_POLL_INTERVAL_MS = 3000;
 
@@ -53,42 +53,64 @@ export default function ActiveSessionScreen() {
     return () => clearInterval(interval);
   }, [session?.startedAt, isFinished]);
 
-  // Rest timer
-  const [restTime, setRestTime] = useState(0);
-  const [showRestTimer, setShowRestTimer] = useState(false);
-  const restIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const startRestTimer = useCallback(() => {
-    const defaultRest = settings?.restTimerDefault ?? 90;
-    setRestTime(defaultRest);
-    setShowRestTimer(true);
-    if (restIntervalRef.current) clearInterval(restIntervalRef.current);
-    restIntervalRef.current = setInterval(() => {
-      setRestTime((prev) => {
-        if (prev <= 1) {
-          if (restIntervalRef.current) clearInterval(restIntervalRef.current);
-          setShowRestTimer(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-  }, [settings?.restTimerDefault]);
-
-  const skipRest = () => {
-    if (restIntervalRef.current) clearInterval(restIntervalRef.current);
-    setShowRestTimer(false);
-    setRestTime(0);
-  };
-
+  // The countdown clock is seeded with 0 and set from a timer callback, so the first render carries
+  // no wall-clock value and the effect body calls no setState.
+  const [nowMs, setNowMs] = useState(0);
   useEffect(() => {
+    const tick = () => setNowMs(Date.now());
+    const first = setTimeout(tick, 0);
+    const interval = setInterval(tick, 1000);
     return () => {
-      if (restIntervalRef.current) clearInterval(restIntervalRef.current);
+      clearTimeout(first);
+      clearInterval(interval);
     };
   }, []);
 
+  // Rest timer. The start instant and the duration are persisted on the session row, so a refresh
+  // and the partner's screen both read the same countdown and no per-second write is needed.
+  const startRestTimer = useCallback(async () => {
+    const duration = settings?.restTimerDefault ?? 90;
+    try {
+      await updateSessionMutation.mutateAsync({
+        id,
+        data: { restStartedAt: new Date().toISOString(), restDurationSec: duration },
+      });
+    } catch (e) {
+      // The row was never written, so no countdown starts. Say so, as the web panel does, and
+      // re-read the row so the screen keeps the state the server holds.
+      const msg = getErrorMessage(e, 'Could not start the rest timer');
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Error', msg);
+    }
+    refetch();
+  }, [id, settings?.restTimerDefault, updateSessionMutation, refetch]);
+
+  const skipRest = async () => {
+    try {
+      await updateSessionMutation.mutateAsync({
+        id,
+        data: { restStartedAt: null, restDurationSec: null },
+      });
+    } catch (e) {
+      // The row still holds the timer, so the countdown stays up. Say so, as the web panel does,
+      // and re-read the row so the screen keeps the state the server holds.
+      const msg = getErrorMessage(e, 'Could not cancel the rest timer');
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Error', msg);
+    }
+    refetch();
+  };
+
   // Group sets by exercise
   const setLogs = session?.setLogs ?? [];
+  const partnerSets = session?.partner?.setLogs ?? [];
+  const partnerCompleted = partnerSets.filter((s) => s?.completed).length;
+  const partnerRest = nowMs > 0
+    ? restRemainingSec(session?.partner?.restStartedAt, session?.partner?.restDurationSec, nowMs)
+    : 0;
+  const ownRest = nowMs > 0
+    ? restRemainingSec(session?.restStartedAt, session?.restDurationSec, nowMs)
+    : 0;
   const exerciseGroups = React.useMemo(() => {
     const map = new Map<string, { name: string; weightType: string; sets: SetLog[] }>();
     for (const s of setLogs) {
@@ -117,8 +139,9 @@ export default function ActiveSessionScreen() {
           reps: set.reps,
         },
       });
-      if (!set.completed) startRestTimer();
-      refetch();
+      // startRestTimer re-reads the row itself, so only the un-complete path refetches here.
+      if (!set.completed) await startRestTimer();
+      else refetch();
     } catch (e) {
       // silently fail
     }
@@ -226,10 +249,10 @@ export default function ActiveSessionScreen() {
       </View>
 
       {/* Rest timer overlay */}
-      {showRestTimer && (
+      {ownRest > 0 && (
         <View style={styles.restTimerBar}>
           <Ionicons name="timer" size={18} color="#fff" />
-          <Text style={styles.restTimerText}>Rest: {restTime}s</Text>
+          <Text style={styles.restTimerText}>Rest: {formatRestClock(ownRest)}</Text>
           <Pressable onPress={skipRest} hitSlop={8}>
             <Text style={styles.skipText}>Skip</Text>
           </Pressable>
@@ -241,6 +264,37 @@ export default function ActiveSessionScreen() {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
+        {session?.partner && (
+          <View style={styles.partnerPanel} testID="partner-panel">
+            <View style={styles.partnerHeader}>
+              <Text style={styles.partnerName} numberOfLines={1}>
+                {session.partner.name}
+              </Text>
+              <View style={styles.partnerHeaderRight}>
+                {session.partner.restStartedAt && (
+                  <Text style={styles.partnerRest}>
+                    {partnerRest > 0 ? formatRestClock(partnerRest) : 'Resting'}
+                  </Text>
+                )}
+                <Text style={styles.partnerProgress}>
+                  {partnerCompleted}/{partnerSets.length} sets
+                </Text>
+              </View>
+            </View>
+            {partnerSets.map((s) => (
+              <View key={s.id} style={styles.partnerSetRow}>
+                <Text style={styles.partnerSetNumber}>{s?.setNumber ?? 0}</Text>
+                <Text style={styles.partnerSetValue}>{s?.weight ?? 0}</Text>
+                <Text style={styles.partnerSetUnit}>lb ×</Text>
+                <Text style={styles.partnerSetValue}>{s?.reps ?? 0}</Text>
+                <View style={[styles.partnerCheck, s?.completed && styles.partnerCheckDone]}>
+                  {s?.completed && <Ionicons name="checkmark" size={14} color={Colors.onPrimary} />}
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
         {exerciseGroups.map(([exId, group]) => (
           <View key={exId} style={styles.exerciseSection}>
             <View style={styles.exerciseHeader}>
@@ -407,6 +461,37 @@ const styles = StyleSheet.create({
   restTimerText: { flex: 1, fontSize: 16, fontFamily: Fonts.monoBold, color: '#fff' },
   skipText: { fontSize: 14, fontFamily: Fonts.bodySemiBold, color: '#fff', fontWeight: '600' },
   scrollContent: { paddingHorizontal: Spacing.md, paddingBottom: 120 },
+  partnerPanel: {
+    backgroundColor: Colors.dark.card,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+  },
+  partnerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.sm,
+  },
+  partnerName: { flex: 1, fontSize: 16, fontFamily: Fonts.display, color: Colors.dark.foreground },
+  partnerHeaderRight: { alignItems: 'flex-end' },
+  partnerRest: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.primary },
+  partnerProgress: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground },
+  partnerSetRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: 4 },
+  partnerSetNumber: { width: 24, fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground },
+  partnerSetValue: { fontSize: 14, fontFamily: Fonts.mono, color: Colors.dark.foreground },
+  partnerSetUnit: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground },
+  partnerCheck: {
+    width: 24,
+    height: 24,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.dark.muted,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  partnerCheckDone: { backgroundColor: Colors.primary },
   exerciseSection: {
     backgroundColor: Colors.dark.card,
     borderRadius: Radius.lg,
