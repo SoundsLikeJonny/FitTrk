@@ -17,6 +17,15 @@ export const usableBy = (userId: string, partnerId?: string | null) => ({
 
 export const notFound = () => NextResponse.json({ error: 'Not found' }, { status: 404 })
 
+/**
+ * True when a Prisma write failed on a foreign-key constraint. A reference count guards the common
+ * case; this catches a reference that lands between the count and the delete, so the caller gets a
+ * 409 instead of a 500.
+ */
+export function isForeignKeyViolation(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === 'P2003'
+}
+
 /** Where a food or exercise row came from, from the caller's point of view. */
 export type { LibraryOwner } from '@/lib/library-owner'
 
@@ -28,12 +37,6 @@ export function libraryOwner(row: { userId: string | null }, userId: string): Li
   if (row.userId === null) return 'starter'
   return row.userId === userId ? 'mine' : 'partner'
 }
-
-export const sharedReadOnly = (kind: 'food' | 'exercise') =>
-  NextResponse.json(
-    { error: `Shared starter ${kind === 'food' ? 'foods' : 'exercises'} can't be edited or deleted. Add your own instead.` },
-    { status: 403 }
-  )
 
 /** The caller's write access to one library row, resolved once per request. */
 export type WriteAccess = { partnerId: string | null; canWritePartner: boolean }
@@ -79,7 +82,7 @@ export function writeGuard(
   access?: WriteAccess
 ): NextResponse | null {
   if (!row) return notFound()
-  if (row.userId === null) return sharedReadOnly(kind)
+  if (row.userId === null) return null
   if (row.userId === userId) return null
   if (access && access.partnerId === row.userId) {
     return access.canWritePartner ? null : partnerReadOnly(kind)

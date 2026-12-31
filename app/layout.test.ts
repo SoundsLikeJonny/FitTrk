@@ -49,7 +49,7 @@ describe('RootLayout — source', () => {
   })
 
   it('still catches a task identifier in a comment', () => {
-    expect('// T30 R11 pins the cap.').toMatch(TASK_ID_PATTERN)
+    expect('// T34 R11 pins the cap.').toMatch(TASK_ID_PATTERN)
   })
 
   it('does not read a time literal as a task identifier', () => {

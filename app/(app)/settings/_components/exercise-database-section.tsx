@@ -86,7 +86,7 @@ export function ExerciseDatabaseSection() {
   useEffect(() => { fetchPartnership() }, [fetchPartnership])
 
   const editable = (owner: LibraryOwner) =>
-    owner === 'mine' || (owner === 'partner' && partnerRowsEditable(partnership))
+    owner === 'starter' || owner === 'mine' || (owner === 'partner' && partnerRowsEditable(partnership))
 
   const toPayload = () => ({
     name: form.name.trim(),

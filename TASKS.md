@@ -209,7 +209,7 @@
 - **Node on `PATH`.** Every row prefixes npm commands with
   `export PATH=/home/jonev/.local/node/bin:$PATH`.
 - **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
-  beyond `app/api/scan-label/route.ts(16,27)`, and `npx eslint -c eslint.ssr.config.mjs` on the
+  beyond `app/api/scan-label/route.ts(20,27)`, and `npx eslint -c eslint.ssr.config.mjs` on the
   touched files.
 - **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
   test runner.
@@ -409,18 +409,132 @@ One task, no wave. `T28` has no dependency and no parallel peer. It runs alone.
   so a mobile-logged entry always takes the `typicalG` path. That is not a second task.
 - **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
 
+## Run 20261230-issue-45-macro-target-wrap
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T30 | Mobile macro target line: the `/ 165g (min 116g)` line in `mobile/app/tabs/index.tsx` stops wrapping mid-token on a 360dp slab phone, through a pure formatter added to `mobile/src/utils/format.ts` and a root vitest test `lib/format.mobile.test.ts` that pins it — `mobile-only`, the web `MacroBar` renders one line with the width for it and issue #45 carries the `Platform: Mobile Only` label | - | done | [T30](.agents/specs/T30.md) |
+
+Evidence: `npx vitest run lib/format.mobile.test.ts` gives `Test Files 1 passed (1)` and
+`Tests 14 passed (14)`; the full `npx vitest run` gives `Test Files 45 passed (45)` and
+`Tests 742 passed (742)` against a measured baseline of 44 files / 728 tests on this checkout;
+`cd mobile && npx tsc --noEmit` exits 0 with no output; `npx tsc --noEmit` shows only the two
+pre-existing `FormData.get` errors on `app/api/scan-label/route.ts`, unchanged from `main`;
+`npx eslint -c eslint.ssr.config.mjs lib/format.mobile.test.ts mobile/src/utils/format.ts` exits 0,
+and on `mobile/app/tabs/index.tsx` it reports the one pre-existing
+`ssr/no-impure-values-in-render` error at the `new Date()` in `todayStr`, unchanged from `main`.
+AC9 to AC13 are not verified: no rendered surface was opened, so the owner must run the six manual
+steps in spec section 8. PR https://github.com/SoundsLikeJonny/FitTrk/pull/48.
+
+Review fix: the three `macroBarWrap` bars now align, because `styles.macroTarget` reserves two lines
+through `lineHeight: 16` and `minHeight: 32`. Re-run after the fix: `npx vitest run` gives
+`Test Files 45 passed (45)` and `Tests 742 passed (742)`; `npx vitest run lib/format.mobile.test.ts`
+gives `Test Files 1 passed (1)` and `Tests 14 passed (14)`; `cd mobile && npx tsc --noEmit` exits 0
+with no output; `npx tsc --noEmit` shows only the two pre-existing `FormData.get` errors at
+`app/api/scan-label/route.ts(20,27)` and `(22,32)`, and that file is unchanged from `main`; the SSR
+eslint run reports exactly one error, the pre-existing `ssr/no-impure-values-in-render` at
+`mobile/app/tabs/index.tsx:142:42`, so it exits 1. No rendered surface was opened for this fix
+either.
+
+Renumbered from `T28` to `T30` on merge: PR #47 landed `T28` on `main` for the mobile food entry
+edit, and PR #49 landed `T29` for the mobile active-workout banner tap. This row keeps its own spec
+at `.agents/specs/T30.md`.
+
+Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/45. Branch: `fix/t28-mobile-macro-target-wrap`.
+Acceptance: `npx vitest run` green with the new test, `cd mobile && npx tsc --noEmit` clean,
+`npx tsc --noEmit` shows only the pre-existing `scan-label` error, SSR eslint exit 0 on the touched
+files, a PR open to `main`, and a comment on issue #45 with the evidence and the PR link.
+## Run 20261230-library-edit
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T31 | Shared starter library rows become editable and deletable in place: `writeGuard` stops returning 403 for `userId: null`, both `[id]` routes return 409 on a referenced delete, web `foods-view`, `exercise-database-section` and `food-database-section` show Edit/Delete on `starter` rows, mobile `foods.tsx` gates on `owner` instead of `isCustom`, `openapi.json` and the regenerated client follow — both surfaces for foods, `web-only` for the exercise library because `mobile/` has no exercise library screen (`useListExercises` has no caller). The mobile copy of `partnerRowsEditable` has no pinning test because `mobile/` has no runner; T32 adds one | - | done | [T31](.agents/specs/T31.md) |
+| T32 | Mobile exercise library screen with add, edit and delete, calling the `T31` contract through the generated client — `mobile-only`, the web editor already exists in `app/(app)/settings/_components/exercise-database-section.tsx` | T31 | todo | `.agents/specs/T32.md` |
+
+### Order
+
+- **Wave 1 — serial:** `T31` runs alone. It changes `lib/ownership.ts`, both `[id]` routes, three web
+  components, `mobile/app/tabs/foods.tsx` and `openapi.json`.
+- **Wave 2 — serial:** `T32` runs alone, after T31 is `done`. It needs T31's contract and the
+  regenerated client. Only T32 touches `mobile/app/tabs/_layout.tsx`, so the two rows never run in
+  parallel.
+
+### Evidence
+
+- Branch `fix/t29-shared-library-editable`, PR [#50](https://github.com/SoundsLikeJonny/FitTrk/pull/50) open against `main`.
+- `npx vitest run` → 44 files / 740 tests passed, exit 0.
+- `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` → only the two pre-existing `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors.
+- `npx eslint -c eslint.ssr.config.mjs` on the six touched files → exit 0.
+- `cd mobile && npx tsc --noEmit` → exit 0.
+- Manual check not run: no device, no emulator, and no browser page opened. Recorded in the PR body.
+
+### Build steps carried by each row
+
+- **Schema.** No row changes `prisma/schema.prisma`. No row runs `prisma generate` or
+  `prisma db push`. No row needs `--accept-data-loss`, and no row adds it back to `vercel.json`.
+- **`openapi.json`.** Only `T31` changes it. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts(20,27)`, and `npx eslint -c eslint.ssr.config.mjs` on the
+  touched files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** Every row states that its surface was not visually verified unless someone
+  opened it.
+- **One task per branch and PR.** No row pushes to `main`. Every row opens a PR and stops.
+## Run 20261230-185638-issue-54-mobile-auto-update
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T33 | Mobile in-app update check: `mobile/src/utils/appUpdate.ts` picks the highest `build-<n>` release from `GET /repos/SoundsLikeJonny/FitTrk/releases`, compares it with the build number baked in at build time through `EXPO_PUBLIC_APP_BUILD`, and `mobile/app/tabs/settings.tsx` shows an update row that opens the APK asset URL in the browser — `mobile-only`, the web app deploys on merge and has no APK to update (AGENTS.md section 9) | - | done | [T33](.agents/specs/T33.md) |
+
+**Evidence.** PR [#55](https://github.com/SoundsLikeJonny/FitTrk/pull/55), branch
+`feat/t29-mobile-auto-update`, commit `9fac231`. Acceptance command run 2026-12-30:
+`npx vitest run lib/app-update.test.ts` 24 passed; `npx vitest run` 45 files / 752 tests passed;
+`npx tsc --noEmit 2>&1 | grep -v '^mobile/'` only the two pre-existing
+`app/api/scan-label/route.ts(20,27)` and `(22,32)` errors; `cd mobile && npx tsc --noEmit` exit 0;
+`npx eslint -c eslint.ssr.config.mjs mobile/src/utils/appUpdate.ts mobile/app/tabs/settings.tsx`
+exit 0. Manual checks M1 to M8 are **not** run: `mobile/` has no test runner and no device was
+attached, so no mobile screen state is verified.
+
+### Order
+
+One task, no wave. `T33` has no dependency and no parallel peer. It runs alone.
+
+Renumbered from `T29` to `T33` on rebase: `main` landed `T29` for the mobile active-workout
+banner tap (PR #49), `T30` for the mobile macro target line (PR #48), `T31` for the shared starter
+library (PR #50) and `T32` for the mobile exercise library. This row keeps its own spec at
+`.agents/specs/T33.md`.
+
+### Build steps carried by this row
+
+- **Schema.** `T33` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T33` does not change it. It does not run `npx orval`.
+  `mobile/src/api/generated/**` stays untouched.
+- **Node on `PATH`.** The row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+
 ## Run 20261230-keyboard-occlusion
 
 Issue https://github.com/SoundsLikeJonny/FitTrk/issues/53, labels `Platform: Mobile And Web`, `Bug`.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T30 | Keyboard occlusion on both surfaces: the web viewport export gains `interactive-widget=resizes-content` and `viewport-fit=cover`, the fixed add-food sheet and the search lists scroll the focused field into view, and the mobile screens gain `keyboardShouldPersistTaps` and `automaticallyAdjustKeyboardInsets` plus `android.softwareKeyboardLayoutMode` in `mobile/app.json`, and `mobile/app/tabs/settings.tsx` gains `keyboardShouldPersistTaps` on its `ScrollView` at `:261` because it did not carry the prop — both surfaces, one task, per rule 17 | - | done | [T30](.agents/specs/T30.md) |
+| T34 | Keyboard occlusion on both surfaces: the web viewport export gains `interactive-widget=resizes-content` and `viewport-fit=cover`, the fixed add-food sheet and the search lists scroll the focused field into view, and the mobile screens gain `keyboardShouldPersistTaps` and `automaticallyAdjustKeyboardInsets` plus `android.softwareKeyboardLayoutMode` in `mobile/app.json`, and `mobile/app/tabs/settings.tsx` gains `keyboardShouldPersistTaps` on its `ScrollView` at `:261` because it did not carry the prop — both surfaces, one task, per rule 17 | - | done | [T34](.agents/specs/T34.md) |
 
 ### Order
 
-One task, no wave. `T30` is a single task and it owns both surfaces, so no wave split is possible.
+One task, no wave. `T34` is a single task and it owns both surfaces, so no wave split is possible.
 It runs on one branch `fix/t30-keyboard-occlusion` and opens one PR to `main`. The owner merges.
+
+Renumbered from `T30` to `T34` on the merge of `main`: `main` landed `T30` for the mobile macro
+target line (PR #48) while this branch was open. This row keeps its own spec at
+`.agents/specs/T34.md`; the branch name and PR number are unchanged.
 
 ### Evidence
 

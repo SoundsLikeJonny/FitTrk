@@ -13,6 +13,7 @@ import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { CoopBadge } from '@/src/components/CoopBadge';
 import { EditEntrySheet } from '@/src/components/EditEntrySheet';
 import { calcEntryMacros, calcDayTotals, calcTargets } from '@/src/utils/macros';
+import { formatMacroTarget } from '@/src/utils/format';
 import { MACROS, type MacroInfo } from '@/src/types';
 
 const TARGET_KEY = { protein: 'proteinTarget', carbs: 'carbTarget', fat: 'fatMin' } as const;
@@ -205,7 +206,7 @@ export default function TodayScreen() {
                       {value}g
                     </Text>
                     <Text style={styles.macroTarget}>
-                      / {target}g{min > 0 ? ` (min ${Math.round(min)}g)` : ''}
+                      {formatMacroTarget(target, min)}
                     </Text>
                     <View
                       style={styles.macroBarWrap}
@@ -326,7 +327,8 @@ const styles = StyleSheet.create({
   macroItem: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
   macroLabel: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginBottom: 4 },
   macroValue: { fontSize: 18, fontFamily: Fonts.monoBold },
-  macroTarget: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground, marginBottom: 6 },
+  // Two reserved lines keep the three bars on one line: protein renders a minimum, carbs and fat do not.
+  macroTarget: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground, marginBottom: 6, lineHeight: 16, minHeight: 32 },
   macroBarWrap: { width: '100%' },
   macroBar: {
     width: '100%',

@@ -2857,6 +2857,9 @@ export const getScanLabelUrl = () => {
 export const scanLabel = async (scanLabelBody: ScanLabelBody, options?: RequestInit): Promise<string> => {
     const formData = new FormData();
 formData.append(`image`, scanLabelBody.image);
+if(scanLabelBody.frontImage !== undefined) {
+ formData.append(`frontImage`, scanLabelBody.frontImage);
+ }
 
   return customFetch<string>(getScanLabelUrl(),
   {

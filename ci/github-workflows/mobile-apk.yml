@@ -33,6 +33,8 @@ env:
   # Backend the app talks to (inlined into the JS bundle at build time).
   # Override with a repository variable named EXPO_PUBLIC_API_URL (Settings → Variables).
   EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || 'https://fit-trk.vercel.app' }}
+  # Build number the app compares against the newest build-<n> release tag (inlined at build time).
+  EXPO_PUBLIC_APP_BUILD: ${{ github.run_number }}
   # Yarn 4 enables --immutable automatically on CI; keep it, mobile/yarn.lock is committed.
   YARN_ENABLE_GLOBAL_CACHE: "false"
 

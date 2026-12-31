@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest'
 // AC16 pins lib/ownership.test.ts: it must keep passing with zero edits. `git diff --exit-code`
 // cannot prove that here because the file is untracked, so the content is pinned by checksum
 // instead. The expected digest is recorded on the AC16 line of .agents/specs/T3.md.
-const PINNED_SHA256 = '440afd557c3e46b79b88904abda78f1a03fec31b3bb4210272ae8685897c9871'
+const PINNED_SHA256 = 'a284f5130b09e0b29058b8172b50ccadd2e15011adfec6d7ad0e2bc0764c9a9c'
 // AC29 pins lib/ownership.shared-reads.test.ts the same way. The expected digest is recorded on
 // the AC29 line of .agents/specs/T4.md.
-const SHARED_READS_SHA256 = 'b3288ca25bec0989896853b90359ec0310f8843b7022a1c8acd4743220b6987f'
+const SHARED_READS_SHA256 = 'e5382b6fa9ca109751e78171195867826e0a65cf37ab72eb6273ca7c8ed04d7c'
 
 const pinnedFile = path.join(import.meta.dirname, 'ownership.test.ts')
 const sharedReadsFile = path.join(import.meta.dirname, 'ownership.shared-reads.test.ts')

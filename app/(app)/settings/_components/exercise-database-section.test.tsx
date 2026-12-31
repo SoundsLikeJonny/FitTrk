@@ -61,6 +61,7 @@ function stubFetch(partnershipBody: unknown) {
     if (url === '/api/partner') return ok({ partnership: partnershipBody })
     if (url === '/api/exercises') {
       return ok([
+        exercise(),
         exercise({ id: 'e2', name: 'My Curl', isCustom: true, userId: 'u1', owner: 'mine' }),
         exercise({ id: 'e3', name: "Wife's Row", isCustom: true, userId: 'u2', owner: 'partner' }),
       ])
@@ -76,6 +77,7 @@ function stubFetchWithFailingPartnership() {
     if (url === '/api/partner') throw new TypeError('Failed to fetch')
     if (url === '/api/exercises') {
       return ok([
+        exercise(),
         exercise({ id: 'e2', name: 'My Curl', isCustom: true, userId: 'u1', owner: 'mine' }),
         exercise({ id: 'e3', name: "Wife's Row", isCustom: true, userId: 'u2', owner: 'partner' }),
       ])
@@ -108,8 +110,8 @@ describe('ExerciseDatabaseSection — owner badges', () => {
 
     expect(await screen.findByText("Wife's Row")).toBeInTheDocument()
     expect(screen.getByText('Partner')).toBeInTheDocument()
-    expect(screen.getAllByTitle('Edit')).toHaveLength(1)
-    expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+    expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
   })
 
   it('keeps both controls on the caller own row', async () => {
@@ -117,8 +119,17 @@ describe('ExerciseDatabaseSection — owner badges', () => {
 
     expect(await screen.findByText('My Curl')).toBeInTheDocument()
     expect(screen.getByText('Custom')).toBeInTheDocument()
-    expect(screen.getAllByTitle('Edit')).toHaveLength(1)
-    expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+    expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
+  })
+
+  it('badges a starter row as DB and shows both controls', async () => {
+    render(<ExerciseDatabaseSection />)
+
+    expect(await screen.findByText('Bench Press')).toBeInTheDocument()
+    expect(screen.getByText('DB')).toBeInTheDocument()
+    expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
   })
 })
 
@@ -129,8 +140,8 @@ describe('ExerciseDatabaseSection — partner rows are editable when the flag pe
     render(<ExerciseDatabaseSection />)
 
     expect(await screen.findByText("Wife's Row")).toBeInTheDocument()
-    await waitFor(() => expect(screen.getAllByTitle('Edit')).toHaveLength(2))
-    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
+    await waitFor(() => expect(screen.getAllByTitle('Edit')).toHaveLength(3))
+    expect(screen.getAllByTitle('Delete')).toHaveLength(3)
   })
 
   it('hides both on the partner row when the flag is false', async () => {
@@ -142,8 +153,8 @@ describe('ExerciseDatabaseSection — partner rows are editable when the flag pe
     await waitFor(() =>
       expect(container.querySelector('[data-partnership-loaded="true"]')).not.toBeNull()
     )
-    expect(screen.getAllByTitle('Edit')).toHaveLength(1)
-    expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+    expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
   })
 })
 
@@ -164,8 +175,8 @@ describe('ExerciseDatabaseSection — a failing partnership request stays fail-c
       await new Promise(resolve => setTimeout(resolve, 0))
 
       expect(unhandled).toHaveLength(0)
-      expect(screen.getAllByTitle('Edit')).toHaveLength(1)
-      expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+      expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+      expect(screen.getAllByTitle('Delete')).toHaveLength(2)
     } finally {
       process.off('unhandledRejection', onUnhandled)
     }
