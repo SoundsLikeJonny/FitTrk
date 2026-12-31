@@ -639,3 +639,52 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
   caught it.
 - **Not verified.** No browser and no device were available, so no surface was opened. The five
   manual checks in the PR body stay manual.
+
+## Run 20261230-issue-51-mobile-scan
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/51, labels `Platform: Mobile Only` and `Bug`.
+No branch and no PR exist. `T35` is taken and `done`, so the next free id is `T36`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T36 | Mobile food scan screen: `mobile/app/scan.tsx` captures a label photo and an optional front photo with `expo-image-picker` (`~17.0.10`). It posts both parts to `POST /api/scan-label` through `customFetchStream`, because Hermes has no `ReadableStream`. It stages the result in an editable form before `useCreateFood`. This row is `mobile-only`. The web scan screen already ships at `app/scan/_components/scan-view.tsx`, and issue #51 carries the `Platform: Mobile Only` label. This row supersedes the T27 `web-only` marker for the scan feature. `mobile/MOBILE_PLAN.md:168` recorded food scanning as out of scope, and issue #51 reopens that scope | - | todo | `.agents/specs/T36.md` |
+
+### Order
+
+- **Wave 1 — serial:** `T32` runs alone. It is `todo` with `Deps` `T31`, and `T31` is `done`.
+- **Wave 2 — serial:** `T36` runs after `T32` is `done`. Both rows edit `mobile/app/_layout.tsx` and
+  `mobile/app.json`, so the two rows never run in parallel.
+- **Branch** `feat/t36-mobile-scan`, PR to `main`. The owner merges. No push to `main`.
+
+### Build steps carried by this row
+
+- **Schema.** `T36` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T36` does not change it. The `frontImage` part is already documented at
+  `openapi.json:2534`, and `mobile/src/api/generated/api.ts:3020` already exports `useScanLabel`. If
+  the spec changes a request or response shape, it carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts(20,27)` and `(22,32)`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
+- **Secrets.** `ABACUSAI_API_KEY` stays server-side in `app/api/scan-label/route.ts:13`. No mobile
+  file reads it.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+### Acceptance criteria
+
+- **Mobile.** A label photo and an optional front photo reach `POST /api/scan-label`, the streamed
+  result fills the editable form, and Save writes one food through `useCreateFood`. The checker
+  names the device or emulator and the screen it opened.
+- **Web.** `app/scan/_components/scan-view.tsx` is unchanged and its existing behaviour still holds.
+  `T36` is `mobile-only`, so the web surface carries a regression check only.
