@@ -72,6 +72,7 @@ export function ScanView() {
   const [progress, setProgress] = useState(0)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [duplicates, setDuplicates] = useState<any[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
   const frontInputRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
@@ -145,7 +146,7 @@ export function ScanView() {
     setScanning(false)
   }
 
-  const addToDatabase = async () => {
+  const addToDatabase = async (force = false) => {
     const found = validate(form)
     setErrors(found)
     if (Object.keys(found).length > 0) return
@@ -159,9 +160,14 @@ export function ScanView() {
         fatG: Number(form.fatG),
         carbG: Number(form.carbG),
         typicalG: Number(form.typicalG),
+        force,
       }),
     })
     if (res.ok) { toast.success('Added to food database!'); router.push('/today') }
+    else if (res.status === 409) {
+      const data = await res.json().catch(() => ({}))
+      setDuplicates(data?.foods ?? [])
+    }
     else {
       const data = await res.json().catch(() => ({}))
       toast.error(data?.error ?? 'Failed to add')
@@ -244,9 +250,20 @@ export function ScanView() {
                   </label>
                 ))}
               </div>
-              <button onClick={addToDatabase} className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2">
+              <button onClick={() => addToDatabase()} className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2">
                 <Check className="w-4 h-4" /> Add to Food Database
               </button>
+              {duplicates.length > 0 && (
+                <div className="rounded-xl border border-border p-3 space-y-2">
+                  <p className="text-sm text-muted-foreground">A food with this name already exists.</p>
+                  {duplicates.map((food: any) => (
+                    <p key={food.id} className="text-sm font-medium">{food.name}</p>
+                  ))}
+                  <button onClick={() => addToDatabase(true)} className="w-full rounded-lg bg-secondary text-secondary-foreground py-2 text-sm font-medium">
+                    Add anyway
+                  </button>
+                </div>
+              )}
               <button onClick={scanAnother} className="w-full text-sm text-muted-foreground hover:underline">Scan another</button>
             </div>
           )}

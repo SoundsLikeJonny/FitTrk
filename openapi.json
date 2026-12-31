@@ -179,6 +179,10 @@
                     "items": {
                       "type": "number"
                     }
+                  },
+                  "force": {
+                    "type": "boolean",
+                    "description": "Set true to skip the duplicate-name check"
                   }
                 },
                 "required": [
@@ -373,6 +377,10 @@
                     "items": {
                       "type": "number"
                     }
+                  },
+                  "force": {
+                    "type": "boolean",
+                    "description": "Set true to skip the duplicate-name check"
                   }
                 }
               }
@@ -1357,6 +1365,110 @@
         }
       }
     },
+    "/api/partner/remove": {
+      "post": {
+        "operationId": "removePartner",
+        "summary": "Remove an accepted partner or cancel an outgoing invite",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "partnership": {
+                      "nullable": true,
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/PartnerState"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "partnership"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "partnerId required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is the invited user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to remove",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "partnerId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "partnerId"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/weight-log": {
       "get": {
         "operationId": "listWeightLogs",
@@ -1523,6 +1635,12 @@
                 "restSeconds": {
                   "type": "integer"
                 },
+                "defaultSets": {
+                  "type": "integer"
+                },
+                "defaultReps": {
+                  "type": "integer"
+                },
                 "owner": {
                   "type": "string",
                   "enum": ["starter", "mine", "partner"]
@@ -1592,6 +1710,12 @@
                     "type": "string"
                   },
                   "restSeconds": {
+                    "type": "integer"
+                  },
+                  "defaultSets": {
+                    "type": "integer"
+                  },
+                  "defaultReps": {
                     "type": "integer"
                   }
                 },
@@ -1687,6 +1811,12 @@
                     "type": "string"
                   },
                   "restSeconds": {
+                    "type": "integer"
+                  },
+                  "defaultSets": {
+                    "type": "integer"
+                  },
+                  "defaultReps": {
                     "type": "integer"
                   }
                 }
@@ -2583,6 +2713,45 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds until the current 60-minute window ends. The value is 1 or more.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3309,6 +3478,14 @@
           "restSeconds": {
             "type": "integer"
           },
+          "defaultSets": {
+            "type": "integer",
+            "default": 3
+          },
+          "defaultReps": {
+            "type": "integer",
+            "default": 10
+          },
           "owner": {
             "type": "string",
             "enum": ["starter", "mine", "partner"]
@@ -3321,7 +3498,9 @@
           "category",
           "weightType",
           "isCustom",
-          "restSeconds"
+          "restSeconds",
+          "defaultSets",
+          "defaultReps"
         ]
       },
       "TemplateExercise": {
@@ -3536,7 +3715,11 @@
             "type": "object",
             "properties": {
               "template": {
-                "$ref": "#/components/schemas/WorkoutTemplateBase",
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/WorkoutTemplateBase"
+                  }
+                ],
                 "nullable": true
               }
             }

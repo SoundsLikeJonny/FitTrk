@@ -183,6 +183,14 @@ function suggestedStrip() {
   return el
 }
 
+// The entry list container holds no text when the log is empty, so the empty-log case anchors on
+// the container itself rather than on a row.
+function entryList() {
+  const el = document.querySelector('.space-y-2.mb-4')
+  if (!(el instanceof HTMLElement)) throw new Error('no entry list container')
+  return el
+}
+
 function logReads() {
   return fetchMock.mock.calls.filter(([input]) =>
     String(input).startsWith('/api/daily-log?date='),
@@ -629,7 +637,7 @@ describe('TodayView — no-partner degrade', () => {
 })
 
 describe('TodayView — suggested strip', () => {
-  it('renders the suggested strip above the entry list with one control per food', async () => {
+  it('renders the suggested strip below the entry list and above Add Food', async () => {
     mockSuggested(suggestedFoods)
     render(<TodayView />)
 
@@ -640,7 +648,24 @@ describe('TodayView — suggested strip', () => {
 
     const loggedRow = screen.getByText('Chicken')
     expect(
-      strip.compareDocumentPosition(loggedRow) & Node.DOCUMENT_POSITION_FOLLOWING
+      strip.compareDocumentPosition(loggedRow) & Node.DOCUMENT_POSITION_PRECEDING
+    ).toBeTruthy()
+
+    const addFood = screen.getByRole('button', { name: /Add Food/ })
+    expect(
+      strip.compareDocumentPosition(addFood) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+  })
+
+  it('renders the strip after an empty entry list', async () => {
+    fetchMock.mockImplementation(dispatcher(null, { ...dailyLog, entries: [] }, suggestedFoods))
+    render(<TodayView />)
+
+    const strip = await waitFor(suggestedStrip)
+    const list = entryList()
+    expect(list.textContent).toBe('')
+    expect(
+      strip.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_PRECEDING
     ).toBeTruthy()
   })
 

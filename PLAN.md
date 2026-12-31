@@ -620,6 +620,81 @@ and the mobile Foods screen use `localDateStr()` for today.
 - A hand edit to `mobile/src/api/generated/**`.
 - The `amountG` gap in `mobile/app/food-picker.tsx:52-57`. Recorded, not fixed.
 
+## Phase 22 — T32 mobile exercise library
+
+### 1. Request
+
+The `T31` row leaves the exercise library on the web surface only. The Expo app must list, add, edit
+and delete an exercise through the `T31` contract. The row is `mobile-only`, because the web editor
+already ships at `app/(app)/settings/_components/exercise-database-section.tsx`. Scope is confirmed,
+and this run does not re-open it.
+
+### 2. Current state
+
+- `mobile/app/tabs/_layout.tsx` registers four screens: `index`, `workouts`, `history` and
+  `settings`. No exercise screen exists.
+- `useListExercises` at `mobile/src/api/generated/api.ts:1513` has no caller. `useCreateExercise`,
+  `useUpdateExercise` and `useDeleteExercise` have no caller either.
+- `mobile/app/tabs/foods.tsx:18-25` holds a local copy of `partnerRowsEditable`. `lib/partner.ts:47`
+  holds the web copy. No test pins the two together.
+- `openapi.json` omits `defaultSets` and `defaultReps` from the `Exercise` schema, while
+  `prisma/schema.prisma:80-81` carries both columns and `app/api/exercises/[id]/route.ts:26-27`
+  writes both.
+- `mobile/` has no test runner, so no mobile screen state is covered by a test.
+
+### 3. Approach
+
+One row, `T32`. Two pure modules hold the logic. `mobile/src/utils/libraryAccess.ts` holds the moved
+gate. `mobile/src/utils/exerciseForm.ts` holds the form state, the payload mapping, the badge label
+and the editable allowlist. Neither module imports `react-native`.
+
+`mobile/app/tabs/exercises.tsx` renders a `FlatList` with a search box, a body-part chip row and one
+modal for add and edit. `mobile/app/tabs/_layout.tsx` registers the fifth tab.
+
+Two root vitest files pin the logic. `lib/library-access.test.ts` runs the mobile gate and the
+`lib/partner.ts` gate over one fixture set. `lib/exercise-form.test.ts` pins the mapping and the
+allowlist.
+
+`openapi.json` gains `defaultSets` and `defaultReps`, and `npx orval` regenerates three schema files.
+
+Rejected: a screen inside Settings. The owner settled a fifth tab on 2026-12-30. Rejected: a schema
+change. Both columns already exist. Rejected: a new native dependency. `react-native-paper` and
+`Pressable` already cover the form and the chips.
+
+### 4. Risks
+
+- **Five tabs on a 360dp screen.** The bar is `height: 64 + insets.bottom` at
+  `mobile/app/tabs/_layout.tsx:30`, so a fifth label can clip. Mitigation: manual check M1 records
+  the result, and a clipped label needs an owner decision outside this task.
+- **No device and no emulator.** Mitigation: the row records M1 to M7 as unrun and claims no screen
+  state.
+- **`mobile/src/api/generated/**` is system-managed.** Mitigation: only `npx orval` writes that
+  tree, and no hand edit lands there.
+- **The `foods.tsx` gate move can change behavior.** Mitigation: `lib/library-access.test.ts` pins
+  the mobile copy to `lib/partner.ts` over one fixture set.
+- **`openapi.json` was outside the original row scope.** Mitigation: `.agents/specs/T32.md` section
+  5.5 records the amendment, and the row evidence names it.
+- **The `foods` `Tabs.Screen` entry is a scope addition.** `mobile/app/tabs/_layout.tsx` adds a
+  `foods` entry with `href: null`, because expo-router rendered the undeclared route as a sixth tab.
+  `.agents/specs/T32.md` section 10 item 7 excludes that entry. Mitigation: the owner approved the
+  addition, and the row evidence records it.
+- **Ambiguity — the tab label and the icon.** The request names no label. **Interpretation chosen:**
+  the label `Exercises` and the `Ionicons` icon `library`, recorded in `.agents/specs/T32.md` R13.
+- **Ambiguity — the heading text.** `.agents/specs/T32.md` R18 names the heading with the trailing
+  word `screen`. This entry uses the wording the close request carries. The difference is that one
+  word, and no fact changes.
+
+### 5. Out of scope
+
+- `prisma/schema.prisma`. No column, no `prisma generate` and no `prisma db push`.
+- A mobile test runner, a mobile CI job and a new Playwright suite.
+- The web exercise editor. It already ships.
+- A `Tabs.Screen` entry for `mobile/app/tabs/foods.tsx` beyond the `href: null` entry that hides the
+  undeclared route.
+- A new native dependency, including `@react-native-picker/picker` as a caller.
+- `vercel.json`, `--accept-data-loss` and the deploy command.
+
+
 ## Run 20261231-partner-daily-intake
 
 ### 1. Request
@@ -627,7 +702,7 @@ and the mobile Foods screen use `localDateStr()` for today.
 Jon wants a read-only view of his partner's daily intake on the Today page. `GET
 /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day.
 Both Today surfaces gain a `Mine | Partner` toggle. The toggle switches the macro totals and the
-entry list. Rule 17 makes the two surfaces one deliverable, so one task, `T36`, covers both. Scope
+entry list. Rule 17 makes the two surfaces one deliverable, so one task, `T43`, covers both. Scope
 is confirmed, and this run does not re-open it.
 
 ### 2. Current state
@@ -702,3 +777,275 @@ cover both.
 - Any edit to the system-managed files listed in AGENTS.md.
 - A mobile test runner or a mobile CI job.
 - The History and Stats pages.
+
+## Run 20261230-issue-51-mobile-scan
+
+### 1. Request
+
+Issue #51 "Taking photos of items is not available on mobile" carries the labels
+`Platform: Mobile Only` and `Bug`. It has no branch and no PR. The mobile app must capture a
+nutrition label photo and read the macros from it. The web app already does this. Scope is
+confirmed, and this run does not re-open it. This run writes the queue row only. It writes no spec
+and no product code.
+
+### 2. Current state
+
+- `app/scan/_components/scan-view.tsx` is the web scan screen. It holds `frontImage` state at `:68`,
+  builds the `FormData` at `:106`, appends `frontImage` at `:108`, and posts to `/api/scan-label` at
+  `:110`. The two file inputs sit at `:196` and `:220`, both with `capture="environment"`.
+- `app/api/scan-label/route.ts` starts with `export const dynamic = 'force-dynamic'` at `:1`. It
+  reads `ABACUSAI_API_KEY` at `:13` and returns 500 when the key is absent. It reads the `image`
+  part at `:20` and the `frontImage` part at `:22`. It streams SSE through a `ReadableStream` at
+  `:84`.
+- `openapi.json:2471` documents `/api/scan-label`. The multipart body carries `image` and
+  `frontImage` at `:2534`. `mobile/src/api/generated/api.ts:3020` exports `useScanLabel`, and that
+  hook goes through `customFetch`, which parses a body and cannot read a stream.
+- `mobile/src/api/customFetch.ts:145` exports `customFetchStream`, the XHR-based transport.
+  `mobile/package.json:33` lists `expo-camera` at `~17.0.10` and `:41` lists `expo-image-picker` at
+  `~17.0.10`. `mobile/app.json:46` lists `expo-router` and `expo-web-browser` in `plugins`, and
+  `:22` sets `android.softwareKeyboardLayoutMode` to `resize`.
+- `mobile/app/` holds 16 screens. None of them is a scan screen. `mobile/app/_layout.tsx` renders a
+  bare `Stack` with no `Screen` entries.
+- `TASKS.md:316` records `T27` as `done` with a `web-only` marker. That marker cites
+  `mobile/MOBILE_PLAN.md:168`, which lists "Food scanning (barcode/label camera)" as out of scope.
+- `TASKS.md:452` records `T32` as `todo` with `Deps` `T31`. `T31` is `done`.
+
+### 3. Approach
+
+One row, `T36`, with `Deps` `-`, status `todo` and spec `.agents/specs/T36.md`. The row is
+`mobile-only`. The web scan screen already ships, and issue #51 carries the `Platform: Mobile Only`
+label. The row records that it supersedes the `T27` `web-only` marker for the scan feature.
+
+**Build order: `T32` first, then `T36`.** Both rows edit `mobile/app/_layout.tsx` and
+`mobile/app.json`. `T32` is already `todo` with `Deps` `T31`, and `T31` is `done`, so `T32` is
+unblocked today. `T36` waits for `T32` to reach `done`. The two rows never run in parallel.
+
+Rejected: a `web-only` or both-surfaces row. The web screen exists, and the issue label names mobile
+only. Rejected: a second row for the web front-photo work. `T27` shipped it. Rejected: a new
+`openapi.json` path. The path and the `frontImage` part are already documented.
+
+### 4. Risks
+
+- **Two rows edit the same two mobile files.** `T32` and `T36` both touch `mobile/app/_layout.tsx`
+  and `mobile/app.json`. Mitigation: the Order section runs them serially, `T32` first. The
+  library-edit section also names `mobile/app/tabs/_layout.tsx` for the `T32` tab registration, so
+  the shared-file set is those two files plus `mobile/app.json`.
+- **`useScanLabel` cannot read a stream.** The generated hook calls `customFetch`, which parses a
+  body. Mitigation: the row names `customFetchStream` at `mobile/src/api/customFetch.ts:145`.
+- **`mobile/src/api/generated/**` is system-managed.** A hand edit there is a rule 5 breach.
+  Mitigation: the row does not change `openapi.json`, so it runs no orval and edits no generated
+  file.
+- **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit` plus
+  a named manual check.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+- **The `T27` marker stays in its own row.** `T27` is `done`, and this run does not change it.
+  Mitigation: `T36` carries the supersession sentence, and `T27` keeps its historical record.
+- **Ambiguity — the mobile capture control.** The issue names photos and no control.
+  **Interpretation chosen:** `expo-image-picker`, which is already a dependency at
+  `mobile/package.json:41`. `expo-camera` stays unused unless the spec needs a live preview.
+- **Ambiguity — the mobile screen route.** The issue names no route. **Interpretation chosen:**
+  `mobile/app/scan.tsx`, registered in `mobile/app/_layout.tsx`. If the owner wants the screen under
+  `mobile/app/tabs/`, only `T36` changes.
+- **Ambiguity — the `T27` marker.** The request says the marker is superseded for the scan feature
+  only. **Interpretation chosen:** the `T27` row text stays as written, and `T36` records the
+  supersession. No other `web-only` marker changes.
+
+### 5. Out of scope
+
+- A spec, a test, or product code. This run writes `TASKS.md` and `PLAN.md` only.
+- Any change to `prisma/schema.prisma`, `prisma generate`, `prisma db push` or
+  `--accept-data-loss`.
+- Any change to `openapi.json` or `mobile/src/api/generated/**`.
+- Any change to `vercel.json` or the deploy command.
+- Any edit to the system-managed files listed in AGENTS.md.
+- The web scan screen at `app/scan/_components/scan-view.tsx`. It ships.
+- A mobile test runner or a mobile CI job.
+- Any other row in `TASKS.md`. No row changes status in this run.
+
+## Run 20261230-233509-t37-scan-rate-limit
+
+### 1. Request
+
+Add one queue row, `T37`, for a per-user rate limit on `POST /api/scan-label`. The limit is keyed on
+`session.user.id` and counts attempts in a fixed 60-minute window. This run writes `TASKS.md` and
+`PLAN.md` only. It writes no spec, no test and no product code. The scope is confirmed and this run
+does not re-open it.
+
+### 2. Current state
+
+- `app/api/scan-label/route.ts:17` calls `auth()` and returns 401 at `:18`. The key check sits at
+  `:20` and returns 500 at `:22`. The `Content-Length` check sits at `:28` and returns 413 at `:30`.
+  `formData()` runs at `:33`. The provider call at `:71` sends `ABACUSAI_API_KEY` and spends credit.
+- `app/api/signup/route.ts:8` opens `POST` with no `auth()` call, so any caller can create an
+  account and then scan.
+- `prisma/schema.prisma:10` is the `User` model. It holds no rate-limit relation. The file holds no
+  `ScanRateLimit` model.
+- `app/scan/_components/scan-view.tsx:114` toasts `data?.error` when the response is not ok.
+- `mobile/src/utils/scan.ts:176` exports `scanErrorMessage`, which returns the body `error` field.
+- `lib/scan-rate-limit.ts` does not exist. `lib/` holds `scan.mobile.test.ts` and no rate-limit
+  module.
+- `TASKS.md` holds no `T37` row and no `T38` row. The last row is `T36` at `TASKS.md:650`.
+
+### 3. Approach
+
+One row, `T37`, with `depends on` `-`, status `todo` and spec `.agents/specs/T37.md`. The row is
+`web-only` for the code, because the limit is server-side and no screen changes. Parity is
+behavioural and both surfaces already carry it.
+
+Five decisions:
+
+1. **A Postgres model, not an in-memory `Map`.** A `Map` loses its counts on every cold start and on
+   every one of the two deployments. A `ScanRateLimit` row survives both. Rejected: an in-memory
+   `Map`, because it does not hold a count across instances.
+2. **A fixed 60-minute window and quota 30.** A fixed window needs one row per user per hour and one
+   `@@unique([userId, windowStart])` key. A sliding window needs a row per attempt and a wider read.
+   Rejected: a sliding window, because it costs more rows for the same protection.
+3. **The check runs before `formData()`.** The route returns 429 after `auth()` and the
+   `ABACUSAI_API_KEY` check, and before the `Content-Length` 413 at `:30` and `formData()` at `:33`.
+   A limited caller then spends no body copy and no provider credit. Rejected: a check after
+   `formData()`, because the body is already buffered at that point.
+4. **The prune runs on `count === 1`.** The first attempt in a fresh window deletes rows older than
+   two windows. That keeps the table small with no cron and no scheduled job. Rejected: a cron,
+   because the free hosting tier carries no scheduler here.
+5. **One `upsert` with `count: { increment: 1 }`.** The increment and the read are one statement, so
+   two parallel scans cannot both read the same count. The decision uses the returned count.
+   Rejected: a `findUnique` then an `update`, because that pair races.
+
+### 4. Risks
+
+- **The `User` model needs a back-relation.** A cascade delete needs a relation field on `User` at
+  `prisma/schema.prisma:10`. Mitigation: the row names the cascade, and the change is additive.
+- **`prisma db push` runs on every deploy.** A wrong relation can fail the build. Mitigation: the
+  change adds one model and one relation field, drops no column, and needs no
+  `--accept-data-loss`.
+- **The 429 body is a new response shape.** `openapi.json` does not carry it yet. Mitigation: both
+  clients already read `error` from the body, and the row pins that with a new 429 test. The
+  contract entry is a `T38` dependency.
+- **`T38` is absent from `main`.** Mitigation: this run does not add its row, and the row text
+  records the dependency.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+- **Ambiguity — the quota and the window length.** The request names neither. **Interpretation
+  chosen:** quota 30 per fixed 60-minute window, recorded in the row. A different quota changes one
+  constant in `lib/scan-rate-limit.ts` and no other file.
+- **Ambiguity — the `web-only` marker.** The row changes no screen, so rule 17 needs a recorded
+  reason. **Interpretation chosen:** `web-only` for the code, with the behavioural parity sentence
+  in the same row.
+
+### 5. Out of scope
+
+- The `T38` row. This run does not add it.
+- `openapi.json` and orval.
+- `mobile/src/api/generated/**`.
+- Any screen change on either surface.
+- Any other row in `TASKS.md`. No row changes status in this run.
+- Any change to `vercel.json` or the deploy command.
+
+## Run 20261231-011801-t41-partner-remove-cancel
+
+### 1. Request
+
+The owner has no way to remove an accepted partner. The owner has no way to cancel a pending
+outgoing invite. Add both functions to the web app and to the mobile app in one task. AGENTS.md
+rule 17 and section 2.2 make the two surfaces one deliverable. Scope is confirmed. This run does
+not re-open it.
+
+### 2. Current state
+
+- `prisma/schema.prisma:248-268` holds `Partnership`: `userAId`, `userBId`, `status`,
+  `canWriteAtoB`, `canWriteBtoA`, `invitedById`, `@@unique([userAId, userBId])` and two indexes.
+  No delete path exists.
+- `app/api/partner/route.ts` holds `GET` and `POST`. `GET` returns
+  `{ partnership, partnerActiveSessionId }` and returns `{ partnership: null }` when no row exists.
+  `POST` sends an invite. The file holds no `DELETE`.
+- `app/api/partner/accept/route.ts`, `app/api/partner/decline/route.ts` and
+  `app/api/partner/permissions/route.ts` each read `partnerId` from the body and scope the row
+  through `getPartnership`.
+- `lib/ownership.ts:136-148` holds `upsertPartnership`, the only sanctioned write path for a
+  `Partnership` row. `lib/ownership.ts:150-163` holds `getPartnership`, which returns null unless
+  the caller is one side of the pair. No delete helper exists.
+- `lib/partner.ts:11-23` holds `PartnerState`. `lib/partner.ts:25-43` holds `toPartnerState`.
+- `app/(app)/settings/_components/partner-section.tsx:118-124` renders the outgoing pending branch
+  as text and a `Pending` badge. `:145-171` renders the accepted branch as two switches. Neither
+  branch holds a control that removes the row.
+- `app/(app)/settings/_components/partner-section.test.tsx:74` asserts that an outgoing invite
+  renders no accept and no decline button.
+- `mobile/app/tabs/settings.tsx:524-530` renders the outgoing pending branch as text and a badge.
+  `:555-583` renders the accepted branch as two switches. Neither branch holds a remove control.
+- `openapi.json:858`, `:996`, `:1095` and `:1194` hold the four partner paths. No remove path
+  exists.
+- `mobile/src/api/generated/api.ts:1169`, `:1239` and `:1309` hold `useInvitePartner`,
+  `useAcceptPartnerInvite` and `useDeclinePartnerInvite`. No remove hook exists.
+- `e2e/coop.spec.ts:20` holds E1, which sends and accepts an invite.
+
+### 3. Approach
+
+One row, `T41`. A new route `POST /api/partner/remove` deletes one `Partnership` row. The route
+reads `partnerId` through `readRequiredString` and returns 400 when it is absent. It calls
+`getPartnership` and returns 404 through `notFound()` when the pair has no row. It returns 403 when
+the row is pending and the caller did not send the invite, because `decline` owns that case. It
+returns 409 when the row is declined, because there is nothing to remove. It deletes the row
+through a new `deletePartnership(userId, partnerId, status)` helper in `lib/ownership.ts`. That
+helper runs `canonicalPair` and deletes with `deleteMany` on `{ userAId, userBId, status }`, so the
+pair rule stays in one place and a row that changed status after the read is left alone. A delete
+that removes 0 rows answers 409. The route returns `{ partnership: null }`, which matches the `GET`
+no-partner shape.
+
+Both surfaces gain two controls. The accepted branch gains Remove. The outgoing pending branch
+gains Cancel. Each control asks for confirmation, then posts `{ partnerId }` to the new route, then
+reloads the partner read. The web calls `load()`. The mobile calls `refetchPartner()`.
+
+`openapi.json` gains the path with `200`, `400`, `401`, `403`, `404` and `409`. `npx orval`
+regenerates the mobile client, which adds `useRemovePartner`.
+
+Rejected: `DELETE /api/partner`, because the four partner routes already use `POST` with a
+`partnerId` body. Rejected: a `status: 'removed'` soft delete, because every read path would need a
+new filter and `acceptedPartnerId` would need a change. Rejected: two routes, because one row and
+one guard serve both controls.
+
+Flagged word: `partnership` is the domain noun in AGENTS.md section 7, and no approved STE word
+replaces it.
+
+### 4. Risks
+
+- **Blocker (a) — orval deletes a tracked file.** `mobile/orval.config.ts:13` sets `clean: true`,
+  so `npx orval` wipes `mobile/src/api/generated/` and does not regenerate
+  `mobile/src/api/generated/API_REFERENCE.md`. `T41` cannot fix it, because rule 5 makes
+  `mobile/orval.config.ts` read-only. Mitigation: run
+  `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after every orval run.
+- **Blocker (b) — git identity is unset.** `git config user.name` and `user.email` hold no value,
+  so `git commit` fails. Mitigation: every commit uses
+  `git -c user.name=... -c user.email=... commit`. Git config is not modified. The owner must name
+  the identity.
+- **Blocker (c) — node is not on `PATH`.** Mitigation: prefix every npm command with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **The delete is irreversible.** Mitigation: both controls ask for confirmation before the
+  request, and the route returns 404 on a second call.
+- **A co-op twin outlives the partnership.** `coopGroupId` and `coopSessionId` stay on the rows.
+  Mitigation: `GET /api/daily-log` already redacts a foreign food owner through
+  `redactForeignFoodOwner` at `lib/ownership.ts:193`. The row must keep that test green.
+- **An existing test asserts no control on an outgoing invite.**
+  `partner-section.test.tsx:74` must stay true for accept and decline. Mitigation: the row adds
+  Cancel and keeps that assertion.
+- **Ambiguity — the route method and path.** **Interpretation chosen:** `POST /api/partner/remove`,
+  as the request names it.
+- **Ambiguity — the response body.** **Interpretation chosen:** `{ partnership: null }`, matching
+  the `GET` no-partner shape, so both clients clear their state with one branch.
+- **Ambiguity — what happens to co-op rows.** **Interpretation chosen:** the `Partnership` row is
+  deleted and the co-op rows stay. No cascade runs.
+- **`mobile/` has no test runner.** Mitigation: `cd mobile && npx tsc --noEmit` plus a named manual
+  check.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+
+### 5. Out of scope
+
+- Any change to `prisma/schema.prisma`. The row deletes a row, not a column.
+- A `status: 'removed'` value or a soft delete.
+- Any change to `vercel.json` or `--accept-data-loss`.
+- Any edit to the system-managed files listed in AGENTS.md.
+- The `T39` fix. Rule 5 blocks it.
+- A mobile test runner or a mobile CI job.
+- Deleting co-op entries or co-op sessions.
+- Any other row in `TASKS.md`. No row changes status in this run.

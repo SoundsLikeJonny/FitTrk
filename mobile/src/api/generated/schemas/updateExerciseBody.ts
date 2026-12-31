@@ -6,4 +6,6 @@ export type UpdateExerciseBody = {
   category?: string;
   weightType?: string;
   restSeconds?: number;
+  defaultSets?: number;
+  defaultReps?: number;
 };

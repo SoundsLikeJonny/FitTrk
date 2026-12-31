@@ -6,7 +6,7 @@ vi.mock('@/auth', () => ({ auth: vi.fn() }))
 vi.mock('@/lib/db', () => ({
   prisma: {
     partnership: { findUnique: vi.fn() },
-    food: { findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    food: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
     foodEntry: { count: vi.fn() },
   },
 }))
@@ -17,6 +17,7 @@ import { DELETE, PUT } from './route'
 
 const authMock = vi.mocked(auth)
 const findUnique = vi.mocked(prisma.food.findUnique)
+const findMany = vi.mocked(prisma.food.findMany)
 const update = vi.mocked(prisma.food.update)
 const remove = vi.mocked(prisma.food.delete)
 const countEntries = vi.mocked(prisma.foodEntry.count)
@@ -90,6 +91,7 @@ beforeEach(() => {
   signedIn()
   partnershipFor(null)
   countEntries.mockResolvedValue(0)
+  findMany.mockResolvedValue([] as never)
   update.mockResolvedValue({ id: 'f1', name: 'Renamed' } as never)
   remove.mockResolvedValue({ id: 'f1' } as never)
 })
@@ -217,6 +219,28 @@ describe('PUT /api/foods/[id] — caller own row', () => {
       where: { id: 'f1' },
       data: expect.objectContaining({ name: 'Renamed', cal: 70 }),
     })
+  })
+
+  it('409s a duplicate name and skips the update', async () => {
+    ownedBy(CALLER)
+    findMany.mockResolvedValue([{ id: 'f2', name: 'Renamed' }] as never)
+
+    const res = await PUT(putRequest({ name: 'Renamed' }), params('f1'))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toMatchObject({ error: 'duplicate' })
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('updates past a duplicate when force is true', async () => {
+    ownedBy(CALLER)
+    findMany.mockResolvedValue([{ id: 'f2', name: 'Renamed' }] as never)
+
+    const res = await PUT(putRequest({ name: 'Renamed', force: true }), params('f1'))
+
+    expect(res.status).toBe(200)
+    expect(findMany).not.toHaveBeenCalled()
+    expect(update).toHaveBeenCalled()
   })
 })
 

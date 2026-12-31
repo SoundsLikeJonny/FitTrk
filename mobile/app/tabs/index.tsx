@@ -371,8 +371,12 @@ export default function TodayScreen() {
               </View>
             </View>
             )}
+          </>
+        }
+        ListFooterComponent={
+          <>
             {view !== 'partner' && suggestedFoods.length > 0 && (
-              <View style={styles.suggestedStrip}>
+              <View style={styles.suggestedStrip} testID="suggested-strip">
                 <Text style={styles.suggestedTitle}>Suggested</Text>
                 <ScrollView
                   horizontal

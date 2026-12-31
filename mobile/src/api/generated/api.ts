@@ -61,6 +61,8 @@ import type {
   MobileSignupBody,
   PartnerInviteConflict,
   PublicUser,
+  RemovePartner200,
+  RemovePartnerBody,
   ScanLabelBody,
   SetLog,
   SignupWebBody,
@@ -1495,6 +1497,76 @@ export const useUpdatePartnerPermissions = <TError = ErrorType<Error>,
         TContext
       > => {
       return useMutation(getUpdatePartnerPermissionsMutationOptions(options), queryClient);
+    }
+
+export const getRemovePartnerUrl = () => {
+
+
+
+
+  return `/api/partner/remove`
+}
+
+/**
+ * @summary Remove an accepted partner or cancel an outgoing invite
+ */
+export const removePartner = async (removePartnerBody: RemovePartnerBody, options?: RequestInit): Promise<RemovePartner200> => {
+
+  return customFetch<RemovePartner200>(getRemovePartnerUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(removePartnerBody)
+  }
+);}
+
+
+
+
+export const getRemovePartnerMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePartner>>, TError,{data: BodyType<RemovePartnerBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removePartner>>, TError,{data: BodyType<RemovePartnerBody>}, TContext> => {
+
+const mutationKey = ['removePartner'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePartner>>, {data: BodyType<RemovePartnerBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  removePartner(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemovePartnerMutationResult = NonNullable<Awaited<ReturnType<typeof removePartner>>>
+    export type RemovePartnerMutationBody = BodyType<RemovePartnerBody>
+    export type RemovePartnerMutationError = ErrorType<Error>
+
+    /**
+ * @summary Remove an accepted partner or cancel an outgoing invite
+ */
+export const useRemovePartner = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePartner>>, TError,{data: BodyType<RemovePartnerBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removePartner>>,
+        TError,
+        {data: BodyType<RemovePartnerBody>},
+        TContext
+      > => {
+      return useMutation(getRemovePartnerMutationOptions(options), queryClient);
     }
 
 export const getListWeightLogsUrl = (params?: ListWeightLogsParams,) => {

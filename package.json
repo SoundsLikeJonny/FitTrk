@@ -100,11 +100,9 @@
     "embla-carousel-react": "8.3.0",
     "formik": "2.4.5",
     "framer-motion": "12.23.12",
-    "gray-matter": "4.0.3",
     "input-otp": "1.2.4",
     "jotai": "2.10.0",
     "jsonwebtoken": "9.0.2",
-    "lodash": "4.18.1",
     "lucide-react": "0.446.0",
     "mapbox-gl": "1.13.3",
     "next": "16.4.5",
@@ -130,7 +128,6 @@
     "swr": "2.2.4",
     "tailwind-scrollbar-hide": "1.1.7",
     "vaul": "1.0.0",
-    "webpack": "5.104.1",
     "yup": "1.3.0",
     "zod": "4.6.6",
     "zustand": "5.0.3"
@@ -141,6 +138,9 @@
   "resolutions": {
     "motion-dom": "12.23.12",
     "motion-utils": "12.23.6"
+  },
+  "overrides": {
+    "mysql2": "3.27.0"
   },
   "packageManager": "yarn@4.13.0+sha512.5c20ba010c99815433e5c8453112165e673f1c7948d8d2b267f4b5e52097538658388ebc9f9580656d9b75c5cc996f990f611f99304a2197d4c56d21eea370e7"
 }

@@ -53,6 +53,8 @@ export * from './partnerState';
 export * from './partnerStateDirection';
 export * from './partnerStateStatus';
 export * from './publicUser';
+export * from './removePartner200';
+export * from './removePartnerBody';
 export * from './scanLabelBody';
 export * from './setLog';
 export * from './signupWebBody';

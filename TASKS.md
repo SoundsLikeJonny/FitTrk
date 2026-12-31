@@ -449,7 +449,20 @@ files, a PR open to `main`, and a comment on issue #45 with the evidence and the
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
 | T31 | Shared starter library rows become editable and deletable in place: `writeGuard` stops returning 403 for `userId: null`, both `[id]` routes return 409 on a referenced delete, web `foods-view`, `exercise-database-section` and `food-database-section` show Edit/Delete on `starter` rows, mobile `foods.tsx` gates on `owner` instead of `isCustom`, `openapi.json` and the regenerated client follow — both surfaces for foods, `web-only` for the exercise library because `mobile/` has no exercise library screen (`useListExercises` has no caller). The mobile copy of `partnerRowsEditable` has no pinning test because `mobile/` has no runner; T32 adds one | - | done | [T31](.agents/specs/T31.md) |
-| T32 | Mobile exercise library screen with add, edit and delete, calling the `T31` contract through the generated client — `mobile-only`, the web editor already exists in `app/(app)/settings/_components/exercise-database-section.tsx` | T31 | todo | `.agents/specs/T32.md` |
+| T32 | Mobile exercise library screen with add, edit and delete, calling the `T31` contract through the generated client — `mobile-only`, the web editor already exists in `app/(app)/settings/_components/exercise-database-section.tsx` | T31 | done | [T32](.agents/specs/T32.md) |
+
+**Evidence.** PR [#63](https://github.com/SoundsLikeJonny/FitTrk/pull/63), branch
+`feat/t32-mobile-exercise-library`, commit `ae11fa3`. Acceptance commands run 2026-12-30:
+`npx vitest run lib/library-access.test.ts lib/exercise-form.test.ts` 31 passed; `npx vitest run`
+48 files / 809 tests passed; `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` only the two pre-existing
+`app/api/scan-label/route.ts(20,27)` and `(22,32)` errors; `cd mobile && npx tsc --noEmit` exit 0;
+`npx eslint -c eslint.ssr.config.mjs` on the five touched `mobile/` files exit 0; `openapi.json`
+parses, and `npx orval` regenerated three schema files. Manual checks M1 to M7 are **not** run: no
+device and no emulator were available, so no screen state is verified.
+
+One scope addition is recorded. `mobile/app/tabs/_layout.tsx` adds a `foods` `Tabs.Screen` with
+`href: null`. That entry is beyond the row's original scope. expo-router rendered the undeclared
+route as a sixth tab, so the entry hides it. The owner approved the addition.
 
 ### Order
 
@@ -627,27 +640,101 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
 - **Not verified.** No browser and no device were available, so no surface was opened. The five
   manual checks in the PR body stay manual.
 
-## Run 20261231-partner-daily-intake
+## Run 20261230-issue-51-mobile-scan
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/51, labels `Platform: Mobile Only` and `Bug`.
+No branch and no PR exist. `T35` is taken and `done`, so the next free id is `T36`.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T36 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T36](.agents/specs/T36.md) |
+| T36 | Mobile food scan screen: `mobile/app/scan.tsx` captures a label photo and an optional front photo with `expo-image-picker` (`~17.0.10`). It posts both parts to `POST /api/scan-label` through `customFetchStream`, because Hermes has no `ReadableStream`. It stages the result in an editable form before `useCreateFood`. This row is `mobile-only`. The web scan screen already ships at `app/scan/_components/scan-view.tsx`, and issue #51 carries the `Platform: Mobile Only` label. This row supersedes the T27 `web-only` marker for the scan feature. `mobile/MOBILE_PLAN.md:168` recorded food scanning as out of scope, and issue #51 reopens that scope | - | done | `.agents/specs/T36.md` |
 
 ### Order
 
-- **One wave, one task.** `T36` has no parallel peer. It depends on `T2`, `T5` and `T18`, and all
-  three are `done`.
-- **Serial inside the task.** `spec` writes `.agents/specs/T36.md`, `tdd` implements, then
-  `testing`, `review`, `rule-auditor` and `security-reviewer` run in one wave. A blocking finding
-  starts a new `tdd` pass, capped at 5 iterations.
-- **Branch** `feat/t36-partner-daily-intake`, PR to `main`. The owner merges. No push to `main`.
+- **Wave 1 — serial:** `T32` runs alone. It is `todo` with `Deps` `T31`, and `T31` is `done`.
+- **Wave 2 — serial:** `T36` runs after `T32` is `done`. Both rows edit `mobile/app/_layout.tsx` and
+  `mobile/app.json`, so the two rows never run in parallel.
+- **Branch** `feat/t36-mobile-scan`, PR to `main`. The owner merges. No push to `main`.
+
+### Evidence
+
+PR [#65](https://github.com/SoundsLikeJonny/FitTrk/pull/65), branch `feat/t36-mobile-label-scan`,
+commits `493b253`, `0429dcb`, `c1d67e8`. `mobile-only`, reason recorded in the row above.
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC2 | `npx tsc --noEmit \| grep -v '^mobile/'` | exit 2, two pre-existing `app/api/scan-label/route.ts` TS2339 at `(20,27)` and `(22,32)`; that file is unchanged by this diff |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs <4 touched files>` | exit 0, no output |
+| AC4 | `npx vitest run` | `Test Files 53 passed (53)`, `Tests 1044 passed (1044)`, exit 0 |
+| AC7 | `npx vitest run lib/scan.mobile.test.ts` | 56 passed |
+| AC18 | `node -e "...j.expo.plugins"` | `expo-router`, `expo-web-browser`, one `expo-image-picker` entry with both permission strings |
+| AC20 | `git diff --stat -- mobile/app/_layout.tsx` | empty |
+| AC21 | `git diff --stat -- app/scan/_components/scan-view.tsx app/api/scan-label/route.ts openapi.json mobile/src/api/generated` | empty |
+
+Review: one pass, `BLOCKING: yes` with 3 Medium, all fixed in `0429dcb`. `rule-auditor` 3 blocking
+on the first pass, all from `TASKS.md` and the spec being staged but not committed, fixed in
+`c1d67e8`. `security-reviewer` 0 Critical, 0 High; one Medium pre-existing outside the diff at
+`app/api/scan-label/route.ts:25` and `:35` (no upload size cap).
+
+Not verified: no rendered surface was opened; AC5 needs a device; `mobile/` has no test runner, so
+the screen has no RED/GREEN cycle; multipart on device is unconfirmed; the `app.json` plugin does not
+reach a device until a new APK ships.
 
 ### Build steps carried by this row
 
 - **Schema.** `T36` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
   `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
   `vercel.json`.
-- **`openapi.json`.** `T36` adds the `/api/daily-log/partner` path. It carries
+- **`openapi.json`.** `T36` does not change it. The `frontImage` part is already documented at
+  `openapi.json:2534`, and `mobile/src/api/generated/api.ts:3020` already exports `useScanLabel`. If
+  the spec changes a request or response shape, it carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts(20,27)` and `(22,32)`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
+- **Secrets.** `ABACUSAI_API_KEY` stays server-side in `app/api/scan-label/route.ts:13`. No mobile
+  file reads it.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+### Acceptance criteria
+
+- **Mobile.** A label photo and an optional front photo reach `POST /api/scan-label`, the streamed
+  result fills the editable form, and Save writes one food through `useCreateFood`. The checker
+  names the device or emulator and the screen it opened.
+- **Web.** `app/scan/_components/scan-view.tsx` is unchanged and its existing behaviour still holds.
+  `T36` is `mobile-only`, so the web surface carries a regression check only.
+
+## Run 20261231-partner-daily-intake
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T43 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T43](.agents/specs/T43.md) |
+
+### Order
+
+- **One wave, one task.** `T43` has no parallel peer. It depends on `T2`, `T5` and `T18`, and all
+  three are `done`.
+- **Serial inside the task.** `spec` writes `.agents/specs/T43.md`, `tdd` implements, then
+  `testing`, `review`, `rule-auditor` and `security-reviewer` run in one wave. A blocking finding
+  starts a new `tdd` pass, capped at 5 iterations.
+- **Branch** `feat/t36-partner-daily-intake`, PR to `main`. The owner merges. No push to `main`.
+
+### Build steps carried by this row
+
+- **Schema.** `T43` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T43` adds the `/api/daily-log/partner` path. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
   `mobile/src/api/generated/**` is written by orval and never hand-edited.
 - **`mobile/src/api/generated/API_REFERENCE.md` is deleted by orval.** `mobile/orval.config.ts` sets
@@ -681,7 +768,7 @@ merges. Both surfaces ship, so no `web-only` or `mobile-only` marker is owed.
 | AC5 | `node -e "JSON.parse(require('fs').readFileSync('openapi.json','utf8'))"` | parses, 27 paths, `/api/daily-log/partner` carries 200, 400 and 401 |
 | AC5 | `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval` | regenerated `mobile/src/api/generated/**`; `grep -c useGetPartnerDailyLog mobile/src/api/generated/api.ts` prints `4` |
 | AC8 | `npx playwright test e2e/coop.spec.ts` | not run: `npm run dev` fails with `TurbopackInternalError: Too many open files (os error 24)`, so Playwright cannot start the web server |
-| AC10 | `grep -nE 'web-only\|mobile-only' TASKS.md \| grep T36` | no match |
+| AC10 | `grep -nE 'web-only\|mobile-only' TASKS.md \| grep -v AC10 \| grep T43` | no match |
 | Build check | PR #74 `Build check` | skipped, not pending: `web-ci.yml` sets `paths-ignore: mobile/**` on `pull_request`, and this diff touches `mobile/app/tabs/index.tsx` and `mobile/src/api/generated/**`, so GitHub ran no workflow. `gh run list --branch feat/t36-partner-daily-intake` is empty. The only checks are Vercel `pass` and Vercel Preview Comments `pass` |
 
 The five touched source files in AC3 are `app/api/daily-log/partner/route.ts`,
@@ -698,3 +785,285 @@ E2E did not run. The PR `Build check` did not run either: `paths-ignore: mobile/
 this diff, so the web build was never exercised by CI on this branch.
 
 No rendered surface was opened. No browser and no device were opened.
+
+## Run 20261230-233509-t37-scan-rate-limit
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T37 | Per-user rate limit on `POST /api/scan-label`, keyed on `session.user.id`: a new additive `ScanRateLimit` model (`@@unique([userId, windowStart])`, cascade on user delete) counts attempts in a fixed 60-minute window, `lib/scan-rate-limit.ts` increments it in one `upsert` with `count: { increment: 1 }` and decides on the returned count, and `app/api/scan-label/route.ts` returns `429` with `Retry-After` and `{ error }` after `auth()` and the `ABACUSAI_API_KEY` check but before the `Content-Length` 413 and `formData()`, because signup is open at `app/api/signup/route.ts:8` and every scan spends `ABACUSAI_API_KEY` credit. Quota 30 per window. A fresh window prunes rows older than two windows, so no cron is needed. `web-only` for the code: the limit is server-side and no screen changes. Parity is behavioural and already carried: `app/scan/_components/scan-view.tsx:114` toasts `data.error` and `mobile/src/utils/scan.ts:176` `scanErrorMessage` returns the body `error`, both pinned by a new 429 test. `openapi.json` and `mobile/src/api/generated/**` are untouched; the 429 contract entry is a T38 dependency, and T38 is absent from `main` and must be added by its own task | - | done | `.agents/specs/T37.md` |
+
+### Order
+
+- **One wave, serial.** `T37` runs alone. No other row is unblocked in this run.
+- **Branch** `feat/t37-scan-rate-limit`, PR to `main`. The owner merges. No push to `main`.
+- **`T38` runs in a separate session.** This run does not add its row.
+
+### Build steps carried by this row
+
+- **Schema.** The change is additive: one new model, no column change and no drop. `prisma db push`
+  runs without `--accept-data-loss`. That flag never goes back into `vercel.json`.
+- **`openapi.json`.** This row does not touch it. It does not touch `mobile/src/api/generated/**`.
+  Orval does not run.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile check.** `cd mobile && npx tsc --noEmit`.
+- **Database.** `prisma db push` runs only against the throwaway cluster from `npm run test:db`, at
+  `postgresql://postgres:postgres@localhost:55432/fittrk_test`.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified.
+
+### Evidence
+
+Filled at close. No row is `done` until the acceptance command ran and the PR is open.
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | pass: 54 files / 1097 tests |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | pass: only the two pre-existing `FormData.get` errors |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs <touched files>` | pass: exit 0 |
+| AC4 | `cd mobile && npx tsc --noEmit` | pass: exit 0 |
+| AC5 | the new 429 test | pass: `lib/scan.mobile.test.ts` and `app/api/scan-label/route.test.ts` |
+| AC6 | `git diff --stat -- openapi.json mobile/src/api/generated` | pass: empty |
+| AC7 | `git diff --stat -- vercel.json` | pass: empty, and `grep -c accept-data-loss vercel.json` is 0 |
+| AC8 | `npx prisma validate` | pass: schema valid |
+| AC9 | emitted SQL with Prisma query logging against `npm run test:db` | pass: one `INSERT ... ON CONFLICT ... DO UPDATE ... RETURNING` |
+
+PR https://github.com/SoundsLikeJonny/FitTrk/pull/68, `Build check` pending at close. The 429
+contract entry stays absent from `openapi.json` until `T38` (PR #67). No rendered surface was
+opened, so the 429 message on web and mobile rests on the two existing code paths plus the new
+tests.
+
+## Run 20261230-233509-t38-contract
+
+Issue: none. Follow-up from `T37` and PR #66.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T38 | Add the `413`, `415` and `429` responses to `openapi.json` for `POST /api/scan-label` and regenerate the mobile client, because the contract lists only `200`, `400`, `401` and `500` (`openapi.json:2282`) while the route now returns `413` for a body over 8 MB or a part over 8 MB, `415` for a part type outside JPEG, PNG, WebP, HEIC and HEIF, and `429` with `Retry-After` for a user over 30 scans in a 60-minute window (`app/api/scan-label/route.ts`) — `web-only`, no screen or control changes; the contract and the generated client carry no user-visible state | T37 | done | `.agents/specs/T38.md` |
+| T39 | Stop `npx orval` from deleting the tracked `mobile/src/api/generated/API_REFERENCE.md`, because `clean: true` (`mobile/orval.config.ts:13`) wipes the output directory on every run and orval does not regenerate that file | - | todo | - |
+| T41 | Dependabot alert 139: root `package.json` gains `overrides.mysql2` pinned to `3.27.0` so `prisma@7.10.1` stops resolving `mysql2@3.24.4` (GHSA-f763-mv98-7rv9, high), `package-lock.json` is regenerated, and `prisma` / `@prisma/client` stay at 7.10.1 — `web-only`, the root npm tree is the only tree that carries `mysql2`; `mobile/` uses committed Yarn 4 and `yarn npm audit` reports no vulnerability there | - | done | [T41](.agents/specs/T41.md) |
+
+### Order
+
+- **One wave, one task.** `T38` depends on `T37` because the `429` response and its `Retry-After`
+  header do not exist until `T37` merges. Do not start `T38` before `T37` is `done`.
+- **Branch** `docs/t38-contract`, PR to `main`. The owner merges.
+- **Serial inside the task.** `spec` writes the spec, `tdd` edits the contract and regenerates the
+  client, then `review` and `rule-auditor` run in the same wave.
+
+### Order (T41)
+
+- **One wave, one task.** `T41` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T41.md`, `tdd` implements, then `testing`
+  and `review` run in the same wave. A blocking finding starts a new `tdd` pass, capped at 5
+  iterations.
+- **Branch** `fix/dependabot-139-mysql2`, PR to `main`. The owner merges. No push to `main`.
+- **Schema.** `T41` does not change `prisma/schema.prisma`. It runs `npx prisma generate` and
+  `npx prisma validate` only. It never runs `prisma db push`.
+- **`openapi.json`.** `T41` does not change it. It does not run `npx orval`.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Acceptance command.** `npm ls mysql2` shows `3.27.0` as an override, `npx prisma validate`
+  exits 0, and `npx vitest run` gives 55 files / 1126 tests passing.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified. The owner has approved that identity.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+### Build steps carried by this row
+
+- **`openapi.json`.** Add the three responses to the `POST /api/scan-label` entry at
+  `openapi.json:2282`, each with the existing `Error` schema reference, and document the
+  `Retry-After` header on the `429`.
+- **Client regeneration.** Copy the contract and regenerate, per AGENTS.md section 4:
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is regenerated by orval and never hand-edited.
+- **No schema change.** `T38` does not touch `prisma/schema.prisma`, does not run `prisma generate`
+  and does not run `prisma db push`.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Gates.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`,
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files, and `cd mobile && npx tsc --noEmit`.
+  `python3 -c "import json;json.load(open('openapi.json'))"` proves the contract still parses.
+- **One task per branch and PR.** `T38` opens one PR and stops. It does not push to `main`.
+
+### Evidence
+
+| AC | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | `Test Files 55 passed (55)`, `Tests 1116 passed (1116)`, exit 0 |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | six errors, all pre-existing: two `app/api/scan-label/route.ts` TS2339 `FormData.get` at `(45,27)` and `(47,32)`, moved by T37; four `scanRateLimit` TS2339 in `lib/scan-rate-limit.ts` and `lib/scan-rate-limit.test.ts` from a stale generated Prisma client that constraint 7 forbids this task to regenerate. No new error |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs lib/openapi.contract.test.ts mobile/src/api/generated/api.ts` | exit 0, no output |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC5 | `python3 -c "import json;json.load(open('openapi.json'))"` | exit 0, no output |
+| AC6 | `git diff --stat -- prisma/` | empty, exit 0 |
+
+PR https://github.com/SoundsLikeJonny/FitTrk/pull/70. Fix-loop iterations: 4. Two non-blocking
+findings were recorded and not fixed: the requirement-2 guard test cannot fail on its own input
+(`lib/openapi.contract.test.ts:5`), and the headers invariant matches any key named `headers` at any
+depth (`lib/openapi.contract.test.ts:121`).
+
+## Run 20261231-issue-69-suggested-foods-position
+
+Issue: #69, state OPEN, label `Platform: Mobile And Web`. Title: Move "suggested" foods to below
+added foods and above the "add food" button. The body says the strip shows below the macro progress
+bars and above the added foods. It must move below the added foods list and above the "Add Food"
+button.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T40 | Move the "suggested" foods strip below the added foods list and above the Add Food control on both Today surfaces: `app/(app)/today/_components/today-view.tsx` moves the strip from lines 168-180 to after the entry list at line 199, and `mobile/app/tabs/index.tsx` moves the strip from `ListHeaderComponent` at lines 281-307 into a new `ListFooterComponent` on the `FlatList` at line 186, above the Add Food FAB at lines 328-334 — both surfaces, one task, per rule 17. The Foods page on both surfaces is out of scope: it has no macro progress bars and no Add Food button, so issue 69 does not describe it | T35 | done | [T40](.agents/specs/T40.md) |
+
+### Order
+
+- **One wave, one task.** `T40` has no parallel peer. `T40` depends on `T35` because the strip and
+  the `GET /api/foods/suggested` route come from `T35`. Do not start `T40` before `T35` is `done`.
+- **Serial inside the task.** `spec` writes the spec. Then `tdd` moves the strip on both surfaces.
+  Then `testing` and `review` run in the same wave. A blocking finding starts a new `tdd` pass. The
+  cap is 5 iterations.
+- **Branch** `feat/t39-suggested-foods-position`, cut from `origin/main` at `1d7bf09`, PR to
+  `main`. The owner merges. Do not push to `main`.
+
+### Build steps carried by this row
+
+- **No schema change.** `T40` does not touch `prisma/schema.prisma`. It does not run
+  `prisma generate` and does not run `prisma db push`.
+- **No contract change.** `T40` does not change `openapi.json`. It does not run orval.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the manual check, because `mobile/`
+  has no test runner. Open the Today tab and make sure that the strip shows below the entry list
+  and above the Add Food FAB.
+- **Commits.** Use `git -c user.name=... -c user.email=... commit`. Do not modify the git config.
+- **One task per branch and PR.** `T40` opens one PR and stops. It does not push to `main`.
+
+### Evidence
+
+| AC | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run 'app/(app)/today/_components/today-view.test.tsx'` | 1 file, 39 tests passed, exit 0 |
+| AC2 | `npx vitest run lib/suggested-foods.mobile.test.ts` | 1 file, 74 tests passed, exit 0 |
+| AC9 | `npx vitest run` | 55 files, 1126 tests passed, 0 failed, exit 0 (re-run after merging `origin/main` at `59ef55c`) |
+| AC10 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the two pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors |
+| AC11 | `npx eslint -c eslint.ssr.config.mjs` on the four touched files | exit 0, no output |
+| AC12 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC13 | `git diff --stat -- openapi.json prisma/schema.prisma lib/suggested-foods.ts app/api/foods/suggested mobile/src/api/generated` | empty |
+| AC14 | `git diff --stat -- package.json mobile/package.json` | empty |
+| AC15 | `git diff -U0` on the two product files, grepped for `#hex` and `rgba(` | no match |
+| AC16-AC19 | manual M1 to M4 | not run: no browser and no device were opened |
+
+Review passes, per rule 16 (260 changed lines, over the 200-line threshold):
+
+| pass | blocking | non-blocking | outcome |
+| --- | --- | --- | --- |
+| 1 | 0 | 1 Medium, 1 Low | Medium fixed in tdd fix loop 1: the FAB guard could not fail because the slicer stopped inside the FlatList |
+| 2 | 0 | 4 Low | PR may open; the four Low findings are a follow-up |
+
+`rule-auditor`: 2 blocking at audit time, both closed by this section and by review pass 2. Fix loops: 1 of 5.
+
+PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commits `1ca8290` and `c1a58d9`. The owner merges. Issue 69 stays open until the owner asks to close it.
+
+### Evidence
+
+`T41` is `done` on branch `fix/dependabot-139-mysql2`, PR
+[#71](https://github.com/SoundsLikeJonny/FitTrk/pull/71) open to `main`. The owner merges.
+
+- **Acceptance command.** `npm ls mysql2` exited 0 and printed `mysql2@3.27.0 overridden` under
+  `prisma@7.10.1`. `npx prisma validate` exited 0 and printed
+  `The schema at prisma/schema.prisma is valid`. `npx vitest run` exited 0 and printed
+  `Test Files 55 passed (55)` and `Tests 1126 passed (1126)` on merge commit `a488a13`. The
+  count is 55 files / 1126 tests, not the 955 that AGENTS.md section 11 records. T32, T37 and T38
+  added test files after that section was written, so the baseline is stale. Measured on merge
+  commit `a488a13`.
+- **Other gates.** `npx prisma generate` exited 0 and printed `Generated Prisma Client (v7.10.1)`.
+  `npm audit --json` reported 15 vulnerabilities with `mysql2` absent, down from 16.
+  `git diff --stat origin/main...HEAD` printed 4 files, 416 insertions and 19 deletions: the two
+  manifest files plus `TASKS.md` and `.agents/specs/T41.md`.
+- **Types.** `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` printed only the two pre-existing
+  `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors.
+- **Lint.** `npx eslint -c eslint.ssr.config.mjs .` printed `0 errors, 6 warnings` with exit 0. No
+  `.ts` or `.tsx` file changed, so no per-file lint target exists.
+- **Review passes.** `review` pass 1 found 0 Critical, 0 High and 3 Low. `security-reviewer` found
+  0 Critical, 0 High, 0 Medium and 2 Low, and recorded the change safe to ship. `rule-auditor`
+  found 1 violation, rule 17 / section 2.2, because `TASKS.md` was unstaged at `f178a29`. This close
+  commit stages `TASKS.md` and closes that violation.
+- **Fix loops.** None. No blocking finding existed, so no `tdd` fix pass ran.
+- **Not verified.** No browser and no device were opened, so no surface was opened. The E2E suite
+  did not run. No root `yarn install` ran, so the `resolutions` gap stays open. No Prisma Studio run
+  against a MySQL database, so the `prisma@7.10.1` / `mysql2@3.27.0` pair stays untested upstream.
+
+## Run 20261231-011801-t42-partner-remove-cancel
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T42 | Remove an accepted partner and cancel a pending outgoing invite on both surfaces: a new `POST /api/partner/remove` route deletes the `Partnership` row through a new `deletePartnership` helper in `lib/ownership.ts`, `app/(app)/settings/_components/partner-section.tsx` gains a Remove control in the accepted branch at `:188-197` and a Cancel control in the outgoing pending branch at `:242-251`, `mobile/app/tabs/settings.tsx` gains both controls at `:571-580` and `:632-641`, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | - | done | [T42](.agents/specs/T42.md) |
+
+### Order
+
+- **One wave, one task.** `T42` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T42.md`. Then `tdd` adds the route, the
+  helper and both surfaces. Then `testing` and `review` run in the same wave. A blocking finding
+  starts a new `tdd` pass. The cap is 5 iterations.
+- **Branch** `feat/t42-partner-remove-cancel`, PR to `main`. The owner merges. Do not push to
+  `main`.
+
+### Build steps carried by this row
+
+- **No schema change.** `T42` does not touch `prisma/schema.prisma`. It does not run
+  `prisma generate` and does not run `prisma db push`.
+- **`openapi.json`.** `T42` adds the `/api/partner/remove` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  Then it runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md`. The `clean: true` flag
+  at `mobile/orval.config.ts:13` deletes that tracked file. `mobile/src/api/generated/**` is
+  written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
+  modified. Git identity is unset, so a plain `git commit` fails.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the manual check, because `mobile/`
+  has no test runner. Open Settings, remove the partner, and make sure the invite form returns.
+- **One task per branch and PR.** `T42` opens one PR and stops. It does not push to `main`.
+
+### Evidence
+
+| AC | command | result |
+| --- | --- | --- |
+| AC1-AC4 | `npx vitest run lib/ownership.partnership.test.ts` | 30 tests passed, exit 0 |
+| AC5-AC14 | `npx vitest run app/api/partner/remove/route.test.ts` | 20 tests passed, exit 0 |
+| AC15-AC20 | `npx vitest run 'app/(app)/settings/_components/partner-section.test.tsx'` | 22 tests passed, exit 0 |
+| AC26-AC28 | `npx vitest run lib/openapi.contract.test.ts` | 19 tests passed, exit 0, 27 path keys |
+| AC30 | `npx vitest run` | 56 files, 1159 tests passed, 0 failed, exit 0 |
+| AC31 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the two pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors |
+| AC32 | `npx eslint -c eslint.ssr.config.mjs` on every touched file | exit 0, no output |
+| AC33 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC29 | `npx playwright test e2e/coop.spec.ts --workers=1` against `npm run test:db:reset` | 6 passed, exit 0, including `E6: removing a partner clears both sides and hides the ex-partner foods` |
+| AC34 | `git diff --stat -- prisma/ vercel.json` | empty |
+| M1, M2 | manual mobile checks | not run: no device or emulator was reachable |
+
+The E2E result needs its conditions recorded. The suite passes 6/6 only against a freshly started
+dev server. Three earlier runs reported 4/6 with `E1` and `E2` failing, because a `next-server` from
+a previous run still held port 3000 and Playwright's `reuseExistingServer` reused it against a
+database that had since been reset. `origin/main` passed 5/5 under the same fresh-server conditions.
+Kill the stale server before the suite, or the result is not about the branch.
+
+Review passes, per rule 16 (1713 changed lines, over the 200-line threshold):
+
+| pass | blocking | non-blocking | outcome |
+| --- | --- | --- | --- |
+| 1 (wave A) | 1 | 7 | the blocking finding was the missing surface control, closed by wave B; the Medium concurrent-delete 500 was closed with a RED test |
+| 2 (wave B) | 0 | 3 | the false 403 text and the wall-clock food name were closed in the fix pass |
+| 3 (final) | 0 | 0 | PR may open |
+
+`rule-auditor`: 9 violations at audit time, all closed by the fix pass. Fix loops: 1 of 5.
+`security-reviewer`: 6 of 6 attack paths traced, no reachable finding, 3 hardening notes; note 1 (the
+non-atomic read-then-delete) was closed by the status-guarded `deleteMany`.
+
+PR: [#73](https://github.com/SoundsLikeJonny/FitTrk/pull/73) to `main`, commit `1128217`. The owner
+merges.

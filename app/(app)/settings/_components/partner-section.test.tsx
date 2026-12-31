@@ -206,6 +206,195 @@ describe('PartnerSection', () => {
     )
   })
 
+  it('removes an accepted partner only after the confirm action', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/partner/remove'
+        ? jsonResponse({ partnership: null })
+        : jsonResponse({ partnership: state() })
+    )
+
+    render(<PartnerSection />)
+
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove partner' }))
+
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument())
+    // The dialog is open and no request has been sent yet.
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/partner/remove', expect.anything())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith('/api/partner/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ partnerId: 'u2' }),
+      })
+    )
+    await waitFor(() => expect(screen.getByRole('textbox')).toBeInTheDocument())
+    expect(screen.queryByText('Wife')).toBeNull()
+  })
+
+  it('cancels an outgoing invite only after the confirm action', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/partner/remove'
+        ? jsonResponse({ partnership: null })
+        : jsonResponse({ partnership: state({ status: 'pending', direction: 'outgoing' }) })
+    )
+
+    render(<PartnerSection />)
+
+    await waitFor(() => expect(screen.getByText(/Invite sent to Wife/)).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }))
+
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument())
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/partner/remove', expect.anything())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel invite' }))
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith('/api/partner/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ partnerId: 'u2' }),
+      })
+    )
+    await waitFor(() => expect(screen.getByRole('textbox')).toBeInTheDocument())
+    expect(screen.queryByText(/Invite sent to Wife/)).toBeNull()
+  })
+
+  it('keeps the accepted state and toasts the body error when the remove fails', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/partner/remove'
+        ? { ok: false, status: 403, json: async () => ({ error: 'Use Decline to answer this invite' }) }
+        : jsonResponse({ partnership: state() })
+    )
+
+    render(<PartnerSection />)
+
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove partner' }))
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('Use Decline to answer this invite')
+    )
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Remove partner' })).toBeEnabled()
+  })
+
+  it('keeps the outgoing invite and toasts the body error when the cancel fails', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/partner/remove'
+        ? { ok: false, status: 409, json: async () => ({ error: 'Nothing to remove' }) }
+        : jsonResponse({ partnership: state({ status: 'pending', direction: 'outgoing' }) })
+    )
+
+    render(<PartnerSection />)
+
+    await waitFor(() => expect(screen.getByText(/Invite sent to Wife/)).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }))
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel invite' }))
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Nothing to remove'))
+    expect(screen.getByText(/Invite sent to Wife/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel request' })).toBeEnabled()
+  })
+
+  it('toasts a load error and falls back to the invite form when the read is not ok', async () => {
+    fetchMock.mockImplementation(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'boom' }),
+    }))
+
+    render(<PartnerSection />)
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to load partner'))
+    expect(screen.getByRole('textbox')).toBeInTheDocument()
+  })
+
+  it('toasts the body error when the accept is refused', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/partner/accept'
+        ? { ok: false, status: 409, json: async () => ({ error: 'Nothing to accept' }) }
+        : jsonResponse({ partnership: state({ status: 'pending', direction: 'incoming' }) })
+    )
+
+    render(<PartnerSection />)
+
+    await waitFor(() => expect(screen.getByText(/Wife invited you/)).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /accept/i }))
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Nothing to accept'))
+    expect(screen.getByRole('button', { name: /accept/i })).toBeEnabled()
+  })
+
+  it('toasts the body error when the permission update is refused', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/partner/permissions'
+        ? { ok: false, status: 403, json: async () => ({ error: 'Not allowed' }) }
+        : jsonResponse({ partnership: state() })
+    )
+
+    render(<PartnerSection />)
+
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2))
+    fireEvent.click(screen.getAllByRole('switch')[1])
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Not allowed'))
+    expect(screen.getAllByRole('switch')[1]).toBeEnabled()
+  })
+
+  it('toasts the failure message when the remove fetch rejects', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/partner/remove') throw new Error('network down')
+      return jsonResponse({ partnership: state() })
+    })
+
+    render(<PartnerSection />)
+
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove partner' }))
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to remove partner'))
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
+  })
+
+  it('survives a body that is not JSON on every path', async () => {
+    const badJson = { ok: true, status: 200, json: async () => { throw new Error('not json') } }
+    const badJsonError = { ok: false, status: 502, json: async () => { throw new Error('not json') } }
+
+    // A 200 with a non-JSON body still clears the section to the invite form.
+    fetchMock.mockImplementation(async () => badJson)
+    const first = render(<PartnerSection />)
+    await waitFor(() => expect(screen.getByRole('textbox')).toBeInTheDocument())
+    first.unmount()
+
+    // A non-200 with a non-JSON body falls back to the generic message.
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/partner' ? jsonResponse({ partnership: state() }) : badJsonError
+    )
+    const second = render(<PartnerSection />)
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2))
+    fireEvent.click(screen.getAllByRole('switch')[1])
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to update permission'))
+    second.unmount()
+
+    toastError.mockReset()
+    const third = render(<PartnerSection />)
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove partner' }))
+    await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to remove partner'))
+    third.unmount()
+  })
+
   it('uses design tokens only and renders both toggles as switches', async () => {
     mockState(state())
 

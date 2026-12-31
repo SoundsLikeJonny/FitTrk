@@ -168,9 +168,10 @@ describe('model User', () => {
     )
   })
 
-  it('adds nothing beyond the two back-relations', () => {
+  it('adds nothing beyond the back-relations', () => {
     expect(fieldNames('User')).toEqual([
       ...USER_BASELINE_FIELDS.map((line) => line.split(' ')[0]),
+      'scanRateLimits',
       'partnershipsAsA',
       'partnershipsAsB',
     ])
