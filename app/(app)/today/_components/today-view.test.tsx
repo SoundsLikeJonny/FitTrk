@@ -1017,6 +1017,19 @@ describe('TodayView — Mine | Partner control', () => {
     expect(focus).toContain('refetchPartnerDay()')
   })
 
+  it('guards the partner refetch on the accepted partner segment', () => {
+    const onRefresh = mobileTodaySource.match(/const onRefresh = async \(\) => \{[\s\S]*?\n  \};/)?.[0] ?? ''
+    const focus = mobileTodaySource.match(/useFocusEffect\([\s\S]*?\n  \);/)?.[0] ?? ''
+
+    // refetch() bypasses enabled: false, so an unguarded call reads the partner day on every
+    // focus and every refresh while the mine segment is selected.
+    expect(focus).toContain('if (partnerViewActiveRef.current) refetchPartnerDay()')
+    expect(onRefresh).toContain(
+      'partnerViewActiveRef.current ? refetchPartnerDay() : Promise.resolve()',
+    )
+    expect(mobileTodaySource).not.toContain('costs one query and never two')
+  })
+
   it('gives the mobile segment a button role and a selected state', () => {
     expect(mobileTodaySource).not.toContain('accessibilityRole="tab"')
 

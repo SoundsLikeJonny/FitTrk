@@ -285,6 +285,17 @@ describe('GET /api/daily-log/partner — an invalid date', () => {
     await expect(res.json()).resolves.toEqual({ error: 'Invalid date' })
     expect(findUniqueLog).not.toHaveBeenCalled()
   })
+
+  // new Date('2026-02-30T00:00:00.000Z') rolls over to 2026-03-02 instead of NaN, so the pattern
+  // and the NaN check both pass and the route would answer with another day's entries.
+  it.each(['2026-02-30', '2026-04-31'])('returns 400 for %s', async (day) => {
+    const res = await GET(getRequest(`?date=${day}`))
+
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toEqual({ error: 'Invalid date' })
+    expect(findUniqueLog).not.toHaveBeenCalled()
+    expect(findUniqueUser).not.toHaveBeenCalled()
+  })
 })
 
 describe('GET /api/daily-log/partner — source', () => {

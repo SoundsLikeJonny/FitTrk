@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable, ScrollView,
   ActivityIndicator, RefreshControl, Alert, Platform,
@@ -68,12 +68,19 @@ export default function TodayScreen() {
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [view, setView] = useState<'mine' | 'partner'>('mine');
   const partnerAccepted = partnership?.partnership?.status === 'accepted';
-  // The partner day is read only while the partner segment is selected, so the caller's own day
-  // costs one query and never two.
+  const partnerViewActive = partnerAccepted && view === 'partner';
+  // The partner day is read only while the partner segment is selected: the query is disabled
+  // otherwise, and the focus and refresh handlers skip the refetch for the same reason.
   const { data: partnerDay, refetch: refetchPartnerDay } = useGetPartnerDailyLog(
     { date: dateStr },
-    { query: { enabled: partnerAccepted && view === 'partner' } },
+    { query: { enabled: partnerViewActive } },
   );
+  // refetch() bypasses enabled: false, so the focus and refresh handlers read this ref rather than
+  // the render value. Listing the segment in their deps would re-run every refetch on each press.
+  const partnerViewActiveRef = useRef(partnerViewActive);
+  useEffect(() => {
+    partnerViewActiveRef.current = partnerViewActive;
+  }, [partnerViewActive]);
 
   // A partnership that stops being accepted takes the partner segment with it, so the screen
   // cannot stay on a day it may no longer read.
@@ -91,7 +98,7 @@ export default function TodayScreen() {
       refetchSuggested();
       // The partner day is its own query, so a focus must refresh it or the partner card stays
       // stale after a change made on the other surface.
-      refetchPartnerDay();
+      if (partnerViewActiveRef.current) refetchPartnerDay();
     }, [refetch, refetchSettings, refetchSuggested, refetchPartnerDay]),
   );
 
@@ -107,7 +114,10 @@ export default function TodayScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetch(), refetchPartnerDay()]);
+    await Promise.all([
+      refetch(),
+      partnerViewActiveRef.current ? refetchPartnerDay() : Promise.resolve(),
+    ]);
     setRefreshing(false);
   };
 

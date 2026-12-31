@@ -13,8 +13,14 @@ export async function GET(request: NextRequest) {
   const dateStr = dateParam ?? new Date().toISOString().slice(0, 10)
   const date = new Date(dateStr + 'T00:00:00.000Z')
   // A malformed date reaches Prisma as an Invalid Date and throws a validation error, which Next
-  // would answer with a 500. Reject it here, before any query runs.
-  if (!DATE_PATTERN.test(dateStr) || Number.isNaN(date.getTime())) {
+  // would answer with a 500. Reject it here, before any query runs. The round-trip catches a day
+  // the month does not have: new Date('2026-02-30T00:00:00.000Z') rolls over to 2026-03-02 rather
+  // than NaN, so the pattern and the NaN check both pass.
+  if (
+    !DATE_PATTERN.test(dateStr) ||
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== dateStr
+  ) {
     return NextResponse.json({ error: 'Invalid date' }, { status: 400 })
   }
   // The partner id comes from the partnership row, never from the request: a `partnerId` query
