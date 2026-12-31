@@ -415,9 +415,29 @@ Issue https://github.com/SoundsLikeJonny/FitTrk/issues/53, labels `Platform: Mob
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T30 | Keyboard occlusion on both surfaces: the web viewport export gains `interactive-widget=resizes-content` and `viewport-fit=cover`, the fixed add-food sheet and the search lists scroll the focused field into view, and the mobile screens gain `keyboardShouldPersistTaps` and `automaticallyAdjustKeyboardInsets` plus `android.softwareKeyboardLayoutMode` in `mobile/app.json`, and `mobile/app/tabs/settings.tsx` gains `keyboardShouldPersistTaps` on its `ScrollView` at `:261` because it did not carry the prop — both surfaces, one task, per rule 17 | - | todo | [T30](.agents/specs/T30.md) |
+| T30 | Keyboard occlusion on both surfaces: the web viewport export gains `interactive-widget=resizes-content` and `viewport-fit=cover`, the fixed add-food sheet and the search lists scroll the focused field into view, and the mobile screens gain `keyboardShouldPersistTaps` and `automaticallyAdjustKeyboardInsets` plus `android.softwareKeyboardLayoutMode` in `mobile/app.json`, and `mobile/app/tabs/settings.tsx` gains `keyboardShouldPersistTaps` on its `ScrollView` at `:261` because it did not carry the prop — both surfaces, one task, per rule 17 | - | done | [T30](.agents/specs/T30.md) |
 
 ### Order
 
 One task, no wave. `T30` is a single task and it owns both surfaces, so no wave split is possible.
 It runs on one branch `fix/t30-keyboard-occlusion` and opens one PR to `main`. The owner merges.
+
+### Evidence
+
+PR [#56](https://github.com/SoundsLikeJonny/FitTrk/pull/56), branch `fix/t30-keyboard-occlusion`,
+commit `c5f6c07`. Both surfaces, no `web-only` or `mobile-only` marker owed.
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | `Test Files 45 passed (45)`, `Tests 758 passed (758)`, exit 0 |
+| AC2 | `npx tsc --noEmit \| grep -v '^mobile/'` | exit 2, two pre-existing `app/api/scan-label/route.ts` TS2339 at `(20,27)` and `(22,32)`; that file is byte-identical to `main`. No new error |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs <touched files>` | exit 0, no output |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC5 | `npx playwright test e2e/viewport.spec.ts` | `1 passed`, exit 0 |
+
+Review passes: `review-1` `BLOCKING: no`, `review-2` `BLOCKING: yes` (rule 16 cadence, closed by
+pass 3), `review-3` `BLOCKING: no`. `rule-auditor-1` 0 violations. `security-reviewer` not
+triggered: the diff touches no auth, network, upload or secret path.
+
+Not verified: no rendered surface was opened; AC14 and AC15 need an Android and an iOS device and
+were not run; the `app.json` key does not reach a device until a new APK ships.
