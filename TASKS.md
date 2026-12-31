@@ -569,8 +569,11 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
 `T34` is `done` on branch `feat/t31-suggested-foods`, PR
 [#57](https://github.com/SoundsLikeJonny/FitTrk/pull/57) open to `main`. The owner merges.
 
-- **Acceptance command.** `npx vitest run` gave `Test Files 48 passed (48)`, `Tests 889 passed
-  (889)`, 0 failed. The three T34 files alone gave 124 passed.
+- **Acceptance command.** `npx vitest run` gave `Test Files 49 passed (49)`, `Tests 925 passed
+  (925)`, 0 failed after the `main` merge. The three T34 files alone gave 124 passed.
+- **Build check.** `pass` in 52s on run
+  [52889690482](https://github.com/SoundsLikeJonny/FitTrk/actions/runs/52889690482), after the
+  `synchronize` from the `main` merge. Vercel preview `pass`.
 - **Types.** `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` gave only the two pre-existing
   `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors. `cd mobile && npx tsc --noEmit` exited
   0 with no output.
