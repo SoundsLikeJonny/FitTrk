@@ -100,7 +100,7 @@ describe('writeGuard stays read-only for a partner row', () => {
     expect(response?.status).toBe(404)
   })
 
-  it('403s a starter row', () => {
-    expect(writeGuard({ userId: null }, 'u1', 'food')?.status).toBe(403)
+  it('allows a starter row', () => {
+    expect(writeGuard({ userId: null }, 'u1', 'food')).toBeNull()
   })
 })

@@ -12,7 +12,6 @@ import { prisma } from '@/lib/db'
 import {
   exercisesUsable,
   notFound,
-  sharedReadOnly,
   usableBy,
   writeGuard,
 } from '@/lib/ownership'
@@ -37,31 +36,13 @@ describe('notFound', () => {
   })
 })
 
-describe('sharedReadOnly', () => {
-  it('is a 403 explaining shared foods are read-only', async () => {
-    const response = sharedReadOnly('food')
-    expect(response.status).toBe(403)
-    await expect(response.json()).resolves.toEqual({
-      error: "Shared starter foods can't be edited or deleted. Add your own instead.",
-    })
-  })
-
-  it('is a 403 explaining shared exercises are read-only', async () => {
-    const response = sharedReadOnly('exercise')
-    expect(response.status).toBe(403)
-    await expect(response.json()).resolves.toEqual({
-      error: "Shared starter exercises can't be edited or deleted. Add your own instead.",
-    })
-  })
-})
-
 describe('writeGuard', () => {
   it('404s a missing row', () => {
     expect(writeGuard(null, 'u1', 'food')?.status).toBe(404)
   })
 
-  it('403s a shared starter row', () => {
-    expect(writeGuard({ userId: null }, 'u1', 'food')?.status).toBe(403)
+  it('allows a shared starter row', () => {
+    expect(writeGuard({ userId: null }, 'u1', 'food')).toBeNull()
   })
 
   it('404s another user row', () => {
