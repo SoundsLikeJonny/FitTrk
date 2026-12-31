@@ -25,6 +25,8 @@ export * from './getMobileAuthMe200';
 export * from './getMobileAuthMe200User';
 export * from './getMobileAuthMe401';
 export * from './getPartner200';
+export * from './getSuggestedFoods200Item';
+export * from './getSuggestedFoodsParams';
 export * from './invitePartner200';
 export * from './invitePartnerBody';
 export * from './listFoodsParams';
