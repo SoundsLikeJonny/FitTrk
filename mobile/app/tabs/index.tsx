@@ -373,6 +373,27 @@ export default function TodayScreen() {
             )}
           </>
         }
+        ListEmptyComponent={
+          view === 'partner' ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="restaurant-outline" size={48} color={Colors.dark.mutedForeground} />
+              <Text style={styles.emptyTitle}>No food logged</Text>
+            </View>
+          ) : logError ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyText}>Failed to load food log</Text>
+              <Pressable style={styles.retryButton} onPress={() => refetch()}>
+                <Text style={styles.retryText}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="restaurant-outline" size={48} color={Colors.dark.mutedForeground} />
+              <Text style={styles.emptyTitle}>No food logged today</Text>
+              <Text style={styles.emptyText}>Add your first meal</Text>
+            </View>
+          )
+        }
         ListFooterComponent={
           <>
             {view !== 'partner' && suggestedFoods.length > 0 && (
@@ -403,27 +424,6 @@ export default function TodayScreen() {
               </View>
             )}
           </>
-        }
-        ListEmptyComponent={
-          view === 'partner' ? (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="restaurant-outline" size={48} color={Colors.dark.mutedForeground} />
-              <Text style={styles.emptyTitle}>No food logged</Text>
-            </View>
-          ) : logError ? (
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>Failed to load food log</Text>
-              <Pressable style={styles.retryButton} onPress={() => refetch()}>
-                <Text style={styles.retryText}>Retry</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="restaurant-outline" size={48} color={Colors.dark.mutedForeground} />
-              <Text style={styles.emptyTitle}>No food logged today</Text>
-              <Text style={styles.emptyText}>Add your first meal</Text>
-            </View>
-          )
         }
       />
 
