@@ -714,6 +714,78 @@ reach a device until a new APK ships.
 - **Web.** `app/scan/_components/scan-view.tsx` is unchanged and its existing behaviour still holds.
   `T36` is `mobile-only`, so the web surface carries a regression check only.
 
+## Run 20261231-partner-daily-intake
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T44 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T44](.agents/specs/T44.md) |
+
+### Order
+
+- **One wave, one task.** `T44` has no parallel peer. It depends on `T2`, `T5` and `T18`, and all
+  three are `done`.
+- **Serial inside the task.** `spec` writes `.agents/specs/T44.md`, `tdd` implements, then
+  `testing`, `review`, `rule-auditor` and `security-reviewer` run in one wave. A blocking finding
+  starts a new `tdd` pass, capped at 5 iterations.
+- **Branch** `feat/t36-partner-daily-intake`, PR to `main`. The owner merges. No push to `main`.
+
+### Build steps carried by this row
+
+- **Schema.** `T44` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T44` adds the `/api/daily-log/partner` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **`mobile/src/api/generated/API_REFERENCE.md` is deleted by orval.** `mobile/orval.config.ts` sets
+  `clean: true`, so every regeneration removes that file. The deletion in this branch is codegen
+  output, not a hand edit, and the file is not restored by hand.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts`, and `npx eslint -c eslint.ssr.config.mjs` on the touched
+  files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+### Evidence
+
+Measured by the steering agent on head `b0a6791`. Branch `feat/t36-partner-daily-intake`, PR
+[#74](https://github.com/SoundsLikeJonny/FitTrk/pull/74) open to `main`, state OPEN. The owner
+merges. Both surfaces ship, so no `web-only` or `mobile-only` marker is owed.
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | `51` files and `990` tests passed, exit 0 |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the two pre-existing `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs` on the five touched source files | exit 0, no output |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC5 | `node -e "JSON.parse(require('fs').readFileSync('openapi.json','utf8'))"` | parses, 27 paths, `/api/daily-log/partner` carries 200, 400 and 401 |
+| AC5 | `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval` | regenerated `mobile/src/api/generated/**`; `grep -c useGetPartnerDailyLog mobile/src/api/generated/api.ts` prints `4` |
+| AC8 | `npx playwright test e2e/coop.spec.ts` | not run: `npm run dev` fails with `TurbopackInternalError: Too many open files (os error 24)`, so Playwright cannot start the web server |
+| AC10 | `grep -nE 'web-only\|mobile-only' TASKS.md \| grep -v AC10 \| grep T44` | no match |
+| Build check | PR #74 `Build check` | skipped, not pending: `web-ci.yml` sets `paths-ignore: mobile/**` on `pull_request`, and this diff touches `mobile/app/tabs/index.tsx` and `mobile/src/api/generated/**`, so GitHub ran no workflow. `gh run list --branch feat/t36-partner-daily-intake` is empty. The only checks are Vercel `pass` and Vercel Preview Comments `pass` |
+
+The five touched source files in AC3 are `app/api/daily-log/partner/route.ts`,
+`app/api/daily-log/partner/route.test.ts`, `app/(app)/today/_components/today-view.tsx`,
+`app/(app)/today/_components/today-view.test.tsx` and `mobile/app/tabs/index.tsx`.
+
+Review passes: `review` 2 (the initial diff, then the fix commit), `rule-auditor` 1 with 0
+violations, `security-reviewer` 1 with 0 Critical, 0 High and 0 Medium, and 2 Low hardening notes.
+
+Fix loops: 2.
+
+Not verified: manual check M1 (web Today) and manual check M2 (mobile Today) did not run. The coop
+E2E did not run. The PR `Build check` did not run either: `paths-ignore: mobile/**` skips it for
+this diff, so the web build was never exercised by CI on this branch.
+
+No rendered surface was opened. No browser and no device were opened.
+
 ## Run 20261230-233509-t37-scan-rate-limit
 
 | id | title | depends on | status | spec |

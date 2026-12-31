@@ -67,7 +67,7 @@ test('E2: a co-op meal carries the shared badge on both accounts', async ({ brow
   // Partnership through the API: E1 already covers the invite UI, and this test is about the meal.
   await linkPartners(ctxA, ctxB, b.email)
 
-  const food = await createFood(ctxA, `Coop Meal ${Date.now()}`)
+  const food = await createFood(ctxA, `Partner Food ${b.email}`)
 
   const pageA = await ctxA.newPage()
   await pageA.goto('/today')
@@ -136,7 +136,7 @@ test('E4: a set written by one partner reaches the other within the poll window'
 
   await linkPartners(ctxA, ctxB, b.email)
 
-  const exerciseName = `Coop Press ${Date.now()}`
+  const exerciseName = `Partner Food ${b.email}`
   const exerciseRes = await ctxA.request.post('/api/exercises', {
     data: { name: exerciseName, bodyPart: 'Chest', category: 'Compound' },
   })
@@ -295,6 +295,45 @@ test('E7: a partner-only meal lands on the partner day and not on the caller day
   await pageA.goto('/today')
   await expect(pageA.getByRole('button', { name: 'Add Food' })).toBeVisible()
   await expect(pageA.getByText(food.name, { exact: true })).toHaveCount(0)
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+test('E8: a meal logged by one partner is read-only under the other partner toggle', async ({
+  browser,
+  request,
+}) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const food = await createFood(ctxA, `Partner Food ${b.email}`)
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto('/today')
+  await pageA.getByRole('button', { name: 'Add Food' }).click()
+  await pageA.getByPlaceholder('Search foods...').fill(food.name)
+  await pageA.getByText(food.name, { exact: true }).click()
+  await pageA.getByRole('button', { name: 'Add to Log' }).click()
+  await expect(pageA.getByText(food.name)).toBeVisible()
+
+  const pageB = await ctxB.newPage()
+  await pageB.goto('/today')
+  await pageB.getByRole('button', { name: 'Partner', exact: true }).click()
+
+  await expect(pageB.getByText(food.name)).toBeVisible()
+  await expect(pageB.locator('[data-partner-totals]')).toBeVisible()
+  await expect(pageB.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+  await expect(pageB.getByRole('button', { name: /^Edit / })).toHaveCount(0)
 
   await ctxA.close()
   await ctxB.close()

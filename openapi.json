@@ -611,6 +611,77 @@
         }
       }
     },
+    "/api/daily-log/partner": {
+      "get": {
+        "operationId": "getPartnerDailyLog",
+        "summary": "Get the accepted partner's food log for a date",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "partnerName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FoodEntry"
+                      }
+                    }
+                  },
+                  "required": [
+                    "partnerName",
+                    "entries"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "YYYY-MM-DD, defaults to today (UTC)"
+          }
+        ]
+      }
+    },
     "/api/daily-log/{id}": {
       "put": {
         "operationId": "updateFoodEntry",
