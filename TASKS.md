@@ -534,7 +534,10 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
 
 - **Branch:** `feat/t33-suggested-foods`, based on `main` at `b51bf43`.
 - **PR:** [#58](https://github.com/SoundsLikeJonny/FitTrk/pull/58), to `main`. The owner merges.
-- **Head sha at close:** `e0d268c8cd7ac1530a286a62511d3a00ebade847`.
+- **Code commit:** `e0d268c8cd7ac1530a286a62511d3a00ebade847`, `feat: suggested food items on Today
+  for quick adds (T33)`.
+- **Docs commit:** the commit that sets this row to `done`. It sits on top of the code commit on the
+  same branch. `git rev-parse HEAD` on `feat/t33-suggested-foods` gives the branch head.
 - **Issue:** [#52](https://github.com/SoundsLikeJonny/FitTrk/issues/52).
 - **`npx vitest run app/api/foods/suggested/route.test.ts`** — exit 0, 1 file, 30 tests passed.
 - **`npx vitest run "app/(app)/today/_components/today-view.test.tsx"`** — exit 0, 1 file, 39 tests
