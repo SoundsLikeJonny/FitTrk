@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import { TextInput } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useListFoods, useCreateFood, useUpdateFood, useDeleteFood, useGetPartner,
@@ -46,6 +46,7 @@ const typicalCal = (f: Food) => Math.round((f.cal / (f.amountG || 1)) * f.typica
 const typicalProtein = (f: Food) => Math.round((f.proteinG / (f.amountG || 1)) * f.typicalG);
 
 export default function FoodsScreen() {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const { data: foods, isLoading, refetch } = useListFoods({ q: search || undefined });
   const { data: partnerData } = useGetPartner();
@@ -233,14 +234,25 @@ export default function FoodsScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Foods</Text>
-        <Pressable
-          style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
-          onPress={openAdd}
-          hitSlop={8}
-        >
-          <Ionicons name="add" size={22} color="#fff" />
-          <Text style={styles.addButtonText}>Add</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            style={({ pressed }) => [styles.scanButton, pressed && styles.pressed]}
+            onPress={() => router.push('/scan')}
+            hitSlop={8}
+            accessibilityRole="button"
+          >
+            <Ionicons name="scan-outline" size={18} color={Colors.dark.foreground} />
+            <Text style={styles.scanButtonText}>Scan label</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+            onPress={openAdd}
+            hitSlop={8}
+          >
+            <Ionicons name="add" size={22} color="#fff" />
+            <Text style={styles.addButtonText}>Add</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.searchContainer}>
@@ -419,6 +431,19 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     gap: 4,
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  scanButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.dark.card,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 8,
+    borderRadius: Radius.md,
+    gap: 4,
+  },
+  scanButtonText: { color: Colors.dark.foreground, fontSize: 13, fontFamily: Fonts.bodyMedium },
   addButtonText: { color: '#fff', fontSize: 14, fontFamily: Fonts.bodySemiBold, fontWeight: '600' },
   pressed: { opacity: 0.8 },
   searchContainer: { paddingHorizontal: Spacing.md, marginBottom: Spacing.sm },

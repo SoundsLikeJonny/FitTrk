@@ -692,3 +692,88 @@ change. Both columns already exist. Rejected: a new native dependency. `react-na
   undeclared route.
 - A new native dependency, including `@react-native-picker/picker` as a caller.
 - `vercel.json`, `--accept-data-loss` and the deploy command.
+
+## Run 20261230-issue-51-mobile-scan
+
+### 1. Request
+
+Issue #51 "Taking photos of items is not available on mobile" carries the labels
+`Platform: Mobile Only` and `Bug`. It has no branch and no PR. The mobile app must capture a
+nutrition label photo and read the macros from it. The web app already does this. Scope is
+confirmed, and this run does not re-open it. This run writes the queue row only. It writes no spec
+and no product code.
+
+### 2. Current state
+
+- `app/scan/_components/scan-view.tsx` is the web scan screen. It holds `frontImage` state at `:68`,
+  builds the `FormData` at `:106`, appends `frontImage` at `:108`, and posts to `/api/scan-label` at
+  `:110`. The two file inputs sit at `:196` and `:220`, both with `capture="environment"`.
+- `app/api/scan-label/route.ts` starts with `export const dynamic = 'force-dynamic'` at `:1`. It
+  reads `ABACUSAI_API_KEY` at `:13` and returns 500 when the key is absent. It reads the `image`
+  part at `:20` and the `frontImage` part at `:22`. It streams SSE through a `ReadableStream` at
+  `:84`.
+- `openapi.json:2471` documents `/api/scan-label`. The multipart body carries `image` and
+  `frontImage` at `:2534`. `mobile/src/api/generated/api.ts:3020` exports `useScanLabel`, and that
+  hook goes through `customFetch`, which parses a body and cannot read a stream.
+- `mobile/src/api/customFetch.ts:145` exports `customFetchStream`, the XHR-based transport.
+  `mobile/package.json:33` lists `expo-camera` at `~17.0.10` and `:41` lists `expo-image-picker` at
+  `~17.0.10`. `mobile/app.json:46` lists `expo-router` and `expo-web-browser` in `plugins`, and
+  `:22` sets `android.softwareKeyboardLayoutMode` to `resize`.
+- `mobile/app/` holds 16 screens. None of them is a scan screen. `mobile/app/_layout.tsx` renders a
+  bare `Stack` with no `Screen` entries.
+- `TASKS.md:316` records `T27` as `done` with a `web-only` marker. That marker cites
+  `mobile/MOBILE_PLAN.md:168`, which lists "Food scanning (barcode/label camera)" as out of scope.
+- `TASKS.md:452` records `T32` as `todo` with `Deps` `T31`. `T31` is `done`.
+
+### 3. Approach
+
+One row, `T36`, with `Deps` `-`, status `todo` and spec `.agents/specs/T36.md`. The row is
+`mobile-only`. The web scan screen already ships, and issue #51 carries the `Platform: Mobile Only`
+label. The row records that it supersedes the `T27` `web-only` marker for the scan feature.
+
+**Build order: `T32` first, then `T36`.** Both rows edit `mobile/app/_layout.tsx` and
+`mobile/app.json`. `T32` is already `todo` with `Deps` `T31`, and `T31` is `done`, so `T32` is
+unblocked today. `T36` waits for `T32` to reach `done`. The two rows never run in parallel.
+
+Rejected: a `web-only` or both-surfaces row. The web screen exists, and the issue label names mobile
+only. Rejected: a second row for the web front-photo work. `T27` shipped it. Rejected: a new
+`openapi.json` path. The path and the `frontImage` part are already documented.
+
+### 4. Risks
+
+- **Two rows edit the same two mobile files.** `T32` and `T36` both touch `mobile/app/_layout.tsx`
+  and `mobile/app.json`. Mitigation: the Order section runs them serially, `T32` first. The
+  library-edit section also names `mobile/app/tabs/_layout.tsx` for the `T32` tab registration, so
+  the shared-file set is those two files plus `mobile/app.json`.
+- **`useScanLabel` cannot read a stream.** The generated hook calls `customFetch`, which parses a
+  body. Mitigation: the row names `customFetchStream` at `mobile/src/api/customFetch.ts:145`.
+- **`mobile/src/api/generated/**` is system-managed.** A hand edit there is a rule 5 breach.
+  Mitigation: the row does not change `openapi.json`, so it runs no orval and edits no generated
+  file.
+- **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit` plus
+  a named manual check.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+- **The `T27` marker stays in its own row.** `T27` is `done`, and this run does not change it.
+  Mitigation: `T36` carries the supersession sentence, and `T27` keeps its historical record.
+- **Ambiguity — the mobile capture control.** The issue names photos and no control.
+  **Interpretation chosen:** `expo-image-picker`, which is already a dependency at
+  `mobile/package.json:41`. `expo-camera` stays unused unless the spec needs a live preview.
+- **Ambiguity — the mobile screen route.** The issue names no route. **Interpretation chosen:**
+  `mobile/app/scan.tsx`, registered in `mobile/app/_layout.tsx`. If the owner wants the screen under
+  `mobile/app/tabs/`, only `T36` changes.
+- **Ambiguity — the `T27` marker.** The request says the marker is superseded for the scan feature
+  only. **Interpretation chosen:** the `T27` row text stays as written, and `T36` records the
+  supersession. No other `web-only` marker changes.
+
+### 5. Out of scope
+
+- A spec, a test, or product code. This run writes `TASKS.md` and `PLAN.md` only.
+- Any change to `prisma/schema.prisma`, `prisma generate`, `prisma db push` or
+  `--accept-data-loss`.
+- Any change to `openapi.json` or `mobile/src/api/generated/**`.
+- Any change to `vercel.json` or the deploy command.
+- Any edit to the system-managed files listed in AGENTS.md.
+- The web scan screen at `app/scan/_components/scan-view.tsx`. It ships.
+- A mobile test runner or a mobile CI job.
+- Any other row in `TASKS.md`. No row changes status in this run.
