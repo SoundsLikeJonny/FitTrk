@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Plus, Timer, Square, ChevronLeft, ChevronUp, ChevronDown, X, Trash2, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
+import { cn, scrollContainerToTop } from '@/lib/utils'
 
 const REST_PRESETS = [30, 60, 90, 120, 180]
 const POLL_INTERVAL_MS = 3000
@@ -24,6 +24,7 @@ export function SessionView({ sessionId }: { sessionId: string }) {
 
   const requestRef = useRef<AbortController | null>(null)
   const inFlightRef = useRef(false)
+  const searchListRef = useRef<HTMLDivElement>(null)
   const [notFound, setNotFound] = useState(false)
 
   const fetchSession = useCallback(async () => {
@@ -359,13 +360,13 @@ export function SessionView({ sessionId }: { sessionId: string }) {
 
       {showExercisePicker && (
         <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => { setShowExercisePicker(false); setExerciseSearch('') }}>
-          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
+          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80dvh] flex flex-col" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
             <div className="p-4 border-b border-border flex items-center gap-2">
               <Search className="w-4 h-4 text-muted-foreground" />
-              <input autoFocus type="text" placeholder="Search exercises..." value={exerciseSearch} onChange={e => setExerciseSearch(e.target.value)} className="flex-1 bg-transparent text-sm focus:outline-none" />
+              <input autoFocus type="text" placeholder="Search exercises..." value={exerciseSearch} onChange={e => setExerciseSearch(e.target.value)} onFocus={() => scrollContainerToTop(searchListRef.current)} className="flex-1 bg-transparent text-sm focus:outline-none" />
               <button onClick={() => { setShowExercisePicker(false); setExerciseSearch('') }}><X className="w-5 h-5 text-muted-foreground" /></button>
             </div>
-            <div className="overflow-y-auto flex-1 p-2 pb-8" style={{ WebkitOverflowScrolling: 'touch' }}>
+            <div ref={searchListRef} className="overflow-y-auto flex-1 p-2 pb-8" style={{ WebkitOverflowScrolling: 'touch' }}>
               {Object.entries(exercisesByBodyPart).map(([bodyPart, exs]) => (
                 <div key={bodyPart} className="mb-2">
                   <p className="px-3 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground capitalize">{bodyPart}</p>

@@ -236,7 +236,11 @@ export default function ActiveSessionScreen() {
         </View>
       )}
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+      >
         {exerciseGroups.map(([exId, group]) => (
           <View key={exId} style={styles.exerciseSection}>
             <View style={styles.exerciseHeader}>
