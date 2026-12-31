@@ -45,7 +45,9 @@
     },
     "plugins": [
       "expo-router",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-camera",
+      "expo-image-picker"
     ],
     "scheme": "abacusai1792816416",
     "runtimeVersion": {

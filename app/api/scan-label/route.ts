@@ -6,6 +6,13 @@ const LABEL_PROMPT = `Analyze this nutrition label image. Extract the following 
 
 const FRONT_PHOTO_PROMPT = `Analyze this nutrition label image together with the front photo of the product. Extract the following information and respond in JSON format only:\n{\n  "name": "Brand and product name from the front photo",\n  "servingSizeG": serving size in grams (number),\n  "cal": calories per serving (number),\n  "fatG": total fat in grams per serving (number),\n  "carbG": total carbohydrates in grams per serving (number),\n  "proteinG": protein in grams per serving (number),\n  "typicalG": typical eaten amount in grams (same as serving size unless you can infer otherwise) (number)\n}\nUse the brand or product name that you can read from the front photo for "name". Respond with raw JSON only. Do not include code blocks, markdown, or any other formatting.`
 
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+// A multipart body carries boundaries, part headers and a second part, so the declared length is
+// larger than the image it holds. The header check needs that headroom; the part check below stays
+// at MAX_IMAGE_BYTES and is the authoritative bound.
+const MAX_BODY_BYTES = MAX_IMAGE_BYTES * 2 + 64 * 1024
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'])
+
 export async function POST(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -16,15 +23,34 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // The body is buffered by formData() before any part size is known, so the declared length is
+    // the only bound that runs before the first copy.
+    const contentLength = Number(request.headers.get('content-length') ?? '')
+    if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Image must be 8 MB or smaller' }, { status: 413 })
+    }
+
     const formData = await request.formData()
     const file = formData.get('image') as File | null
     if (!file) return NextResponse.json({ error: 'No image provided' }, { status: 400 })
     const frontFile = formData.get('frontImage')
     const front = frontFile instanceof File ? frontFile : null
 
+    // The body is copied to a buffer, to base64 and into the JSON payload, so an unbounded part
+    // multiplies in memory before the provider is called.
+    if (file.size > MAX_IMAGE_BYTES || (front && front.size > MAX_IMAGE_BYTES)) {
+      return NextResponse.json({ error: 'Image must be 8 MB or smaller' }, { status: 413 })
+    }
+
+    // The part type becomes the data URL media type, so an unlisted type would hand the paid
+    // provider arbitrary content under our key.
+    if (!ALLOWED_IMAGE_TYPES.has(file.type) || (front && !ALLOWED_IMAGE_TYPES.has(front.type))) {
+      return NextResponse.json({ error: 'Image must be a JPEG, PNG, WebP, HEIC or HEIF file' }, { status: 415 })
+    }
+
     const buffer = await file.arrayBuffer()
     const base64 = Buffer.from(buffer).toString('base64')
-    const mimeType = file.type || 'image/jpeg'
+    const mimeType = file.type
 
     type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
     const content: ContentPart[] = [
@@ -34,7 +60,7 @@ export async function POST(request: NextRequest) {
     if (front) {
       const frontBuffer = await front.arrayBuffer()
       const frontBase64 = Buffer.from(frontBuffer).toString('base64')
-      const frontMimeType = front.type || 'image/jpeg'
+      const frontMimeType = front.type
       content.push({ type: 'image_url', image_url: { url: `data:${frontMimeType};base64,${frontBase64}` } })
     }
 

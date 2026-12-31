@@ -639,3 +639,41 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
   caught it.
 - **Not verified.** No browser and no device were available, so no surface was opened. The five
   manual checks in the PR body stay manual.
+## Run 20261230-scan-mobile
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T36 | Mobile scan flow: `mobile/app/scan/index.tsx` captures a label photo and an optional front photo with `expo-image-picker`, streams `POST /api/scan-label` through `customFetchStream`, shows an editable review form before `useCreateFood`, and adds a camera control on `mobile/app/tabs/index.tsx` that matches `today-view.tsx:175`, plus the `expo-camera` and `expo-image-picker` entries in the `mobile/app.json` plugins; `expo-image-picker` is the capture module and `expo-camera` is a plugin entry only, because the screen imports no symbol from it — `mobile-only`, the web entry point, screen and review form shipped in T27. Parity difference: the web save shows a success toast and pushes to `/today` (`app/scan/_components/scan-view.tsx:164`), while the mobile save calls `router.back()` with no confirmation (`mobile/app/scan/index.tsx:234-235`), because the screen pops in the same tick and a message would never render. Copied helpers: `NUMERIC_FIELDS`, `numberText`, `formFromResult` and `validate` are copied from `app/scan/_components/scan-view.tsx:27,36,41,53` into `mobile/app/scan/index.tsx:34,55,62,79`; the platform forces the copy, and no test pins the two copies together because `mobile/` has no runner and `vitest.config.mts:15` excludes `mobile/**`. SSR lint gate: `npx eslint -c eslint.ssr.config.mjs` exits 1 on the pre-existing `mobile/app/tabs/index.tsx:141` error, which is byte-identical on `main`; the branch adds no new SSR error. Security fix on the same branch: `POST /api/scan-label` rejects a part over 8 MB with 413 and a part type outside JPEG, PNG, WebP, HEIC and HEIF with 415 (`app/api/scan-label/route.ts`), which overrides spec section 10 for this branch | - | todo | [T36](.agents/specs/T36.md) |
+| T37 | Add a per-user rate limit on `POST /api/scan-label` keyed on `session.user.id`, because signup is open at `app/api/signup/route.ts:8` and every scan spends `ABACUSAI_API_KEY` credit — `web-only`, the limit is server-side and no screen changes | - | todo | - |
+| T38 | Add the 413 and 415 responses to `openapi.json` for `POST /api/scan-label` and regenerate the mobile client, because the contract lists only 200, 400, 401 and 500 (`openapi.json:2286-2318`) and now drifts from the route, which returns 413 for a body over 8 MB and 415 for a part type outside JPEG, PNG, WebP, HEIC and HEIF — `web-only`, the contract is server-side | - | todo | - |
+
+### Order
+
+- **Wave 1 — serial:** `T36` alone. `T37` is unblocked (`Deps: -`) and runs as its own branch and
+  PR; it changes `app/api/scan-label/route.ts`, so it must not share a branch with `T36`.
+
+### Build steps carried by each row
+
+- **Schema.** `T36` does not change `prisma/schema.prisma`. It does not run `prisma generate` and
+  does not run `prisma db push`. No row needs `--accept-data-loss`, and no row adds it back to
+  `vercel.json`.
+- **`openapi.json`.** `T36` does not change `openapi.json`. `POST /api/scan-label` already
+  documents the `image` and `frontImage` parts at `openapi.json:2340` and `:2344`. `T36` does not
+  run `npx orval` and does not edit a file under `mobile/src/api/generated/**`.
+- **Node on `PATH`.** Every command prefixes npm with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files. `mobile/` has no test runner.
+- **Rendered surfaces.** `T36` states that no rendered surface was opened unless someone opened
+  it.
+- **One task per branch and PR.** `T36` opens one PR and stops. It does not push to `main`.
+
+### Decisions
+
+- **`T36` is `mobile-only`.** The web surface is complete. The entry point is at
+  `app/(app)/today/_components/today-view.tsx:175`. The screen is at `app/scan/page.tsx`, and the
+  review form is in `app/scan/_components/scan-view.tsx`. `T36` adds the mobile screen, the camera
+  control and the review form. It changes no web file.
+- **Rule 17 is satisfied by `T27` plus `T36`.** `T27` shipped the web entry point, the screen and
+  the review form. `T36` ships the mobile screen, the camera control and the review form. The two
+  rows together hold both surfaces, so no parity row is necessary.

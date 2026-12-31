@@ -325,13 +325,22 @@ export default function TodayScreen() {
         }
       />
 
-      <Pressable
-        style={styles.fab}
-        onPress={() => router.push('/food-picker')}
-      >
-        <Ionicons name="add" size={28} color="#fff" />
-        <Text style={styles.fabText}>Add Food</Text>
-      </Pressable>
+      <View style={styles.fabRow}>
+        <Pressable
+          style={styles.scanButton}
+          onPress={() => router.push('/scan')}
+          accessibilityLabel="Scan a nutrition label"
+        >
+          <Ionicons name="camera-outline" size={24} color={Colors.dark.foreground} />
+        </Pressable>
+        <Pressable
+          style={styles.fab}
+          onPress={() => router.push('/food-picker')}
+        >
+          <Ionicons name="add" size={28} color="#fff" />
+          <Text style={styles.fabText}>Add Food</Text>
+        </Pressable>
+      </View>
 
       <EditEntrySheet
         entry={editingEntry}
@@ -455,10 +464,32 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
   },
   retryText: { color: '#fff', fontFamily: Fonts.bodySemiBold, fontSize: 14 },
-  fab: {
+  // One absolutely positioned row holds both controls, so the FAB keeps its bottom-right
+  // anchor and the camera control sits beside it.
+  fabRow: {
     position: 'absolute',
     bottom: 24,
     right: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  scanButton: {
+    width: 52,
+    height: 52,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: Radius.full,
+    backgroundColor: Colors.dark.card,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    elevation: 8,
+    shadowColor: Colors.dark.border,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  fab: {
     backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',

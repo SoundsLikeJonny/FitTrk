@@ -61,8 +61,19 @@ export function isBackendUnavailable(e: unknown): e is BackendUnavailableError {
  */
 export function getErrorMessage(e: unknown, fallback = 'Something went wrong'): string {
   if (e instanceof ApiError) {
-    // Backends disagree on the field name (`message` vs `error`); accept either.
-    const body = e.body as { message?: unknown; error?: unknown } | undefined;
+    // Backends disagree on the field name (`message` vs `error`); accept either. A stream
+    // error carries the raw response text, so parse a string body before the lookup.
+    let body: { message?: unknown; error?: unknown } | undefined =
+      typeof e.body === 'object' && e.body !== null
+        ? (e.body as { message?: unknown; error?: unknown })
+        : undefined;
+    if (typeof e.body === 'string') {
+      try {
+        body = JSON.parse(e.body) as { message?: unknown; error?: unknown };
+      } catch {
+        // Not JSON: the status line stays the message.
+      }
+    }
     const fromBody = [body?.message, body?.error].find((v) => typeof v === 'string' && v.trim() !== '');
     return (fromBody as string | undefined) ?? e.message ?? fallback;
   }
@@ -200,7 +211,7 @@ export function customFetchStream(
         handlers.onDone?.();
       }
     };
-    request.send((options.body as string | undefined) ?? null);
+    request.send((options.body as XMLHttpRequestBodyInit | null | undefined) ?? null);
   })();
 
   return {
