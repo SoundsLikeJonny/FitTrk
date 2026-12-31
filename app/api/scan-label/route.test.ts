@@ -23,8 +23,8 @@ function sseResponse(lines: string[]): Response {
   return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
 }
 
-function postRequest(formData: FormData): NextRequest {
-  return new NextRequest('http://localhost/api/scan-label', { method: 'POST', body: formData })
+function postRequest(formData: FormData, headers?: Record<string, string>): NextRequest {
+  return new NextRequest('http://localhost/api/scan-label', { method: 'POST', body: formData, headers })
 }
 
 function labelForm(): FormData {
@@ -131,5 +131,123 @@ describe('POST /api/scan-label', () => {
       proteinG: 5,
       typicalG: 40,
     })
+  })
+
+  it('rejects a request whose Content-Length exceeds the body cap with 413 before the body is parsed', async () => {
+    const request = postRequest(labelForm(), { 'content-length': String(16 * 1024 * 1024 + 64 * 1024 + 1) })
+    const formDataSpy = vi.spyOn(request, 'formData')
+
+    const res = await POST(request)
+
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'Image must be 8 MB or smaller' })
+    expect(formDataSpy).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('accepts a request whose Content-Length is above 8 MB but below the body cap', async () => {
+    const formData = new FormData()
+    formData.append(
+      'image',
+      new File([new Uint8Array(8 * 1024 * 1024)], 'limit.jpg', { type: 'image/jpeg' }),
+    )
+    const request = postRequest(formData, { 'content-length': String(8 * 1024 * 1024 + 4096) })
+
+    const res = await POST(request)
+
+    expect(res.status).toBe(200)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(sentContent(fetchMock)[1].image_url?.url).toContain('data:image/jpeg;base64,')
+  })
+
+  it('rejects an image part over 8 MB with 413 and sends no request', async () => {
+    const formData = new FormData()
+    formData.append(
+      'image',
+      new File([new Uint8Array(8 * 1024 * 1024 + 1)], 'huge.jpg', { type: 'image/jpeg' }),
+    )
+
+    const res = await POST(postRequest(formData))
+
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'Image must be 8 MB or smaller' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a frontImage part over 8 MB with 413 and sends no request', async () => {
+    const formData = labelForm()
+    formData.append(
+      'frontImage',
+      new File([new Uint8Array(8 * 1024 * 1024 + 1)], 'huge-front.jpg', { type: 'image/jpeg' }),
+    )
+
+    const res = await POST(postRequest(formData))
+
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ error: 'Image must be 8 MB or smaller' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('accepts an image at the 8 MB limit and reaches the provider stub', async () => {
+    const formData = new FormData()
+    formData.append(
+      'image',
+      new File([new Uint8Array(8 * 1024 * 1024)], 'limit.jpg', { type: 'image/jpeg' }),
+    )
+
+    const res = await POST(postRequest(formData))
+
+    expect(res.status).toBe(200)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects an image part whose type is not an allowed image type with 415', async () => {
+    const formData = new FormData()
+    formData.append('image', new File(['<html></html>'], 'label.html', { type: 'text/html' }))
+
+    const res = await POST(postRequest(formData))
+
+    expect(res.status).toBe(415)
+    expect(await res.json()).toEqual({ error: 'Image must be a JPEG, PNG, WebP, HEIC or HEIF file' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a frontImage part whose type is not an allowed image type with 415', async () => {
+    const formData = labelForm()
+    formData.append('frontImage', new File(['<html></html>'], 'front.html', { type: 'text/html' }))
+
+    const res = await POST(postRequest(formData))
+
+    expect(res.status).toBe(415)
+    expect(await res.json()).toEqual({ error: 'Image must be a JPEG, PNG, WebP, HEIC or HEIF file' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('accepts image/jpeg, image/png and image/webp parts', async () => {
+    for (const type of ['image/jpeg', 'image/png', 'image/webp']) {
+      fetchMock.mockResolvedValueOnce(sseResponse(['data: [DONE]\n\n']))
+      const formData = new FormData()
+      formData.append('image', new File(['label-bytes'], 'label', { type }))
+
+      const res = await POST(postRequest(formData))
+
+      expect(res.status).toBe(200)
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('accepts image/heic and image/heif parts', async () => {
+    for (const type of ['image/heic', 'image/heif']) {
+      fetchMock.mockResolvedValueOnce(sseResponse(['data: [DONE]\n\n']))
+      const formData = new FormData()
+      formData.append('image', new File(['label-bytes'], 'label', { type }))
+
+      const res = await POST(postRequest(formData))
+
+      expect(res.status).toBe(200)
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })
