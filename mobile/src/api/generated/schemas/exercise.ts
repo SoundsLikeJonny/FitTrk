@@ -11,5 +11,7 @@ export interface Exercise {
   /** @nullable */
   userId?: string | null;
   restSeconds: number;
+  defaultSets: number;
+  defaultReps: number;
   owner?: ExerciseOwner;
 }

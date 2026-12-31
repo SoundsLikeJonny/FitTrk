@@ -3,7 +3,12 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   resolve: {
-    alias: { '@': path.resolve(import.meta.dirname) },
+    alias: {
+      // `mobile/` resolves `@/` against `mobile/` (mobile/tsconfig.json), so a root test that
+      // imports a mobile module needs this entry ahead of the root `@` alias.
+      '@/src/utils': path.resolve(import.meta.dirname, 'mobile/src/utils'),
+      '@': path.resolve(import.meta.dirname),
+    },
   },
   test: {
     environment: 'node',
