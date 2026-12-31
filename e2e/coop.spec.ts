@@ -17,6 +17,16 @@ test.skip(!coopEnvReady, coopSkipReason)
 
 const BADGE = '[data-coop-badge]'
 
+// A cold dev server compiles the session route on the first request, and seven parallel workers
+// share that compile. The panel wait covers it, so a slow first compile reads as slow, not as a
+// missing element.
+const COLD_ROUTE_TIMEOUT_MS = 30_000
+
+// The wait budget above is only real when the per-test timeout is larger. Playwright defaults to
+// 30 s per test, and E7 spends part of that budget on two sign-ups, two sign-ins, a partner link,
+// an exercise create, a session start, a join and a set post before the first wait.
+const E7_TEST_TIMEOUT_MS = 90_000
+
 test('E1: a partner invite is sent and accepted', async ({ browser, request }) => {
   const a = makeAccount('a')
   const b = makeAccount('b')
@@ -231,6 +241,67 @@ test('E6: removing a partner clears both sides and hides the ex-partner foods', 
 
   const foodsA = await (await ctxA.request.get('/api/foods')).json()
   expect(foodsA.map((row: { name: string }) => row.name)).not.toContain(food.name)
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+// Spec T43 section 7.8 asks for this test as "E6". T42 shipped its partner-remove test under that
+// name first, so the panel test takes the next free number rather than renaming a shipped test.
+test('E7: the partner panel shows the other account set and rest countdown', async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(E7_TEST_TIMEOUT_MS)
+
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const exerciseName = `Coop Press ${Date.now()}`
+  const exerciseRes = await ctxA.request.post('/api/exercises', {
+    data: { name: exerciseName, bodyPart: 'Chest', category: 'Compound' },
+  })
+  expect(exerciseRes.status(), await exerciseRes.text()).toBe(200)
+  const exercise = await exerciseRes.json()
+
+  const sessionA = await startSession(ctxA, 'Coop Workout')
+  const twin = await joinSession(ctxB, sessionA.id)
+
+  const setRes = await ctxA.request.post(`/api/sessions/${sessionA.id}/sets`, {
+    data: { exerciseId: exercise.id, setNumber: 1, weight: 135, reps: 5 },
+  })
+  expect(setRes.status(), await setRes.text()).toBe(200)
+
+  // B watches its own twin session, so the panel is fed by B's own GET and never by a read of
+  // A's row (rule 2). The twin has its own id.
+  const pageB = await ctxB.newPage()
+  await pageB.goto(`/session/${twin.id}`)
+  await expect(pageB.getByText(exerciseName)).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
+
+  const panel = pageB.getByTestId('partner-panel')
+  await expect(panel).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
+  await expect(panel).toContainText('Coop Workout')
+  await expect(panel).toContainText('135')
+  await expect(panel).toContainText('5')
+  await expect(panel).toContainText('0/1 sets')
+
+  // A starts a rest on its own row. The countdown is asserted as a shape, never as a wall-clock
+  // value (rule 13).
+  const rest = await ctxA.request.put(`/api/sessions/${sessionA.id}`, {
+    data: { restStartedAt: new Date().toISOString(), restDurationSec: 90 },
+  })
+  expect(rest.status(), await rest.text()).toBe(200)
+
+  await expect(panel).toContainText(/\d{2}:\d{2}/, { timeout: COLD_ROUTE_TIMEOUT_MS })
 
   await ctxA.close()
   await ctxB.close()

@@ -450,6 +450,7 @@ describe('POST /api/sessions — the partner join', () => {
         reps: 5,
         completed: false,
         coopSetId: 'psl1',
+        createdByUserId: PARTNER,
       },
     })
     expect(createSetLog).toHaveBeenNthCalledWith(2, {
@@ -462,6 +463,7 @@ describe('POST /api/sessions — the partner join', () => {
         reps: 5,
         completed: false,
         coopSetId: 'psl2',
+        createdByUserId: PARTNER,
       },
     })
   })
@@ -498,6 +500,62 @@ describe('POST /api/sessions — the partner join', () => {
     expect($transaction).toHaveBeenCalledTimes(1)
     expect($transaction.mock.calls[0][0]).toBeInstanceOf(Function)
     expect($transaction.mock.calls[0][1]).toEqual({ timeout: 15000 })
+  })
+})
+
+describe('POST /api/sessions — set attribution', () => {
+  /** The three findFirst calls of a join whose partner session carries `setLogs`. */
+  function mockJoinWithSets(setLogs: unknown[]) {
+    findFirstSession
+      .mockResolvedValueOnce(null as never)
+      .mockResolvedValueOnce({ ...PARTNER_SESSION, setLogs } as never)
+      .mockResolvedValueOnce(TWIN as never)
+    createSession.mockResolvedValue({ id: 'twin1' } as never)
+  }
+
+  it('T43-4 copies the partner set author onto the copy', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockJoinWithSets([{ ...PARTNER_SETS[0], createdByUserId: PARTNER }])
+    createSetLog.mockResolvedValueOnce({ id: 'c1' } as never)
+
+    const res = await POST(postRequest({ sessionId: 'ps1' }))
+
+    expect(res.status).toBe(200)
+    expect(createSetLog).toHaveBeenCalledTimes(1)
+    expect(createSetLog).toHaveBeenCalledWith({
+      data: expect.objectContaining({ sessionId: 'twin1', createdByUserId: PARTNER }),
+    })
+  })
+
+  it('T43-5 falls back to the partner id when the copied set carries no author', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockJoinWithSets([{ ...PARTNER_SETS[0], createdByUserId: null }])
+    createSetLog.mockResolvedValueOnce({ id: 'c1' } as never)
+
+    const res = await POST(postRequest({ sessionId: 'ps1' }))
+
+    expect(res.status).toBe(200)
+    expect(createSetLog).toHaveBeenCalledWith({
+      data: expect.objectContaining({ sessionId: 'twin1', createdByUserId: PARTNER }),
+    })
+  })
+
+  it('T43-6 stamps the caller on every expanded template set', async () => {
+    signedIn()
+    findFirstTemplate.mockResolvedValue({
+      id: 't1',
+      name: 'Push Day',
+      exercises: [{ exerciseId: 'e1', sets: 2, reps: 5, weight: 100 }],
+    } as never)
+
+    const res = await POST(postRequest({ templateId: 't1' }))
+
+    expect(res.status).toBe(200)
+    const pushed = (createSession.mock.calls[0][0] as any).data.setLogs.create
+    expect(pushed).toHaveLength(2)
+    for (const set of pushed) expect(set.createdByUserId).toBe(CALLER)
   })
 })
 

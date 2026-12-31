@@ -17,6 +17,26 @@ export function formatDuration(seconds?: number | null): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+// Mirrors restRemainingSec in lib/utils.ts, so the partner countdown reads the same on both
+// surfaces. lib/format.mobile.test.ts fails if the two disagree.
+export function restRemainingSec(
+  restStartedAt: string | Date | null | undefined,
+  restDurationSec: number | null | undefined,
+  nowMs: number,
+): number {
+  if (restStartedAt === null || restStartedAt === undefined) return 0;
+  if (restDurationSec === null || restDurationSec === undefined) return 0;
+  const startMs = restStartedAt instanceof Date ? restStartedAt.getTime() : new Date(restStartedAt).getTime();
+  if (Number.isNaN(startMs)) return 0;
+  return Math.max(0, Math.ceil((startMs + restDurationSec * 1000 - nowMs) / 1000));
+}
+
+// Mirrors formatRestClock in lib/utils.ts, so both surfaces print the same mm:ss countdown.
+// lib/format.mobile.test.ts fails if the two disagree.
+export function formatRestClock(seconds: number): string {
+  return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
+}
+
 export function roundNum(n?: number | null, digits = 0): string {
   if (n == null || isNaN(n)) return '0';
   return n.toFixed(digits);

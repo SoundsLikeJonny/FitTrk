@@ -1,6 +1,6 @@
 // @ts-nocheck
 
 export type ScanLabelBody = {
-  image: Blob;
-  frontImage?: Blob;
+  image: Blob | File;
+  frontImage?: Blob | File;
 };

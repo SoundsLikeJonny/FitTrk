@@ -129,6 +129,9 @@ model WorkoutSession {
   durationSec Int?
   notes       String?
 
+  restStartedAt   DateTime?
+  restDurationSec Int?
+
   setLogs SetLog[]
 
   coopSessionId String?
@@ -152,6 +155,8 @@ model SetLog {
   reps       Int
   completed  Boolean        @default(false)
   rpe        Float?
+
+  createdByUserId String?
 
   coopSetId String?
   coopSet   SetLog?  @relation("SetTwin", fields: [coopSetId], references: [id], onDelete: SetNull)

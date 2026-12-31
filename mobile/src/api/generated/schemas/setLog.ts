@@ -13,5 +13,7 @@ export interface SetLog {
   rpe?: number | null;
   /** @nullable */
   coopSetId?: string | null;
+  /** @nullable */
+  createdByUserId?: string | null;
   exercise: Exercise;
 }

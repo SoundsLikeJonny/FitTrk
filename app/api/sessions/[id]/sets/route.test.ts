@@ -452,6 +452,53 @@ describe('POST /api/sessions/[id]/sets — twin propagation', () => {
   })
 })
 
+describe('POST /api/sessions/[id]/sets — set attribution', () => {
+  it('T43-1 stamps the caller on the unlinked set', async () => {
+    signedIn()
+    countExercise.mockResolvedValue(1)
+
+    const res = await POST(jsonRequest({ exerciseId: 'e1' }), params)
+
+    expect(res.status).toBe(200)
+    expect(createSetLog).toHaveBeenCalledTimes(1)
+    expect(createSetLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ sessionId: 's1', createdByUserId: CALLER }),
+      })
+    )
+  })
+
+  it('T43-2 stamps the caller on both rows of a twinned pair', async () => {
+    signedIn()
+    coopSession()
+    findFirstPartnership.mockResolvedValue(partnership())
+    countExercise.mockResolvedValue(1)
+
+    const res = await POST(jsonRequest({ exerciseId: 'e1' }), params)
+
+    expect(res.status).toBe(200)
+    expect(createSetLog).toHaveBeenCalledTimes(2)
+    // The caller performed the set, so the mirrored row carries the caller's id. That is what lets
+    // the partner's screen label the mirror as the caller's set.
+    for (const call of createSetLog.mock.calls) {
+      expect((call[0] as any).data.createdByUserId).toBe(CALLER)
+    }
+  })
+
+  it('T43-3 ignores a body createdByUserId and writes the session user', async () => {
+    signedIn()
+    countExercise.mockResolvedValue(1)
+
+    await POST(jsonRequest({ exerciseId: 'e1', createdByUserId: PARTNER }), params)
+
+    expect(createSetLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ createdByUserId: CALLER }),
+      })
+    )
+  })
+})
+
 describe('PUT /api/sessions/[id]/sets — twin propagation', () => {
   it('N14 returns 401 without a session', async () => {
     authMock.mockResolvedValue(null as never)

@@ -964,3 +964,79 @@ replaces it.
 - A mobile test runner or a mobile CI job.
 - Deleting co-op entries or co-op sessions.
 - Any other row in `TASKS.md`. No row changes status in this run.
+
+## Phase 24 — T43 co-op live partner sets and shared rest timer
+
+### 1. Request
+
+The owner asked, verbatim: "When doing a workout, I'd like to be able to have my sets and reps and
+progress while also seeing my partners sets and reps and progress and rest timers. That way we can
+use my session, but have our progress tracked on our respective accounts." One row, `T43`, carries
+the work. It names both surfaces and both halves: partner set attribution plus shared rest timer
+state. Scope is confirmed, and this run does not re-open it.
+
+### 2. Current state
+
+- `GET /api/sessions/[id]` at `app/api/sessions/[id]/route.ts:29-35` scopes
+  `where: { id, userId: session.user.id }`. It returns the caller's row only.
+- The caller's own `setLogs` already holds the partner's mirrored sets. A caller set and its twin
+  both carry a non-null `coopSetId` that points at each other. `prisma/schema.prisma:143-163` has no
+  `createdByUserId`, so the two directions are indistinguishable.
+- The rest timer is client-only on both surfaces: `useState` at
+  `app/session/[id]/_components/session-view.tsx:14-15` and at
+  `mobile/app/session/[id]/index.tsx:52-53`. No rest column exists in
+  `prisma/schema.prisma:120-141`.
+- `mobile/src/api/generated/API_REFERENCE.md` is tracked and `mobile/orval.config.ts:13` sets
+  `clean: true`, so `npx orval` deletes it. `T39` is `todo` and records this.
+
+### 3. Approach
+
+One row, `T43`, with `Deps` `T7, T13, T13b, T14, T15`, status `todo` and spec
+`.agents/specs/T43.md`. Three additive nullable columns carry the state. `SetLog.createdByUserId`
+names the user who wrote a set, so the caller can tell an own set from a mirrored twin set.
+`WorkoutSession.restStartedAt` and `WorkoutSession.restDurationSec` carry the rest timer, so both
+partners read one countdown from the poll each surface already runs.
+
+Both surfaces change in the same row. The web screen is
+`app/session/[id]/_components/session-view.tsx`. The mobile screen is
+`mobile/app/session/[id]/index.tsx`. The partner panel lists the partner's sets with their
+completed marker, and the rest timer reads the shared columns instead of local state alone.
+
+Rejected: a cross-user read of the partner's session. It breaks the `session.user.id` scope rule in
+AGENTS.md rule 2. Rejected: a second poll against the partner's session id. The caller's own
+`setLogs` already holds the twin sets. Rejected: a `coopSetId` direction test on the client. Both
+directions carry a non-null `coopSetId`, so the test cannot separate them. Rejected: a rest timer in
+a separate table. Two nullable columns on the session row need no join and no new model.
+
+### 4. Risks
+
+- **A set written before this change has a null `createdByUserId`.** Mitigation: the column is
+  nullable, the screens treat null as the session owner, and no backfill runs.
+- **`prisma db push` runs on every deploy.** Mitigation: all three columns are nullable and no
+  column is dropped, so the push succeeds without `--accept-data-loss`. That flag never goes back
+  into `vercel.json`.
+- **`npx orval` deletes a tracked file.** `mobile/orval.config.ts:13` sets `clean: true`, so the run
+  deletes `mobile/src/api/generated/API_REFERENCE.md`. Mitigation: the row runs
+  `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after orval. `T39` is still `todo` and
+  owns the permanent fix.
+- **Two partners can start a rest timer at the same moment.** Mitigation: the last write wins on one
+  session row, and the spec states that rule.
+- **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit` plus
+  a named manual check.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+- **Ambiguity — what "progress" means in the request.** The request names sets, reps and progress
+  without a definition. **Interpretation chosen:** progress is the partner panel's completed count
+  plus the shared rest countdown on the live session screen. A per-exercise volume total is not
+  added. If the owner wants a volume total, only `T43` changes.
+
+### 5. Out of scope
+
+- A cross-user read of the partner's `WorkoutSession` row or `SetLog` rows.
+- A backfill of `SetLog.createdByUserId` for sets written before this change.
+- Presence indicators, push notifications and a partner "is typing" state.
+- The `T39` fix for `clean: true` in `mobile/orval.config.ts`. `T43` restores the file by hand.
+- Any change to `vercel.json`, `--accept-data-loss` or the deploy command.
+- Any edit to the system-managed files listed in AGENTS.md.
+- A mobile test runner or a mobile CI job.
+- Any other row in `TASKS.md`. No row changes status in this run.

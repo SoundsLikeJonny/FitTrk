@@ -97,6 +97,85 @@ describe('existing responses keep their shape', () => {
   })
 })
 
+describe('T43 session contract', () => {
+  const schemas = doc.components.schemas
+  const sessionPath = doc.paths['/api/sessions/{id}']
+  const jsonSchema = (entry: { content: Record<string, { schema: unknown }> }) =>
+    entry.content['application/json'].schema as Record<string, any>
+
+  it('T43-22 declares WorkoutSessionWithPartner as allOf over WorkoutSession', () => {
+    const schema = schemas.WorkoutSessionWithPartner
+    expect(schema.allOf).toHaveLength(2)
+    expect(schema.allOf[0]).toEqual({ $ref: '#/components/schemas/WorkoutSession' })
+  })
+
+  it('T43-23 points the GET 200 response at WorkoutSessionWithPartner', () => {
+    expect(jsonSchema(sessionPath.get.responses['200']).$ref).toBe(
+      '#/components/schemas/WorkoutSessionWithPartner'
+    )
+  })
+
+  it('T43-24 declares SetLog.createdByUserId as a nullable string', () => {
+    expect(schemas.SetLog.properties.createdByUserId).toEqual({ type: 'string', nullable: true })
+  })
+
+  it('T43-25 declares the two rest columns on WorkoutSession', () => {
+    expect(schemas.WorkoutSession.properties.restStartedAt).toEqual({
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+    })
+    expect(schemas.WorkoutSession.properties.restDurationSec).toEqual({
+      type: 'integer',
+      nullable: true,
+    })
+  })
+
+  it('T43-26 declares both rest fields on the PUT request body', () => {
+    const properties = jsonSchema(sessionPath.put.requestBody).properties
+    expect(properties.restStartedAt).toEqual({
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+    })
+    expect(properties.restDurationSec).toEqual({ type: 'integer', nullable: true })
+  })
+
+  // A new required name would break the two exact assertions in app/api/sessions/route.test.ts and
+  // the generated mobile client with it.
+  it('T43-27 keeps both required arrays unchanged', () => {
+    expect(schemas.WorkoutSession.required).toEqual([
+      'id',
+      'userId',
+      'name',
+      'startedAt',
+      'setLogs',
+    ])
+    expect(schemas.SetLog.required).toEqual([
+      'id',
+      'sessionId',
+      'exerciseId',
+      'setNumber',
+      'weight',
+      'reps',
+      'completed',
+      'exercise',
+    ])
+  })
+
+  it('T43-28 carries exactly the seven partner keys on WorkoutSessionPartner', () => {
+    expect(Object.keys(schemas.WorkoutSessionPartner.properties).sort()).toEqual([
+      'finishedAt',
+      'id',
+      'name',
+      'restDurationSec',
+      'restStartedAt',
+      'setLogs',
+      'userId',
+    ])
+  })
+})
+
 describe('document-wide invariants', () => {
   it('adds no 413, 415 or 429 response to any other path', () => {
     const offenders: string[] = []
