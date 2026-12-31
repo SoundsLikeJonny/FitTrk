@@ -43,6 +43,7 @@ export default function ScanScreen() {
   const [form, setForm] = useState<ScanFormState>(EMPTY_SCAN_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
+  const [messageSource, setMessageSource] = useState<'scan' | 'save' | null>(null);
   const [saving, setSaving] = useState(false);
 
   const resetScanState = () => {
@@ -50,6 +51,7 @@ export default function ScanScreen() {
     setForm(EMPTY_SCAN_FORM);
     setErrors({});
     setMessage(null);
+    setMessageSource(null);
     setStreamText('');
     setProgress(0);
   };
@@ -93,6 +95,7 @@ export default function ScanScreen() {
     if (!image || scanning) return;
     setScanning(true);
     setMessage(null);
+    setMessageSource(null);
     setStreamText('');
     setProgress(0);
     setResult(null);
@@ -165,9 +168,21 @@ export default function ScanScreen() {
       router.back();
     } catch (e) {
       setMessage(getErrorMessage(e, 'Failed to save food'));
+      setMessageSource('save');
     } finally {
       setSaving(false);
     }
+  };
+
+  // A save failure keeps the edited form, so its retry must call save again. scan() would clear
+  // result, form and errors and discard every edit.
+  const retry = () => {
+    if (messageSource === 'save') {
+      void save();
+      return;
+    }
+    if (image) scan();
+    else scanAnother();
   };
 
   const setField = (key: keyof ScanFormState) => (value: string) => {
@@ -190,7 +205,7 @@ export default function ScanScreen() {
           <View style={styles.messageBox}>
             <Text style={styles.messageText}>{message}</Text>
             <Pressable
-              onPress={image ? scan : scanAnother}
+              onPress={retry}
               style={styles.retryButton}
               accessibilityRole="button"
             >
@@ -252,14 +267,16 @@ export default function ScanScreen() {
               </Pressable>
             )}
 
-            {!result && scanning && (
+            {!result && (scanning || streamText !== '') && (
               <View style={styles.streamBlock}>
                 <Text style={styles.streamText}>{streamText || 'Analyzing label...'}</Text>
                 <Text style={styles.progressText}>Analyzing... {progress}%</Text>
-                <Pressable onPress={stop} style={styles.stopButton} accessibilityRole="button">
-                  <Ionicons name="stop-circle-outline" size={20} color={Colors.dark.foreground} />
-                  <Text style={styles.stopText}>Stop</Text>
-                </Pressable>
+                {scanning && (
+                  <Pressable onPress={stop} style={styles.stopButton} accessibilityRole="button">
+                    <Ionicons name="stop-circle-outline" size={20} color={Colors.dark.foreground} />
+                    <Text style={styles.stopText}>Stop</Text>
+                  </Pressable>
+                )}
               </View>
             )}
 

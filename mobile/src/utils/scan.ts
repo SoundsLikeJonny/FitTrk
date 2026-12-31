@@ -159,12 +159,25 @@ export function cutScanMessage(text: string): string {
   return cut(text);
 }
 
+/** The `error` field of a response body. customFetchStream passes the raw text, so parse a string. */
+function errorField(body: unknown): unknown {
+  let value: unknown = body;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+  }
+  return value && typeof value === 'object' ? (value as { error?: unknown }).error : undefined;
+}
+
 /** One line of text for a failed request. No stack trace, no path and no response body. */
 export function scanErrorMessage(status: number, body?: unknown): string {
   if (status === 401) return 'Your session expired. Sign in again.';
   if (status === 403) return 'This account cannot scan labels.';
   if (status === 0) return NETWORK_FAILED;
-  const error = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;
+  const error = errorField(body);
   if (typeof error === 'string' && error.trim() !== '') return cut(error);
   return SCAN_FAILED;
 }

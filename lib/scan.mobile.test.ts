@@ -288,6 +288,20 @@ describe('scanErrorMessage', () => {
     expect(scanErrorMessage(500, '<html>')).toBe('The scan failed. Try again.')
   })
 
+  it('shows the error field of a 500 body that arrives as a JSON string', () => {
+    // customFetchStream hands ApiError the raw responseText, so the screen only ever sees a
+    // string. A body that is already an object is a shape the product cannot reach.
+    expect(scanErrorMessage(500, '{"error":"Rate limit exceeded. Try again in a moment."}')).toBe(
+      'Rate limit exceeded. Try again in a moment.',
+    )
+  })
+
+  it('falls back when a string body parses to no error field', () => {
+    expect(scanErrorMessage(500, '{"message":"nope"}')).toBe('The scan failed. Try again.')
+    expect(scanErrorMessage(500, '"just a string"')).toBe('The scan failed. Try again.')
+    expect(scanErrorMessage(500, '')).toBe('The scan failed. Try again.')
+  })
+
   it('falls back when the 500 body carries no error string', () => {
     expect(scanErrorMessage(500)).toBe('The scan failed. Try again.')
     expect(scanErrorMessage(500, { error: 42 })).toBe('The scan failed. Try again.')
@@ -365,8 +379,44 @@ describe('mobile scan screen source', () => {
     expect(scanScreen).toContain('abort')
   })
 
+  it('keeps the streamed text on screen after Stop', () => {
+    // Stop sets scanning false. The block must stay mounted while text remains, or the text
+    // unmounts and the user loses the streamed result.
+    expect(scanScreen).toContain("!result && (scanning || streamText !== '')")
+  })
+
+  it('hides only the Stop control when the stream is not running', () => {
+    const streamBlock = scanScreen.match(/<View style=\{styles\.streamBlock\}>([\s\S]*?)<\/View>/)
+
+    expect(streamBlock).not.toBeNull()
+    expect(streamBlock?.[1]).toContain('{scanning && (')
+    expect(streamBlock?.[1]).toContain('onPress={stop}')
+  })
+
   it('saves through useCreateFood', () => {
     expect(scanScreen).toContain('useCreateFood')
+  })
+
+  it('retries the save, not the scan, after a save failure', () => {
+    // scan() clears result, form and errors, so a retry that calls it discards every edit the
+    // user made after the scan completed.
+    const retry = scanScreen.match(/const retry = \(\) => \{([\s\S]*?)\n  \};/)
+
+    expect(retry).not.toBeNull()
+    expect(retry?.[1]).toContain("if (messageSource === 'save')")
+    expect(retry?.[1]).toContain('void save();')
+    expect(retry?.[1]).toContain('return;')
+  })
+
+  it('marks a save failure as a save retry', () => {
+    const save = scanScreen.match(/const save = async \(\) => \{([\s\S]*?)\n  \};/)
+
+    expect(save).not.toBeNull()
+    expect(save?.[1]).toContain("setMessageSource('save')")
+  })
+
+  it('wires the Try again control to the retry handler', () => {
+    expect(scanScreen).toContain('onPress={retry}')
   })
 
   it('holds no color literal', () => {
