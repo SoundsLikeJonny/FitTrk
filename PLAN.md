@@ -498,7 +498,7 @@ flag on `GET /api/foods`.
 
 ### 3. Approach
 
-One row, `T33`.
+One row, `T34`.
 
 **The route.** A new `app/api/foods/suggested/route.ts`. It starts with
 `export const dynamic = 'force-dynamic'` before the imports, then `auth()` and a 401. It reads
@@ -520,7 +520,7 @@ at `:174`, below the summary card. A tap calls `useCreateFoodEntry` with `multip
 `amountG: food.typicalG`, then `refetch()`.
 
 **The contract.** `openapi.json` gains the `GET /api/foods/suggested` path with the `limit`
-parameter, the 200 array of `Food` and the 401. `T33` then runs
+parameter, the 200 array of `Food` and the 401. `T34` then runs
 `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` and `cd mobile && npx orval`.
 
 Rejected: a `sort=frequent` flag on `GET /api/foods`. The settled decision names a new path, and a
@@ -554,7 +554,7 @@ and `amountG`.
   chosen:** the tap logs an unshared entry, because the chip row carries no share toggle.
 - **Ambiguity — the issue body.** This plan was written from the task brief, and the body of issue
   #52 was not read. The five settled decisions above come from the brief. If the issue body names a
-  different count or a different placement, only `T33` changes.
+  different count or a different placement, only `T34` changes.
 
 ### 5. Out of scope
 
