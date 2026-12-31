@@ -5,6 +5,23 @@ import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
 import { acceptedPartnerId, acceptedPartnerIdOrNull, redactForeignFoodOwners, usableBy } from '@/lib/ownership'
 
+// A concurrent read of the same day upserts the same (userId, date) row, so the loser of that race
+// gets P2002 on DailyLog_userId_date_key. Re-read the day instead of failing the add.
+async function upsertDay(userId: string, date: Date) {
+  try {
+    return await prisma.dailyLog.upsert({
+      where: { userId_date: { userId, date } },
+      create: { userId, date },
+      update: {},
+    })
+  } catch (err) {
+    if ((err as { code?: string })?.code !== 'P2002') throw err
+    const existing = await prisma.dailyLog.findUnique({ where: { userId_date: { userId, date } } })
+    if (!existing) throw err
+    return existing
+  }
+}
+
 export async function GET(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -49,11 +66,7 @@ export async function POST(request: NextRequest) {
   // is written on that path. One row cannot half-commit, so it needs no transaction.
   if (partnerOnly && groupId) {
     if (!partnerId) return NextResponse.json({ error: 'No accepted partner' }, { status: 409 })
-    const partnerLog = await prisma.dailyLog.upsert({
-      where: { userId_date: { userId: partnerId, date: d } },
-      create: { userId: partnerId, date: d },
-      update: {},
-    })
+    const partnerLog = await upsertDay(partnerId, d)
     const partnerCount = await prisma.foodEntry.count({ where: { dailyLogId: partnerLog.id } })
     const existing = await prisma.foodEntry.findFirst({
       where: { dailyLogId: partnerLog.id, coopGroupId: groupId },
@@ -92,11 +105,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(entry)
   }
 
-  const partnerLog = await prisma.dailyLog.upsert({
-    where: { userId_date: { userId: partnerId, date: d } },
-    create: { userId: partnerId, date: d },
-    update: {},
-  })
+  const partnerLog = await upsertDay(partnerId, d)
   const partnerCount = await prisma.foodEntry.count({ where: { dailyLogId: partnerLog.id } })
 
   // Idempotency is a pre-check, not a unique constraint: `prisma db push` refuses to add a unique

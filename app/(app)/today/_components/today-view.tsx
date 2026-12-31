@@ -285,6 +285,7 @@ export function TodayView() {
                           type="button"
                           role="radio"
                           aria-checked={recipient === option.value}
+                          tabIndex={recipient === option.value ? 0 : -1}
                           onClick={() => setRecipient(option.value)}
                           className={cn('flex-1 text-xs px-3 py-2 rounded-lg', recipient === option.value ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-primary/20 hover:text-primary')}
                         >

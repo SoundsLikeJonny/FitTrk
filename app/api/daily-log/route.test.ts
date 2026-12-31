@@ -296,6 +296,25 @@ describe('POST /api/daily-log — co-op twin', () => {
     expect(caller.order).toBe(3)
     expect(twin.order).toBe(7)
   })
+
+  it('re-reads the partner day when its upsert loses the P2002 race', async () => {
+    upsertLog.mockReset()
+    upsertLog
+      .mockResolvedValueOnce({ id: 'l1' } as never)
+      .mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+    findUniqueLog.mockResolvedValue({ id: 'l2' } as never)
+
+    const res = await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true }))
+
+    expect(res.status).toBe(200)
+    expect(findUniqueLog).toHaveBeenCalledWith({
+      where: { userId_date: { userId: PARTNER, date: DAY } },
+    })
+    const [caller, twin] = createPayloads()
+    expect(caller.dailyLogId).toBe('l1')
+    expect(twin.dailyLogId).toBe('l2')
+    expect(transaction).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('POST /api/daily-log — idempotency', () => {
@@ -509,6 +528,39 @@ describe('POST /api/daily-log — partner-only', () => {
     expect(transaction).not.toHaveBeenCalled()
   })
 
+  it('re-reads the partner day when its upsert loses the P2002 race', async () => {
+    upsertLog.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+    findUniqueLog.mockResolvedValue({ id: 'l2' } as never)
+
+    const res = await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+
+    expect(res.status).toBe(200)
+    expect(findUniqueLog).toHaveBeenCalledWith({
+      where: { userId_date: { userId: PARTNER, date: DAY } },
+    })
+    expect(createEntry).toHaveBeenCalledTimes(1)
+    expect(createPayloads()[0].dailyLogId).toBe('l2')
+  })
+
+  it('rethrows a partner day failure that is not a P2002', async () => {
+    upsertLog.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'P1001' }) as never)
+
+    await expect(
+      POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+    ).rejects.toThrow('boom')
+    expect(findUniqueLog).not.toHaveBeenCalled()
+  })
+
+  it('rethrows the P2002 when the partner day cannot be re-read', async () => {
+    upsertLog.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+    findUniqueLog.mockResolvedValue(null)
+
+    await expect(
+      POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+    ).rejects.toThrow('dup')
+    expect(createEntry).not.toHaveBeenCalled()
+  })
+
   it('writes the partner row even when both write flags are false', async () => {
     findFirstPartnership.mockResolvedValue(
       partnership({ canWriteAtoB: false, canWriteBtoA: false })
@@ -556,6 +608,9 @@ describe('POST /api/daily-log — coopFor fallbacks', () => {
 
   it.each([
     ['the string "me"', 'me'],
+    ['the string "BOTH"', 'BOTH'],
+    ['the string "Partner"', 'Partner'],
+    ['the boolean true', true],
     ['null', null],
     ['the number 1', 1],
     ['the empty string', ''],

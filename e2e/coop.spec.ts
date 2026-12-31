@@ -17,6 +17,10 @@ test.skip(!coopEnvReady, coopSkipReason)
 
 const BADGE = '[data-coop-badge]'
 
+// A logged food also appears in the suggested strip, so a bare text locator resolves to two
+// elements. The entry list is the container above the strip.
+const ENTRY_LIST = '.space-y-2.mb-4'
+
 test('E1: a partner invite is sent and accepted', async ({ browser, request }) => {
   const a = makeAccount('a')
   const b = makeAccount('b')
@@ -69,14 +73,14 @@ test('E2: a co-op meal carries the shared badge on both accounts', async ({ brow
   await pageA.getByRole('button', { name: 'Add Food' }).click()
   await pageA.getByPlaceholder('Search foods...').fill(food.name)
   await pageA.getByText(food.name, { exact: true }).click()
-  await pageA.getByLabel('Share with partner').click()
+  await pageA.getByRole('radio', { name: 'Both' }).click()
   await pageA.getByRole('button', { name: 'Add to Log' }).click()
 
   await expect(pageA.locator(BADGE)).toBeVisible()
 
   const pageB = await ctxB.newPage()
   await pageB.goto('/today')
-  await expect(pageB.getByText(food.name)).toBeVisible()
+  await expect(pageB.locator(ENTRY_LIST).getByText(food.name, { exact: true })).toBeVisible()
   await expect(pageB.locator(BADGE)).toBeVisible()
 
   await ctxA.close()
@@ -255,11 +259,15 @@ test('E7: a partner-only meal lands on the partner day and not on the caller day
   const food = await createFood(ctxA, `Partner Only ${a.email}`)
 
   // The day comes from B's own Today read, so the assertion does not depend on the host time zone
-  // (rule 13): the page builds the date with localDateStr(), not a UTC slice.
+  // (rule 13): the page builds the date with localDateStr(), not a UTC slice. The response is
+  // awaited, not the request: a request that is still in flight upserts the same (partnerId, date)
+  // row the POST below writes, and the two then race on DailyLog_userId_date_key.
   const pageB = await ctxB.newPage()
-  const dayRequest = pageB.waitForRequest((req) => req.url().includes('/api/daily-log?date='))
+  const dayResponse = pageB.waitForResponse((res) => res.url().includes('/api/daily-log?date='))
   await pageB.goto('/today')
-  const date = new URL((await dayRequest).url()).searchParams.get('date')
+  const day = await dayResponse
+  expect(day.status(), `B day read: ${await day.text()}`).toBe(200)
+  const date = new URL(day.url()).searchParams.get('date')
   expect(date, 'B reads a dated day').toMatch(/^\d{4}-\d{2}-\d{2}$/)
 
   const post = await ctxA.request.post('/api/daily-log', {
@@ -279,7 +287,7 @@ test('E7: a partner-only meal lands on the partner day and not on the caller day
   expect(rows[0].dailyLogId, 'the row sits in the day the response named').toBe(entry.dailyLogId)
 
   await pageB.reload()
-  await expect(pageB.getByText(food.name, { exact: true })).toBeVisible()
+  await expect(pageB.locator(ENTRY_LIST).getByText(food.name, { exact: true })).toBeVisible()
   await expect(pageB.locator(BADGE)).toBeVisible()
 
   const pageA = await ctxA.newPage()

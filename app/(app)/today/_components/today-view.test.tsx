@@ -408,6 +408,22 @@ describe('TodayView — recipient control', () => {
     expect(checkedRadios()[0].textContent).toBe('Both')
   })
 
+  it('keeps one tab stop in the radiogroup and moves it with the selection', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    expect(recipientRadio('Just me')).toHaveAttribute('tabindex', '0')
+    expect(recipientRadio('Both')).toHaveAttribute('tabindex', '-1')
+    expect(recipientRadio('Wife only')).toHaveAttribute('tabindex', '-1')
+
+    fireEvent.click(recipientRadio('Wife only'))
+
+    expect(recipientRadio('Just me')).toHaveAttribute('tabindex', '-1')
+    expect(recipientRadio('Both')).toHaveAttribute('tabindex', '-1')
+    expect(recipientRadio('Wife only')).toHaveAttribute('tabindex', '0')
+  })
+
   it('sends coop true and no coopFor key on Both', async () => {
     mockPartner(accepted)
     render(<TodayView />)
@@ -580,6 +596,32 @@ describe('TodayView — recipient control', () => {
     )
 
     expect(partnerCalls()).toHaveLength(1)
+  })
+})
+
+describe('TodayView — recipient body parity with mobile', () => {
+  const mobilePickerSource = readFileSync(
+    path.resolve(process.cwd(), 'mobile/app/food-picker.tsx'),
+    'utf8',
+  )
+
+  // The two surfaces cannot share a module: mobile/ is a separate package with no test runner, so
+  // the pin is on the extracted expression. A drift in either copy fails this test.
+  function recipientBodyOf(source: string, file: string) {
+    const match = source.match(/const recipientBody =[\s\S]*?=>\s*([^\n;]+)/)
+    if (!match) throw new Error(`no recipientBody in ${file}`)
+    return new Function('recipient', `return (${match[1]})`) as (recipient: string) => unknown
+  }
+
+  it('builds the same three bodies on both surfaces', () => {
+    const web = recipientBodyOf(todayViewSource, 'today-view.tsx')
+    const mobile = recipientBodyOf(mobilePickerSource, 'food-picker.tsx')
+
+    for (const build of [web, mobile]) {
+      expect(build('me')).toEqual({})
+      expect(build('both')).toEqual({ coop: true })
+      expect(build('partner')).toEqual({ coop: true, coopFor: 'partner' })
+    }
   })
 })
 
@@ -906,9 +948,15 @@ describe('TodayView — source', () => {
     expect(todayViewSource).toContain("const [recipient, setRecipient] = useState<Recipient>('me')")
   })
 
-  it('imports no Switch and renders no switch role', () => {
+  it('imports no Switch and renders no switch role', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
     expect(todayViewSource).not.toContain("from '@/components/ui/switch'")
     expect(todayViewSource).not.toContain('<Switch')
+    // The sheet is mounted, so the absence of a switch role is a fact about the render.
+    expect(recipientGroup()).toBeInTheDocument()
     expect(screen.queryByRole('switch')).toBeNull()
   })
 
