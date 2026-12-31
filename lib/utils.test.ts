@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { formatDuration, localDateStr } from '@/lib/utils'
+import type { FocusEvent } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { formatDuration, localDateStr, scrollContainerToTop, scrollFocusedIntoView } from '@/lib/utils'
 
 describe('localDateStr', () => {
   it('formats a date as local YYYY-MM-DD with zero padding', () => {
@@ -28,5 +29,41 @@ describe('formatDuration', () => {
 
   it('handles durations under a minute', () => {
     expect(formatDuration(45)).toBe('00:00:45')
+  })
+})
+
+describe('scrollFocusedIntoView', () => {
+  function focusEvent(field: HTMLElement) {
+    return { currentTarget: field } as unknown as FocusEvent<HTMLElement>
+  }
+
+  it('scrolls the focused field into view with block nearest', () => {
+    const scrollIntoView = vi.fn()
+    const field = { scrollIntoView } as unknown as HTMLElement
+
+    scrollFocusedIntoView(focusEvent(field))
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+  })
+
+  it('returns without a throw when the field has no scrollIntoView', () => {
+    const field = {} as HTMLElement
+
+    expect(() => scrollFocusedIntoView(focusEvent(field))).not.toThrow()
+  })
+})
+
+describe('scrollContainerToTop', () => {
+  it('resets the container scroll offset', () => {
+    const container = { scrollTop: 400 } as unknown as HTMLElement
+
+    scrollContainerToTop(container)
+
+    expect(container.scrollTop).toBe(0)
+  })
+
+  it('returns without a throw when there is no container', () => {
+    expect(() => scrollContainerToTop(null)).not.toThrow()
   })
 })

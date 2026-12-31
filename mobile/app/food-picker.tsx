@@ -128,6 +128,7 @@ export default function FoodPickerScreen() {
           keyExtractor={(item) => item?.id ?? Math.random().toString()}
           renderItem={renderFood}
           contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyText}>No foods found</Text>

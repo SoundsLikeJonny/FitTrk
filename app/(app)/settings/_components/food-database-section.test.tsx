@@ -1,12 +1,25 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { FoodDatabaseSection } from './food-database-section'
 
+const foodDatabaseSource = readFileSync(
+  path.resolve(process.cwd(), 'app/(app)/settings/_components/food-database-section.tsx'),
+  'utf8',
+)
+
 const fetchMock = vi.fn()
+
+// jsdom does not implement scrollIntoView (spec section 7), so the suite installs its own and
+// removes it again after each test.
+const scrollIntoView = vi.fn()
+// The descriptor is saved before the stub lands, so afterEach can put the prototype back.
+let scrollIntoViewDescriptor: PropertyDescriptor | undefined
 
 function food(overrides: Record<string, unknown> = {}) {
   return {
@@ -76,10 +89,18 @@ beforeEach(() => {
   fetchMock.mockReset()
   stubFetch(partnership())
   vi.stubGlobal('fetch', fetchMock)
+  scrollIntoView.mockReset()
+  scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+  Element.prototype.scrollIntoView = scrollIntoView
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  if (scrollIntoViewDescriptor) {
+    Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoViewDescriptor)
+  } else {
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  }
 })
 
 describe('FoodDatabaseSection — owner badges', () => {
@@ -168,5 +189,71 @@ describe('FoodDatabaseSection — database count', () => {
 
     expect(await screen.findByText('My Oats')).toBeInTheDocument()
     expect(screen.getByText('1 foods in your database.')).toBeInTheDocument()
+  })
+})
+
+describe('FoodDatabaseSection — keyboard occlusion', () => {
+  it('caps the add-food sheet with a dvh height, not a vh height', async () => {
+    render(<FoodDatabaseSection />)
+    await screen.findByText('My Oats')
+
+    fireEvent.click(screen.getByRole('button', { name: /Add/ }))
+
+    const panel = document.querySelector('.fixed.inset-0')?.firstElementChild
+    if (!(panel instanceof HTMLElement)) throw new Error('no add-food panel')
+
+    expect(panel.className).toContain('max-h-[85dvh]')
+    expect(panel.className).not.toMatch(/max-h-\[\d+vh\]/)
+    expect(foodDatabaseSource).not.toContain('85vh')
+  })
+
+  it('scrolls the focused search field into view with block nearest', async () => {
+    render(<FoodDatabaseSection />)
+    await screen.findByText('My Oats')
+
+    const input = screen.getByPlaceholderText('Search foods...')
+    fireEvent.focus(input)
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(scrollIntoView.mock.instances[0]).toBe(input)
+  })
+
+  it('scrolls a focused field inside the sheet into view with block nearest', async () => {
+    render(<FoodDatabaseSection />)
+    await screen.findByText('My Oats')
+
+    fireEvent.click(screen.getByRole('button', { name: /Add/ }))
+
+    // The sheet's last number field is "Typical (g)", the one nearest the sheet bottom.
+    const field = screen.getAllByRole('spinbutton').at(-1)
+    if (!(field instanceof HTMLInputElement)) throw new Error('no Typical (g) field')
+    scrollIntoView.mockClear()
+
+    fireEvent.focus(field)
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(scrollIntoView.mock.instances[0]).toBe(field)
+  })
+
+  it('returns without a throw when the field has no scrollIntoView', async () => {
+    render(<FoodDatabaseSection />)
+    await screen.findByText('My Oats')
+
+    const input = screen.getByPlaceholderText('Search foods...')
+    fireEvent.focus(input)
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+
+    Object.defineProperty(input, 'scrollIntoView', { value: undefined, configurable: true })
+
+    expect(() => fireEvent.focus(input)).not.toThrow()
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('FoodDatabaseSection — imports', () => {
+  it('imports react once', () => {
+    expect(foodDatabaseSource.match(/from 'react'/g)).toHaveLength(1)
   })
 })

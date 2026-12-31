@@ -408,3 +408,16 @@ One task, no wave. `T28` has no dependency and no parallel peer. It runs alone.
 - **Out of scope, recorded not fixed.** `mobile/app/food-picker.tsx:52-57` still omits `amountG`,
   so a mobile-logged entry always takes the `typicalG` path. That is not a second task.
 - **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+## Run 20261230-keyboard-occlusion
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/53, labels `Platform: Mobile And Web`, `Bug`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T30 | Keyboard occlusion on both surfaces: the web viewport export gains `interactive-widget=resizes-content` and `viewport-fit=cover`, the fixed add-food sheet and the search lists scroll the focused field into view, and the mobile screens gain `keyboardShouldPersistTaps` and `automaticallyAdjustKeyboardInsets` plus `android.softwareKeyboardLayoutMode` in `mobile/app.json`, and `mobile/app/tabs/settings.tsx` gains `keyboardShouldPersistTaps` on its `ScrollView` at `:261` because it did not carry the prop — both surfaces, one task, per rule 17 | - | todo | [T30](.agents/specs/T30.md) |
+
+### Order
+
+One task, no wave. `T30` is a single task and it owns both surfaces, so no wave split is possible.
+It runs on one branch `fix/t30-keyboard-occlusion` and opens one PR to `main`. The owner merges.
