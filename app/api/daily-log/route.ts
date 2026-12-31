@@ -3,7 +3,20 @@ import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
-import { acceptedPartnerId, acceptedPartnerIdOrNull, redactForeignFoodOwners, usableBy } from '@/lib/ownership'
+import { acceptedPartnerId, acceptedPartnerIdOrNull, redactForeignFoodOwner, redactForeignFoodOwners, usableBy } from '@/lib/ownership'
+
+// The partner-only pre-check keys on a `coopGroupId` the caller supplies, so the row it finds can
+// already sit on the partner day under a third user's food. Redact that owner, as GET does, before
+// the row leaves the route. A shared starter food, the caller's food and the partner's food pass
+// through untouched.
+function redactEntryFood<T extends { food?: { userId: string | null } | null }>(
+  entry: T,
+  userId: string,
+  partnerId: string | null
+): T {
+  if (!entry?.food) return entry
+  return { ...entry, food: redactForeignFoodOwner(entry.food, userId, partnerId) }
+}
 
 // A concurrent read of the same day upserts the same (userId, date) row, so the loser of that race
 // gets P2002 on DailyLog_userId_date_key. Re-read the day instead of failing the add.
@@ -72,7 +85,7 @@ export async function POST(request: NextRequest) {
       where: { dailyLogId: partnerLog.id, coopGroupId: groupId },
       include: { food: true },
     })
-    if (existing) return NextResponse.json(existing)
+    if (existing) return NextResponse.json(redactEntryFood(existing, session.user.id, partnerId))
     try {
       const entry = await prisma.foodEntry.create({
         data: { dailyLogId: partnerLog.id, ...data, order: partnerCount, coopGroupId: groupId },
@@ -86,7 +99,7 @@ export async function POST(request: NextRequest) {
         include: { food: true },
       })
       if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-      return NextResponse.json(existing)
+      return NextResponse.json(redactEntryFood(existing, session.user.id, partnerId))
     }
   }
 

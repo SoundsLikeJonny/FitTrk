@@ -495,6 +495,50 @@ describe('POST /api/daily-log — partner-only', () => {
     expect(createEntry).not.toHaveBeenCalled()
   })
 
+  it('redacts a food owner the caller cannot read on the pre-check row', async () => {
+    // The caller supplies coopGroupId, so the pre-check can name a group that already sits on the
+    // partner day under a third user's food. The response must not carry that owner id.
+    const existing = { id: 'fe9', coopGroupId: 'g1', food: { ...FOOD, userId: 'u3' } }
+    findFirstEntry.mockResolvedValue(existing as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.food.userId).toBeNull()
+    expect(body.food.name).toBe('Oats')
+    expect(body.coopGroupId).toBe('g1')
+  })
+
+  it('redacts a food owner the caller cannot read on the P2002 re-read row', async () => {
+    const existing = { id: 'fe9', coopGroupId: 'g1', food: { ...FOOD, userId: 'u3' } }
+    findFirstEntry.mockResolvedValueOnce(null).mockResolvedValueOnce(existing as never)
+    createEntry.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.food.userId).toBeNull()
+    expect(body.food.name).toBe('Oats')
+  })
+
+  it('keeps the accepted partner food owner intact on the pre-check row', async () => {
+    const existing = { id: 'fe9', coopGroupId: 'g1', food: { ...FOOD, userId: PARTNER } }
+    findFirstEntry.mockResolvedValue(existing as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    const body = await res.json()
+    expect(body.food.userId).toBe(PARTNER)
+  })
+
   it('re-reads the partner pair after a P2002 and returns that row', async () => {
     const existing = { id: 'fe9', coopGroupId: 'g1', food: FOOD }
     findFirstEntry.mockResolvedValueOnce(null).mockResolvedValueOnce(existing as never)
