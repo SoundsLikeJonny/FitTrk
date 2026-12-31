@@ -1,40 +1,88 @@
 import React, { useCallback, useState } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, Pressable,
+  View, Text, StyleSheet, FlatList, Pressable, ScrollView,
   ActivityIndicator, RefreshControl, Alert, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useGetDailyLog, useDeleteFoodEntry, useGetSettings } from '@/src/api/generated/api';
+import {
+  useGetDailyLog, useDeleteFoodEntry, useGetSettings, useGetSuggestedFoods, useAddFoodEntry,
+} from '@/src/api/generated/api';
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { FoodEntry } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
+import { CoopBadge } from '@/src/components/CoopBadge';
+import { EditEntrySheet } from '@/src/components/EditEntrySheet';
 import { calcEntryMacros, calcDayTotals, calcTargets } from '@/src/utils/macros';
-import { MACROS } from '@/src/types';
+import { formatMacroTarget, todayStr } from '@/src/utils/format';
+import { MACROS, type MacroInfo } from '@/src/types';
 
-function todayStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const TARGET_KEY = { protein: 'proteinTarget', carbs: 'carbTarget', fat: 'fatMin' } as const;
+
+// Only protein carries a floor. Carbs and fat have a target and no minimum, so this map is
+// deliberately partial and every read goes through hasMin().
+const MIN_KEY = { protein: 'proteinMin' } as const;
+
+type MacroTargetKey = keyof typeof TARGET_KEY;
+
+// filter() alone does not narrow m.key, so the predicate is explicit: TARGET_KEY is total over
+// the three non-calorie macros and indexing it with a MacroKey would not type-check.
+const isMacroTarget = (m: MacroInfo): m is MacroInfo & { key: MacroTargetKey } => m.key !== 'cal';
+
+const hasMin = (key: MacroTargetKey): key is keyof typeof MIN_KEY => key in MIN_KEY;
+
+type MacroState = 'no-target' | 'at-target' | 'at-min' | 'below-min' | 'below-target';
+
+// Mirrors the web bar at app/(app)/today/_components/macro-bar.tsx:25-34, so both surfaces
+// report the same state for the same totals and targets.
+function macroState(value: number, target: number, min: number): MacroState {
+  if (target <= 0) return 'no-target';
+  if (value >= target) return 'at-target';
+  if (min > 0 && Math.round(value) >= Math.round(min)) return 'at-min';
+  if (min > 0) return 'below-min';
+  return 'below-target';
+}
+
+const clampPct = (value: number, target: number) =>
+  target > 0 ? Math.min(Math.max((value / target) * 100, 0), 100) : 0;
+
+// This screen is React Native and never server-rendered, so the header label is read at render
+// rather than held in state; the helper keeps the call out of the JSX container the SSR lint
+// flags, without blanking the header on first paint.
+function headerDateLabel() {
+  return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
 export default function TodayScreen() {
   const router = useRouter();
   const dateStr = todayStr();
   const { data: dailyLog, isLoading, refetch, error: logError } = useGetDailyLog({ date: dateStr });
-  const { data: settings } = useGetSettings();
+  const { data: settings, refetch: refetchSettings } = useGetSettings();
+  const { data: suggested, refetch: refetchSuggested } = useGetSuggestedFoods();
   const deleteMutation = useDeleteFoodEntry();
+  const addEntryMutation = useAddFoodEntry();
   const [refreshing, setRefreshing] = useState(false);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       refetch();
-    }, [refetch]),
+      // Settings are refetched too: a sex change made on the Settings tab must reach this card
+      // on focus rather than waiting for the tab to remount.
+      refetchSettings();
+      // The suggested counts move after a quick-add on any surface, so the strip is refreshed too.
+      refetchSuggested();
+    }, [refetch, refetchSettings, refetchSuggested]),
   );
 
   const entries = dailyLog?.entries ?? [];
+  // The sheet reads the entry from the list, not from a stored copy: a reopen before the refetch
+  // resolves must show the saved values, not the pre-save object.
+  const editingEntry = entries.find((e) => e.id === editingEntryId) ?? null;
   const totals = calcDayTotals(entries);
   const targets = calcTargets(settings);
+  const suggestedFoods = suggested ?? [];
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -62,25 +110,55 @@ export default function TodayScreen() {
     }
   };
 
+  // A quick-add sends no amountG and no coop key: the entry takes the food's typical amount and
+  // stays private to this user.
+  const quickAdd = (foodId: string) => {
+    addEntryMutation.mutate(
+      { data: { date: dateStr, foodId, multiplier: 1 } },
+      {
+        onSuccess: () => {
+          refetch();
+          refetchSuggested();
+        },
+        onError: (e) => {
+          if (Platform.OS === 'web') alert(getErrorMessage(e));
+          else Alert.alert('Error', getErrorMessage(e));
+        },
+      },
+    );
+  };
+
   const renderEntry = ({ item }: { item: FoodEntry }) => {
     const macros = calcEntryMacros(item);
+    const multiplier = item?.multiplier ?? 1;
+    const grams = Math.round(item?.amountG ?? item?.food?.typicalG ?? 0);
     return (
       <View style={styles.entryCard}>
-        <View style={styles.entryContent}>
-          <Text style={styles.entryName} numberOfLines={1}>
-            {item?.food?.name ?? 'Unknown'}
-          </Text>
+        <Pressable
+          style={styles.entryContent}
+          onPress={() => setEditingEntryId(item.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${item?.food?.name ?? 'entry'}`}
+        >
+          <View style={styles.entryNameRow}>
+            <Text style={styles.entryName} numberOfLines={1}>
+              {item?.food?.name ?? 'Unknown'}
+            </Text>
+            {item?.coopGroupId ? <CoopBadge accessibilityLabel="Shared" /> : null}
+          </View>
           <Text style={styles.entryMacros}>
             {macros.cal} cal · {macros.protein}p · {macros.carbs}c · {macros.fat}f
           </Text>
           <Text style={styles.entryMultiplier}>
-            ×{item?.multiplier?.toFixed?.(1) ?? '1.0'}
+            {multiplier !== 1 ? `×${multiplier} · ` : ''}{grams}g
           </Text>
-        </View>
+        </Pressable>
         <Pressable
           style={styles.deleteButton}
           onPress={() => handleDelete(item?.id)}
           hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${item?.food?.name ?? 'entry'}`}
         >
           <Ionicons name="trash-outline" size={18} color={Colors.destructive} />
         </Pressable>
@@ -102,7 +180,7 @@ export default function TodayScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Today</Text>
-        <Text style={styles.headerDate}>{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</Text>
+        <Text style={styles.headerDate}>{headerDateLabel()}</Text>
       </View>
 
       <FlatList
@@ -110,46 +188,124 @@ export default function TodayScreen() {
         keyExtractor={(item) => item?.id ?? Math.random().toString()}
         renderItem={renderEntry}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
         }
         ListHeaderComponent={
-          <View style={styles.summaryCard}>
-            <View style={styles.calRow}>
-              <Text style={styles.calNumber}>{totals.cal}</Text>
-              <Text style={styles.calLabel}> / {targets.cal} kcal</Text>
+          <>
+            <View style={styles.summaryCard}>
+              <View style={styles.calRow}>
+                <Text style={styles.calNumber}>{totals.cal}</Text>
+                <Text style={styles.calLabel}> / {targets.calorieMax} kcal</Text>
+              </View>
+              <View style={styles.progressBarContainer}>
+                <View
+                  style={[
+                    styles.progressBarFill,
+                    { width: `${Math.min(100, targets.calorieMax > 0 ? (totals.cal / targets.calorieMax) * 100 : 0)}%` },
+                  ]}
+                />
+              </View>
+              <View style={styles.macroRow}>
+                {MACROS.filter(isMacroTarget).map((m) => {
+                  const value = totals[m.key];
+                  const target = targets[TARGET_KEY[m.key]];
+                  const min = hasMin(m.key) ? targets[MIN_KEY[m.key]] : 0;
+                  const state = macroState(value, target, min);
+                  const hasTarget = target > 0;
+                  const minPct = hasTarget && min > 0 ? clampPct(min, target) : null;
+                  return (
+                    <View key={m.key} style={styles.macroItem} testID={`macro-${m.key}-${state}`}>
+                      <Text style={styles.macroLabel}>{m.label}</Text>
+                      <Text
+                        style={[
+                          styles.macroValue,
+                          { color: state === 'below-min' ? Colors.dark.mutedForeground : m.color },
+                        ]}
+                      >
+                        {value}g
+                      </Text>
+                      <Text style={styles.macroTarget}>
+                        {formatMacroTarget(target, min)}
+                      </Text>
+                      <View
+                        style={styles.macroBarWrap}
+                        accessible
+                        accessibilityRole={hasTarget ? 'progressbar' : 'image'}
+                        accessibilityLabel={
+                          hasTarget ? m.label : `${m.label}: ${value} g, no target set`
+                        }
+                        accessibilityValue={
+                          hasTarget
+                            ? {
+                                text: `${Math.round(value)} of ${Math.round(target)} g${
+                                  min > 0 ? `, minimum ${Math.round(min)} g` : ''
+                                }`,
+                              }
+                            : undefined
+                        }
+                      >
+                        <View style={styles.macroBar}>
+                          <View
+                            style={[
+                              styles.macroBarFill,
+                              {
+                                backgroundColor: m.color,
+                                width: `${clampPct(value, target)}%`,
+                                opacity: state === 'below-min' ? 0.6 : 1,
+                              },
+                            ]}
+                          />
+                        </View>
+                        {minPct !== null && (
+                          <View
+                            testID={`macro-min-marker-${m.key}`}
+                            accessible={false}
+                            pointerEvents="none"
+                            style={[
+                              styles.macroMinMarker,
+                              {
+                                left: `${minPct}%`,
+                                transform: [{ translateX: minPct >= 100 ? -2 : -1 }],
+                              },
+                            ]}
+                          />
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
             </View>
-            <View style={styles.progressBarContainer}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  { width: `${Math.min(100, targets.cal > 0 ? (totals.cal / targets.cal) * 100 : 0)}%` },
-                ]}
-              />
-            </View>
-            <View style={styles.macroRow}>
-              {MACROS.filter((m) => m.key !== 'cal').map((m) => (
-                <View key={m.key} style={styles.macroItem}>
-                  <Text style={styles.macroLabel}>{m.label}</Text>
-                  <Text style={[styles.macroValue, { color: m.color }]}>
-                    {totals[m.key]}g
-                  </Text>
-                  <Text style={styles.macroTarget}>/ {targets[m.key]}g</Text>
-                  <View style={styles.macroBar}>
-                    <View
-                      style={[
-                        styles.macroBarFill,
-                        {
-                          backgroundColor: m.color,
-                          width: `${Math.min(100, targets[m.key] > 0 ? (totals[m.key] / targets[m.key]) * 100 : 0)}%`,
-                        },
-                      ]}
-                    />
-                  </View>
-                </View>
-              ))}
-            </View>
-          </View>
+            {suggestedFoods.length > 0 && (
+              <View style={styles.suggestedStrip}>
+                <Text style={styles.suggestedTitle}>Suggested</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.suggestedRow}
+                >
+                  {suggestedFoods.map((food) => (
+                    <Pressable
+                      key={food.id}
+                      style={({ pressed }) => [styles.suggestedChip, pressed && styles.pressed]}
+                      onPress={() => quickAdd(food.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Add ${food.name} to today`}
+                    >
+                      <Text style={styles.suggestedChipName} numberOfLines={1}>
+                        {food.name}
+                      </Text>
+                      <Text style={styles.suggestedChipMeta}>
+                        {food.count}× · {Math.round(food.typicalG)}g
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+          </>
         }
         ListEmptyComponent={
           logError ? (
@@ -176,6 +332,12 @@ export default function TodayScreen() {
         <Ionicons name="add" size={28} color="#fff" />
         <Text style={styles.fabText}>Add Food</Text>
       </Pressable>
+
+      <EditEntrySheet
+        entry={editingEntry}
+        onClose={() => setEditingEntryId(null)}
+        onSaved={() => refetch()}
+      />
     </SafeAreaView>
   );
 }
@@ -195,6 +357,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.dark.border,
   },
+  suggestedStrip: { marginBottom: Spacing.md },
+  suggestedTitle: {
+    fontSize: 12,
+    fontFamily: Fonts.bodySemiBold,
+    color: Colors.dark.mutedForeground,
+    letterSpacing: 0.5,
+    marginBottom: Spacing.xs,
+  },
+  suggestedRow: { gap: Spacing.sm, paddingRight: Spacing.md },
+  suggestedChip: {
+    backgroundColor: Colors.dark.card,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    maxWidth: 180,
+  },
+  suggestedChipName: { fontSize: 14, fontFamily: Fonts.bodyMedium, color: Colors.dark.foreground },
+  suggestedChipMeta: {
+    fontSize: 11,
+    fontFamily: Fonts.mono,
+    color: Colors.dark.mutedForeground,
+    marginTop: 2,
+  },
+  pressed: { opacity: 0.8 },
   calRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: Spacing.sm },
   calNumber: { fontSize: 36, fontFamily: Fonts.monoBold, color: Colors.primary },
   calLabel: { fontSize: 16, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground },
@@ -214,7 +402,9 @@ const styles = StyleSheet.create({
   macroItem: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
   macroLabel: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginBottom: 4 },
   macroValue: { fontSize: 18, fontFamily: Fonts.monoBold },
-  macroTarget: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground, marginBottom: 6 },
+  // Two reserved lines keep the three bars on one line: protein renders a minimum, carbs and fat do not.
+  macroTarget: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground, marginBottom: 6, lineHeight: 16, minHeight: 32 },
+  macroBarWrap: { width: '100%' },
   macroBar: {
     width: '100%',
     height: 4,
@@ -223,6 +413,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   macroBarFill: { height: '100%', borderRadius: Radius.full },
+  // Sits outside the clipped track so the tick can extend above and below the 4-point bar.
+  macroMinMarker: {
+    position: 'absolute',
+    top: -4,
+    bottom: -4,
+    width: 2,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.dark.foreground,
+  },
   entryCard: {
     backgroundColor: Colors.dark.card,
     borderRadius: Radius.md,
@@ -234,7 +433,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   entryContent: { flex: 1 },
-  entryName: { fontSize: 16, fontFamily: Fonts.bodyMedium, color: Colors.dark.foreground },
+  entryNameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  entryName: { fontSize: 16, fontFamily: Fonts.bodyMedium, color: Colors.dark.foreground, flexShrink: 1 },
   entryMacros: { fontSize: 13, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground, marginTop: 2 },
   entryMultiplier: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.primary, marginTop: 2 },
   deleteButton: {

@@ -96,6 +96,10 @@
                 },
                 "presets": {
                   "type": "string"
+                },
+                "owner": {
+                  "type": "string",
+                  "enum": ["starter", "mine", "partner"]
                 }
               }
             }
@@ -190,6 +194,95 @@
         }
       }
     },
+    "/api/foods/suggested": {
+      "get": {
+        "operationId": "getSuggestedFoods",
+        "summary": "Rank the caller's most-logged foods in a recent window",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Food"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "owner": {
+                            "type": "string",
+                            "enum": ["starter", "mine", "partner"],
+                            "description": "Library the food belongs to, from libraryOwner()"
+                          },
+                          "count": {
+                            "type": "number",
+                            "description": "FoodEntry rows for this food inside the window"
+                          },
+                          "lastLoggedAt": {
+                            "type": "string",
+                            "description": "Most recent DailyLog date for this food, YYYY-MM-DD"
+                          }
+                        },
+                        "required": [
+                          "owner",
+                          "count",
+                          "lastLoggedAt"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 6
+            },
+            "description": "Rows to return, clamped to 1..20"
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "default": 14
+            },
+            "description": "Window length in days, clamped to 1..365"
+          }
+        ]
+      }
+    },
     "/api/foods/{id}": {
       "put": {
         "operationId": "updateFood",
@@ -207,6 +300,26 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -291,6 +404,36 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Still referenced by a food entry",
             "content": {
               "application/json": {
                 "schema": {
@@ -432,6 +575,13 @@
                   "amountG": {
                     "type": "number",
                     "nullable": true
+                  },
+                  "coop": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "coopGroupId": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -618,6 +768,9 @@
               },
               "restTimerDefault": {
                 "type": "integer"
+              },
+              "sex": {
+                "type": "string"
               }
             }
           }
@@ -690,8 +843,451 @@
                   },
                   "restTimerDefault": {
                     "type": "integer"
+                  },
+                  "sex": {
+                    "type": "string",
+                    "enum": ["male", "female"]
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/partner": {
+      "get": {
+        "operationId": "getPartner",
+        "summary": "Get the caller's partnership, or null",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "partnership": {
+                      "nullable": true,
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/PartnerState"
+                        }
+                      ]
+                    },
+                    "partnerActiveSessionId": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "partnership",
+                    "partnerActiveSessionId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "invitePartner",
+        "summary": "Invite a partner by email",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "partnership": {
+                      "$ref": "#/components/schemas/PartnerState"
+                    }
+                  },
+                  "required": [
+                    "partnership"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Email required, or the caller's own email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No account with that email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already partners, an invite is already pending, or the caller already has a different accepted partner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerInviteConflict"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/partner/accept": {
+      "post": {
+        "operationId": "acceptPartnerInvite",
+        "summary": "Accept an incoming partner invite",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "partnership": {
+                      "$ref": "#/components/schemas/PartnerState"
+                    }
+                  },
+                  "required": [
+                    "partnership"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "partnerId required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller sent the invite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No pending invite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "partnerId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "partnerId"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/partner/decline": {
+      "post": {
+        "operationId": "declinePartnerInvite",
+        "summary": "Decline an incoming partner invite",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "partnership": {
+                      "$ref": "#/components/schemas/PartnerState"
+                    }
+                  },
+                  "required": [
+                    "partnership"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "partnerId required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller sent the invite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No pending invite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "partnerId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "partnerId"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/partner/permissions": {
+      "put": {
+        "operationId": "updatePartnerPermissions",
+        "summary": "Set whether the partner may edit the caller's library",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "partnership": {
+                      "$ref": "#/components/schemas/PartnerState"
+                    }
+                  },
+                  "required": [
+                    "partnership"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "partnerId required, or partnerCanWriteMyLibrary required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The body carries the partner-side flag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No accepted partnership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "partnerId": {
+                    "type": "string"
+                  },
+                  "partnerCanWriteMyLibrary": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "partnerId",
+                  "partnerCanWriteMyLibrary"
+                ]
               }
             }
           }
@@ -863,6 +1459,10 @@
                 },
                 "restSeconds": {
                   "type": "integer"
+                },
+                "owner": {
+                  "type": "string",
+                  "enum": ["starter", "mine", "partner"]
                 }
               }
             }
@@ -967,6 +1567,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1028,6 +1648,36 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Still referenced by a set log or a template exercise",
             "content": {
               "application/json": {
                 "schema": {
@@ -1442,12 +2092,53 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "sessionId": {
+                    "type": "string"
                   }
                 }
               }
             }
           }
         }
+      }
+    },
+    "/api/sessions/active": {
+      "get": {
+        "operationId": "getActiveSession",
+        "summary": "Get the caller's unfinished workout session",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkoutSession"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/sessions/{id}": {
@@ -1844,6 +2535,10 @@
                 "type": "object",
                 "properties": {
                   "image": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "frontImage": {
                     "type": "string",
                     "format": "binary"
                   }
@@ -2461,6 +3156,68 @@
           "success"
         ]
       },
+      "PartnerState": {
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "string"
+          },
+          "partnerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "declined"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ]
+          },
+          "canWritePartnerLibrary": {
+            "type": "boolean"
+          },
+          "partnerCanWriteMyLibrary": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "partnerId",
+          "partnerName",
+          "status",
+          "direction",
+          "canWritePartnerLibrary",
+          "partnerCanWriteMyLibrary"
+        ]
+      },
+      "PartnerInviteConflict": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ]
+          },
+          "partnerId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
       "Exercise": {
         "type": "object",
         "properties": {
@@ -2488,6 +3245,10 @@
           },
           "restSeconds": {
             "type": "integer"
+          },
+          "owner": {
+            "type": "string",
+            "enum": ["starter", "mine", "partner"]
           }
         },
         "required": [
@@ -2632,6 +3393,10 @@
             "type": "number",
             "nullable": true
           },
+          "coopSetId": {
+            "type": "string",
+            "nullable": true
+          },
           "exercise": {
             "$ref": "#/components/schemas/Exercise"
           }
@@ -2677,6 +3442,10 @@
             "nullable": true
           },
           "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "coopSessionId": {
             "type": "string",
             "nullable": true
           },
@@ -2753,6 +3522,10 @@
             "type": "string",
             "description": "JSON-encoded array of multipliers, e.g. \"[0.5, 1, 2]\"",
             "nullable": true
+          },
+          "owner": {
+            "type": "string",
+            "enum": ["starter", "mine", "partner"]
           }
         },
         "required": [
@@ -2788,6 +3561,10 @@
           },
           "order": {
             "type": "integer"
+          },
+          "coopGroupId": {
+            "type": "string",
+            "nullable": true
           },
           "food": {
             "$ref": "#/components/schemas/Food"
@@ -2892,6 +3669,10 @@
           },
           "restTimerDefault": {
             "type": "integer"
+          },
+          "sex": {
+            "type": "string",
+            "enum": ["male", "female"]
           }
         },
         "required": [

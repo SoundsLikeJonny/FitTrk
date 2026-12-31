@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useListSessions } from '@/src/api/generated/api';
 import type { WorkoutSessionHistory } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
+import { CoopBadge } from '@/src/components/CoopBadge';
 import { formatDate, formatDuration } from '@/src/utils/format';
 
 export default function HistoryScreen() {
@@ -49,7 +50,10 @@ export default function HistoryScreen() {
           </View>
         </View>
         <View style={styles.cardContent}>
-          <Text style={styles.cardTitle} numberOfLines={1}>{name}</Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.cardTitle} numberOfLines={1}>{name}</Text>
+            {session?.coopSessionId ? <CoopBadge /> : null}
+          </View>
           <Text style={styles.cardSubtitle}>
             {formatDate(session?.startedAt)} · {formatDuration(session?.durationSec)} · {setsCount} set{setsCount !== 1 ? 's' : ''}
           </Text>
@@ -130,7 +134,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cardContent: { flex: 1 },
-  cardTitle: { fontSize: 16, fontFamily: Fonts.bodyMedium, color: Colors.dark.foreground },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  cardTitle: { fontSize: 16, fontFamily: Fonts.bodyMedium, color: Colors.dark.foreground, flexShrink: 1 },
   cardSubtitle: { fontSize: 13, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginTop: 2 },
   emptyContainer: { alignItems: 'center', paddingVertical: Spacing.xxl },
   emptyTitle: { fontSize: 18, fontFamily: Fonts.heading, color: Colors.dark.foreground, marginTop: Spacing.md },

@@ -1,0 +1,192 @@
+import { expect, test } from '@playwright/test'
+
+import {
+  coopEnvReady,
+  coopSkipReason,
+  createFood,
+  joinSession,
+  linkPartners,
+  makeAccount,
+  signIn,
+  signUp,
+  startSession,
+} from './fixtures/coop'
+
+// T19 R3: a missing database must read as a skip with a named reason, never as a product failure.
+test.skip(!coopEnvReady, coopSkipReason)
+
+const BADGE = '[data-coop-badge]'
+
+test('E1: a partner invite is sent and accepted', async ({ browser, request }) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto('/settings')
+  await pageA.getByPlaceholder('partner@example.com').fill(b.email)
+  await pageA.getByRole('button', { name: 'Send invite' }).click()
+  await expect(pageA.getByText(/Invite sent to/)).toBeVisible()
+  await expect(pageA.getByText('Pending')).toBeVisible()
+
+  const pageB = await ctxB.newPage()
+  await pageB.goto('/settings')
+  await expect(pageB.getByText(/invited you/)).toBeVisible()
+  await pageB.getByRole('button', { name: 'Accept' }).click()
+  await expect(pageB.getByText(/can edit your library/)).toBeVisible()
+
+  await pageA.reload()
+  await expect(pageA.getByText(/can edit your library/)).toBeVisible()
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+test('E2: a co-op meal carries the shared badge on both accounts', async ({ browser, request }) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  // Partnership through the API: E1 already covers the invite UI, and this test is about the meal.
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const food = await createFood(ctxA, `Coop Meal ${Date.now()}`)
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto('/today')
+  await pageA.getByRole('button', { name: 'Add Food' }).click()
+  await pageA.getByPlaceholder('Search foods...').fill(food.name)
+  await pageA.getByText(food.name, { exact: true }).click()
+  await pageA.getByLabel('Share with partner').click()
+  await pageA.getByRole('button', { name: 'Add to Log' }).click()
+
+  await expect(pageA.locator(BADGE)).toBeVisible()
+
+  const pageB = await ctxB.newPage()
+  await pageB.goto('/today')
+  await expect(pageB.getByText(food.name)).toBeVisible()
+  await expect(pageB.locator(BADGE)).toBeVisible()
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+test('E3: a joined co-op workout carries the shared badge in the active banner', async ({
+  browser,
+  request,
+}) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const sessionA = await startSession(ctxA, 'Coop Workout')
+  const twin = await joinSession(ctxB, sessionA.id)
+  expect(twin.coopSessionId, 'twin links back to the starter').toBe(sessionA.id)
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto('/today')
+  await expect(pageA.locator(BADGE)).toBeVisible()
+
+  const pageB = await ctxB.newPage()
+  await pageB.goto('/today')
+  await expect(pageB.locator(BADGE)).toBeVisible()
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+test('E4: a set written by one partner reaches the other within the poll window', async ({
+  browser,
+  request,
+}) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const exerciseName = `Coop Press ${Date.now()}`
+  const exerciseRes = await ctxA.request.post('/api/exercises', {
+    data: { name: exerciseName, bodyPart: 'Chest', category: 'Compound' },
+  })
+  expect(exerciseRes.status(), await exerciseRes.text()).toBe(200)
+  const exercise = await exerciseRes.json()
+
+  const sessionA = await startSession(ctxA, 'Coop Workout')
+  const twin = await joinSession(ctxB, sessionA.id)
+
+  // B watches its own twin session before the set exists, so the assertion is on the poll, not a
+  // reload. The twin has its own id; navigating to A's id would be a session B does not own.
+  const pageB = await ctxB.newPage()
+  await pageB.goto(`/session/${twin.id}`)
+  await expect(pageB.getByText(exerciseName)).toBeHidden()
+
+  const setRes = await ctxA.request.post(`/api/sessions/${sessionA.id}/sets`, {
+    data: { exerciseId: exercise.id, setNumber: 1, weight: 135, reps: 5 },
+  })
+  expect(setRes.status(), await setRes.text()).toBe(200)
+
+  await expect(pageB.getByText(exerciseName)).toBeVisible({ timeout: 10_000 })
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+test('E5: finishing one side finishes the twin and badges the partner history row', async ({
+  browser,
+  request,
+}) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const sessionA = await startSession(ctxA, 'Coop Workout')
+  await joinSession(ctxB, sessionA.id)
+
+  const finish = await ctxA.request.put(`/api/sessions/${sessionA.id}`, {
+    data: { finishedAt: new Date().toISOString(), durationSec: 600 },
+  })
+  expect(finish.status(), await finish.text()).toBe(200)
+
+  const pageB = await ctxB.newPage()
+  await pageB.goto('/history')
+  await expect(pageB.getByText('Coop Workout')).toBeVisible()
+  await expect(pageB.locator(BADGE)).toBeVisible()
+
+  await ctxA.close()
+  await ctxB.close()
+})

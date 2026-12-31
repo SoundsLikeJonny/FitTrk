@@ -1,7 +1,12 @@
 'use client'
 import { useState, useEffect } from 'react'
-import { Plus, Play, Trash2, Dumbbell } from 'lucide-react'
+import { Plus, Play, Trash2, Dumbbell, Clock, X, ChevronDown, ChevronUp, History, Users } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
+import type { PartnerState } from '@/lib/partner'
+
+const EST_WORK_SEC = 45
 
 export function WorkoutsView() {
   const [templates, setTemplates] = useState<any[]>([])
@@ -10,6 +15,12 @@ export function WorkoutsView() {
   const [selectedExercises, setSelectedExercises] = useState<any[]>([])
   const [allExercises, setAllExercises] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [detail, setDetail] = useState<any>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [expandedHistory, setExpandedHistory] = useState<string | null>(null)
+  const [partner, setPartner] = useState<PartnerState | null>(null)
+  const [partnerActiveSessionId, setPartnerActiveSessionId] = useState<string | null>(null)
+  const [joining, setJoining] = useState(false)
   const router = useRouter()
 
   useEffect(() => {
@@ -20,15 +31,70 @@ export function WorkoutsView() {
     })
   }, [])
 
+  useEffect(() => {
+    // A rejected or failed read leaves both values null, so the template list still renders and no
+    // join control shows. Read once on mount: the join path reports its own conflict.
+    fetch('/api/partner')
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        setPartner(body?.partnership ?? null)
+        setPartnerActiveSessionId(body?.partnerActiveSessionId ?? null)
+      })
+      .catch(() => {})
+  }, [])
+
   const startWorkout = async (templateId: string) => {
     const res = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ templateId }) })
     if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`) }
+    else if (res.status === 409) {
+      const data = await res.json()
+      toast.error('You already have an active workout')
+      router.push(`/session/${data.sessionId}`)
+    }
+  }
+
+  const joinPartnerWorkout = async (sessionId: string) => {
+    // A second tap while the first POST is in flight would create a second twin session and orphan
+    // one. Mobile guards the same control with startMutation.isPending.
+    if (joining) return
+    setJoining(true)
+    try {
+      const res = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }) })
+      if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`) }
+      else if (res.status === 409) {
+        const data = await res.json()
+        // A 409 body without a string sessionId would push /session/undefined. Mobile checks the
+        // same field before it navigates.
+        if (typeof data?.sessionId === 'string' && data.sessionId) {
+          toast.error('You already have an active workout')
+          router.push(`/session/${data.sessionId}`)
+        } else toast.error('Failed to join workout')
+      } else toast.error('Failed to join workout')
+    } catch {
+      toast.error('Failed to join workout')
+    } finally {
+      setJoining(false)
+    }
+  }
+
+  const openDetail = async (templateId: string) => {
+    setDetailLoading(true)
+    setExpandedHistory(null)
+    const res = await fetch(`/api/workouts/${templateId}?history=true`)
+    if (res.ok) setDetail(await res.json())
+    else toast.error('Failed to load workout')
+    setDetailLoading(false)
+  }
+
+  const estMinutes = (template: any) => {
+    const sets = (template?.exercises ?? []).reduce((sum: number, e: any) => sum + (e?.sets ?? 0), 0)
+    return Math.max(1, Math.round((sets * EST_WORK_SEC) / 60))
   }
 
   const createTemplate = async () => {
     if (!name) return
     const res = await fetch('/api/workouts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, exercises: selectedExercises.map((e: any) => ({ exerciseId: e.id, sets: 3, reps: 10, weight: 0 })) }) })
+      body: JSON.stringify({ name, exercises: selectedExercises.map((e: any) => ({ exerciseId: e.id, sets: e.defaultSets ?? 3, reps: e.defaultReps ?? 10, weight: 0 })) }) })
     if (res.ok) { const t = await res.json(); setTemplates(prev => [t, ...prev]); setShowCreate(false); setName(''); setSelectedExercises([]) }
   }
 
@@ -50,9 +116,17 @@ export function WorkoutsView() {
         <h1 className="font-display font-bold text-xl">Workouts</h1>
         <button onClick={() => setShowCreate(true)} className="p-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"><Plus className="w-5 h-5" /></button>
       </div>
+      {partner?.status === 'accepted' && partnerActiveSessionId && (
+        <button onClick={() => joinPartnerWorkout(partnerActiveSessionId)} disabled={joining} className="w-full mb-3 rounded-xl border border-border bg-card py-3 font-medium flex items-center justify-center gap-2 hover:bg-accent disabled:opacity-50">
+          <Users className="w-4 h-4" /> Join partner&apos;s workout
+        </button>
+      )}
       {(templates ?? []).map((t: any) => (
         <div key={t.id} className="bg-card rounded-xl p-4 mb-3 flex items-center justify-between" style={{ boxShadow: 'var(--shadow-sm)' }}>
-          <div className="flex-1 min-w-0"><p className="font-medium">{t?.name}</p><p className="text-xs text-muted-foreground">{t?.exercises?.length ?? 0} exercises</p></div>
+          <button onClick={() => openDetail(t.id)} className="flex-1 min-w-0 text-left">
+            <p className="font-medium">{t?.name}</p>
+            <p className="text-xs text-muted-foreground">{t?.exercises?.length ?? 0} exercises · ~{estMinutes(t)} min</p>
+          </button>
           <div className="flex gap-1">
             <button onClick={() => startWorkout(t.id)} className="p-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20"><Play className="w-4 h-4" /></button>
             <button onClick={() => deleteTemplate(t.id)} className="p-2 rounded-lg text-muted-foreground hover:text-destructive"><Trash2 className="w-4 h-4" /></button>
@@ -65,6 +139,11 @@ export function WorkoutsView() {
       <button onClick={async () => {
         const res = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Quick Workout' }) })
         if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`) }
+        else if (res.status === 409) {
+          const data = await res.json()
+          toast.error('You already have an active workout')
+          router.push(`/session/${data.sessionId}`)
+        }
       }} className="w-full mt-4 rounded-xl border border-border py-3 font-medium text-center hover:bg-accent flex items-center justify-center gap-2"><Play className="w-4 h-4" /> Start Empty Workout</button>
 
       {showCreate && (
@@ -87,6 +166,83 @@ export function WorkoutsView() {
               ))}
             </div>
             <div className="p-4 border-t border-border"><button onClick={createTemplate} disabled={!name || selectedExercises.length === 0} className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium disabled:opacity-50">Create Template</button></div>
+          </div>
+        </div>
+      )}
+
+      {(detail || detailLoading) && (
+        <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => { if (!detailLoading) setDetail(null) }}>
+          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
+            <div className="p-4 border-b border-border flex items-center justify-between">
+              <div className="min-w-0">
+                <h2 className="font-display font-bold text-lg truncate">{detail?.name ?? 'Workout'}</h2>
+                <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
+                  <Dumbbell className="w-3 h-3" /><span>{detail?.exercises?.length ?? 0} exercises</span>
+                  <Clock className="w-3 h-3" /><span>~{estMinutes(detail)} min est.</span>
+                </p>
+              </div>
+              <button onClick={() => setDetail(null)}><X className="w-5 h-5 text-muted-foreground" /></button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 pb-8" style={{ WebkitOverflowScrolling: 'touch' }}>
+              {detailLoading ? (
+                <p className="text-center text-muted-foreground text-sm py-8">Loading...</p>
+              ) : (detail?.exercises ?? []).length === 0 ? (
+                <p className="text-center text-muted-foreground text-sm py-8">No exercises in this workout</p>
+              ) : (detail?.exercises ?? []).map((te: any, i: number) => {
+                const exName = te?.exercise?.name ?? 'Exercise'
+                const exBodyPart = te?.exercise?.bodyPart
+                const isOpen = expandedHistory === te?.exerciseId
+                const history: any[] = te?.history ?? []
+                return (
+                  <div key={te?.id ?? i} className="rounded-xl border border-border bg-background p-3 mb-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate">{exName}</p>
+                        {exBodyPart && <p className="text-[11px] text-muted-foreground capitalize">{exBodyPart}</p>}
+                      </div>
+                      <span className="text-xs font-medium text-primary whitespace-nowrap">{te?.sets ?? 0}×{te?.reps ?? 0}</span>
+                    </div>
+
+                    <button onClick={() => setExpandedHistory(isOpen ? null : te?.exerciseId)}
+                      className="mt-2 w-full flex items-center justify-between text-[11px] text-muted-foreground hover:text-foreground">
+                      <span className="flex items-center gap-1"><History className="w-3 h-3" /> Last {history.length || 0} times</span>
+                      {isOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    </button>
+                    {isOpen && (
+                      <div className="mt-2 space-y-1.5">
+                        {history.length === 0 ? (
+                          <p className="text-[11px] text-muted-foreground">No history for this exercise yet</p>
+                        ) : history.map((h: any, hi: number) => (
+                          <div key={h?.sessionId ?? hi} className={cn('rounded-lg bg-muted/60 p-2', hi === 0 && 'border border-primary/30')}>
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-[11px] font-medium">
+                                {new Date(h?.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}{hi === 0 ? ' · latest' : ''}
+                              </span>
+                              {h?.durationSec && <span className="text-[10px] text-muted-foreground">{Math.round(h.durationSec / 60)}m</span>}
+                            </div>
+                            <div className="flex flex-wrap gap-x-2 gap-y-0.5">
+                              {(h?.sets ?? []).map((s: any, si: number) => (
+                                <span key={si} className="text-[10px] text-muted-foreground">{s?.weight ?? 0}lb × {s?.reps ?? 0}</span>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+
+            {!detailLoading && detail && (
+              <div className="p-4 border-t border-border">
+                <button onClick={() => { startWorkout(detail.id); setDetail(null) }}
+                  className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2 hover:bg-primary/90">
+                  <Play className="w-4 h-4" /> Start Workout
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

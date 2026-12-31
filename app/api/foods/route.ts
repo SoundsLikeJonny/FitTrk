@@ -3,23 +3,24 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
 import { findDuplicateFoods } from '@/lib/food-utils'
+import { acceptedPartnerIdOrNull, libraryOwner, usableBy } from '@/lib/ownership'
 
 export async function GET(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const q = new URL(request.url).searchParams.get('q') ?? ''
+  const partnerId = await acceptedPartnerIdOrNull(session.user.id)
   const foods = await prisma.food.findMany({
     where: {
-      OR: [
-        { userId: null, isCustom: false },
-        { userId: session.user.id },
-      ],
+      ...usableBy(session.user.id, partnerId),
       ...(q ? { name: { contains: q, mode: 'insensitive' as const } } : {}),
     },
-    orderBy: { name: 'asc' },
-    take: 100,
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    take: 500,
   })
-  return NextResponse.json(foods)
+  return NextResponse.json(
+    foods.map((row) => ({ ...row, owner: libraryOwner(row, session.user.id) }))
+  )
 }
 
 export async function POST(request: NextRequest) {

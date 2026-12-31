@@ -8,6 +8,8 @@
 # Dependencies
 node_modules/
 node_modules
+# embedded-postgres cluster for the E2E suite (scripts/test-db.mjs)
+.test-db/
 .yarn/*
 !.yarn/patches
 !.yarn/plugins
@@ -35,4 +37,16 @@ next-env.d.ts
 .cache/
 *.tmp
 
-.idea
+# Subagent run artifacts
+.agents/runs/
+
+# Test output
+coverage/
+test-results/
+playwright-report/
+
+# Orval input copy
+mobile/.api/
+
+# IDE
+.idea/

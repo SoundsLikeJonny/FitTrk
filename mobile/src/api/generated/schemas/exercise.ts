@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { ExerciseOwner } from './exerciseOwner';
 
 export interface Exercise {
   id: string;
@@ -10,4 +11,5 @@ export interface Exercise {
   /** @nullable */
   userId?: string | null;
   restSeconds: number;
+  owner?: ExerciseOwner;
 }

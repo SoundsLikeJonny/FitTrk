@@ -1,0 +1,628 @@
+# TASKS — run `20261228-cut-prereqs`
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T1 | Add `Partnership` model with per-direction `canWriteAtoB` / `canWriteBtoA` and partnership-aware access helpers in `lib/ownership.ts` | - | done | `.agents/specs/T1.md` |
+| T2 | Partner invite/accept/per-direction permission API and Settings partner section | T1 | done | `.agents/specs/T2.md` |
+| T3 | Shared library reads: `usableBy` includes accepted partner rows | T1, T2 | done | `.agents/specs/T3.md` |
+| T4 | Shared library writes: per-direction `canWrite` in `writeGuard` | T1, T2, T3 | done | `.agents/specs/T4.md` |
+| T5 | Co-op meal: `FoodEntry` twin link, mirror-on-write, propagation | T1, T2, T3 | done | `.agents/specs/T5.md` |
+| T6 | Co-op meal UI: share toggle and shared badge on Today | T5 | done | `.agents/specs/T6.md` |
+| T7 | Live co-op session: `WorkoutSession` twin link, partner join, 409 rework in `app/api/sessions/route.ts` | T1, T2, T3 | done | `.agents/specs/T7.md` |
+| T8 | Co-op workout UI: shared badge in history and session list | T7 | done | `.agents/specs/T8.md` |
+| T9 | Protein minimum indicator on the Today progress bar | - | done | `.agents/specs/T9.md` |
+| T10 | `sex` field on `UserSettings` and sex-aware targets in `lib/nutrition.ts` | T2 | done | `.agents/specs/T10.md` |
+| T11 | Mobile target parity for `sex` in `mobile/src/utils/macros.ts` | T10 | done | `.agents/specs/T11.md` |
+| T13 | Live set propagation: mirror every set write to the twin session in one transaction | T7 | done | `.agents/specs/T13.md` |
+| T14 | Web live session UI: 3s poll of the caller's own session, partner sets appear without refresh | T13 | done | `.agents/specs/T14.md` |
+| T15 | Mobile live session: `refetchInterval` on the session query in the mobile session screen | T13 | done | `.agents/specs/T15.md` |
+| T12 | Two-account co-op smoke script covering prereqs 1-6 | T4, T6, T8, T10, T14 | done | `.agents/specs/T12.md` |
+| T13b | Twin finish propagation: `PUT /api/sessions/[id]` finishes the twin in the same transaction, and closes rather than overwrites an already-finished twin | T7, T13 | done | `.agents/specs/T13b.md` |
+| T16 | History view: a rejected `/api/sessions` fetch clears `loading` and renders a failure state instead of a permanently blank list | - | done | `.agents/specs/T16.md` |
+| T17 | Mobile history: shared badge on rows whose session carries a `coopSessionId`, matching the web `CoopBadge` | T7, T8 | done | `.agents/specs/T17.md` |
+| T18 | Orphaned-twin cross-user read: `GET /api/daily-log` stops exposing a revoked partner's `food.userId` | T5 | done | `.agents/specs/T18.md` |
+| T19 | Co-op E2E: two-account Playwright suite over the partnership, co-op meal, co-op workout, live poll and twin finish | T5, T7, T13, T13b, T14 | done | `.agents/specs/T19.md` |
+
+## Order
+
+- **Wave 1 — parallel:** `T1`, `T9`. T1 is the only schema change in this wave; T9 is UI-only
+  and touches no shared file.
+- **Wave 2 — `T2` then `T10` serially.** T2 needs T1's model and adds one nullable scalar
+  `invitedById String?` to `Partnership` so "only the invited party may accept" is enforceable.
+  T10 also edits `prisma/schema.prisma` for `sex`. Both touch the same file, so they run
+  **serially, T2 first, then T10**, and T10 rebases on T2's edit. This is fixed, not left to
+  chance.
+- **Wave 3 — parallel:** `T3`, `T11`. T3 needs the partnership rows T2 creates. T11 needs T10's
+  constants.
+- **Wave 4 — `T4` then `T5` serially, `T7` in parallel.** T4 and T5 both edit
+  `app/api/daily-log/route.ts`: T4 changes the food usability check, T5 changes the POST body
+  and twin creation. They run **serially, T4 first, then T5**, so T5 rebases on T4's edit
+  instead of the two merging blindly. This is fixed, not left to chance. T7 edits
+  `app/api/sessions/route.ts` and `prisma/schema.prisma`, touches no file T4 or T5 touches, and
+  may run alongside the T4→T5 chain.
+- **Wave 5 — parallel:** `T6`, `T8`, `T13`. T6 is the meal UI on T5. T8 is the history badge on
+  T7's link column. T13 is the set-write propagation on T7's twin rows.
+- **Wave 6 — parallel:** `T14`, `T15`. Both consume T13's propagation; T14 is web, T15 is
+  mobile, and they touch disjoint files.
+- **Wave 7 — serial:** `T12`. Needs every behaviour it exercises to be in place, including the
+  live session path.
+
+## Build steps carried by each row
+
+- **Schema rows (`T1`, `T5`, `T7`, `T10`)** must run `npx prisma generate` and `npx prisma db push`
+  and must state in the spec that the change is additive only — new nullable columns, a new
+  table, or a column with a default. No row may require `--accept-data-loss`, and no row may
+  add it back to `vercel.json`. `T7`'s `SetLog.coopSetId` self-relation must be
+  `onDelete: SetNull`, not `Cascade`, so deleting one twin cannot cascade-fail on the other.
+- **`openapi.json` rows (`T2`, `T5`, `T7`, `T10`, `T13`)** must include the orval regeneration
+  step: `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then
+  `cd mobile && npx orval`. `mobile/src/api/generated/**` is written by orval and never
+  hand-edited.
+- **Scope rule.** Every Prisma query stays scoped to `session.user.id` except in `T3` and `T4`,
+  which are the sharing feature. Their specs must state the rule explicitly: reads may include
+  rows owned by an accepted partner; writes may touch a partner's row only when that partner's
+  direction flag (`canWriteAtoB` or `canWriteBtoA`, depending on who owns the row) is true;
+  `userId: null` starter rows stay read-only with 403.
+- **Live session scope rule (`T7`, `T13`, `T14`, `T15`).** Each partner reads and writes only
+  their own `WorkoutSession` row. Liveness comes from `T13` mirroring each set write into the
+  twin session inside one `prisma.$transaction`; no read route gains a cross-user query. The
+  twin is located by `coopSetId`, never by `(order, setNumber)`.
+- **409 contract (`T7`).** `POST /api/sessions` keeps returning 409 for a second active session
+  by the same user when no joinable partner session is named, or when the named session is not
+  an accepted partner's. It returns the joined session instead of 409 only when the named
+  session belongs to an accepted partner and is still active.
+- **Transport (`T14`, `T15`).** Polling at a 3-second interval against the caller's own
+  `GET /api/sessions/[id]`. No SSE endpoint, no `ReadableStream`, no `response.body.getReader()`
+  — React Native's Hermes has no `ReadableStream`, and a session-length SSE connection exceeds
+  the deploy's function duration cap. If a later task switches to SSE, the mobile side must use
+  `customFetchStream` (XHR-based), never `response.body.getReader()`.
+- **`DailyLog` / `WeightLog`** are unique per `(userId, date)`. `T5` upserts the partner's day
+  and converts the existing `create` at `app/api/daily-log/route.ts:16-21` to `upsert`.
+- **System-managed files** (`lib/mobile-auth.ts`, `lib/mobile-bridge.ts`, `app/api/mobile-auth/**`,
+  `instrumentation-client.js`, `mobile/src/api/generated/**`, `mobile/orval.config.ts`) are not
+  edited by any row.
+
+## Run 20261229-surface-parity
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T20 | Mobile partner settings section: invite, accept, decline and the per-direction permission toggle in `mobile/app/tabs/settings.tsx` — `mobile-only`, the web section shipped in T2 | - | done | [T20](.agents/specs/T20.md) |
+| T21 | Mobile co-op meal: "Share with partner" toggle in `mobile/app/food-picker.tsx` and the shared badge on `mobile/app/tabs/index.tsx` — `mobile-only`, the web toggle and badge shipped in T6 | - | done | [T21](.agents/specs/T21.md) |
+| T22 | Mobile protein minimum: `at-min` / `below-min` state and a min marker on the Today macro bar in `mobile/app/tabs/index.tsx` — `mobile-only`, the web `min` prop shipped in T9 | T21 | done | [T22](.agents/specs/T22.md) |
+| T23 | Co-op workout join UI on both surfaces: a join action in `app/(app)/workouts/_components/workouts-view.tsx` and `mobile/app/tabs/workouts.tsx`, plus a nullable `partnerActiveSessionId` on `GET /api/partner` — one task, not two, per rule 17 | - | done | [T23](.agents/specs/T23.md) |
+| T26 | Mobile parity for the active-workout banner and cancel workout on a shared `GET /api/sessions/active` contract: a new route, an `openapi.json` path, the regenerated client, `mobile/src/components/ActiveWorkoutBanner.tsx`, the Cancel control on `mobile/app/session/[id]/index.tsx`, and the web banner moved to the new path — both surfaces, one contract | - | done | [T26](.agents/specs/T26.md) |
+
+### Order
+
+- **Wave 1 — parallel:** `T20`, `T21`, `T23`. T20 touches `mobile/app/tabs/settings.tsx` only. T21
+  touches `mobile/app/food-picker.tsx` and `mobile/app/tabs/index.tsx`. T23 touches `openapi.json`,
+  `app/api/partner/route.ts`, the two workouts screens and the regenerated client. No two rows
+  share a file.
+- **Wave 2 — serial:** `T22`. It edits `mobile/app/tabs/index.tsx`, which T21 also edits, so it
+  waits for T21 and rebases on it. This is fixed, not left to chance.
+
+### Decisions
+
+- **T23 risk 1 — the caller's own open session stays in `partnerActiveSessionId`.** Decided
+  2026-12-29 by the orchestrator, not escalated to the owner. A caller with an open session sees
+  the join control, taps it, and gets 409. Both handlers then route to the caller's own session,
+  which is the shipped web behaviour at `workouts-view.tsx:33-37`. Filtering the caller's session
+  out costs a second `WorkoutSession` query on a read that runs on every workouts screen load.
+  The 409 round trip is accepted. Recorded in `.agents/specs/T23.md` under Risks, item 2.
+
+- **Fix loop, iteration 1 — which review findings block.** Decided 2026-12-29 by the orchestrator,
+  not escalated to the owner. Rule 17 covers behaviour, not only the UI, so a behaviour gap between
+  the two surfaces is a convention violation and blocks.
+  - **T20 F1 blocks.** A failed `GET /api/partner` renders the invite form with no error. Web shows
+    `toast.error('Failed to load partner')` at `partner-section.tsx:23` and `:26`.
+  - **T20 F2 blocks for invite, accept and decline only.** Web shows `toast.success('Invite sent')`
+    at `partner-invite-form.tsx:30` and `toast.success('Invite accepted' | 'Invite declined')` at
+    `partner-section.tsx:48`. Web shows **no** success confirmation for a permission flip
+    (`partner-section.tsx:60-79` has an error branch only), so mobile must not add one. The finding
+    as written overstates the permission case; it is narrowed here.
+  - **T23 Medium 1 blocks.** No in-flight guard on the web join control. A double tap posts twice
+    and can orphan a twin. Mobile guards with `disabled={startMutation.isPending}` at
+    `mobile/app/tabs/workouts.tsx:107`.
+  - **T23 Medium 2 blocks.** The web 409 branch pushes `/session/${data.sessionId}` without
+    checking the body, so a 409 with no string `sessionId` routes to `/session/undefined`. Mobile
+    guards with `typeof conflictId === 'string'` at `mobile/app/tabs/workouts.tsx:49`.
+  - **T23 Medium 3 blocks.** The web join handler has no `catch`, so a dropped network leaves no
+    message and the control enabled. It is a correctness bug in the handler this iteration already
+    edits, and it compounds Medium 1.
+  - **T21 Low 1 and Low 2 do not block.** Low 1 is cosmetic: the route writes `coopGroupId: null`,
+    so a stale `coop` flag changes nothing on disk. Low 2 is a race on a control that is not
+    rendered until the partner read settles, and the entry it writes is correct as unshared. Both
+    are recorded here and are not looped on.
+  - **T20 F3 to F5 and T23 Low 4 to 6 do not block.** Style and duplication only.
+  - **`testing` cannot load.** The CLI caps workspace subagents at 8 and `.agents/agents/` holds 9,
+    so `testing.md` is dropped with `Subagent 'testing' skipped: more than 8 subagents`. The
+    orchestrator ran the `testing` commands itself and reports them as its own runs. The repo
+    defect is recorded under Open in section 11 of `AGENTS.md` by the owner's decision, not fixed
+    inside a task branch.
+
+- **Rule 16 review cadence — one re-review per PR after a fix.** Decided 2026-12-29 by the
+  orchestrator, not escalated to the owner. Rule 16 counts changed lines since the last review
+  pass, not the cumulative PR size. A pass reads the whole diff and clears the counter. T20 added
+  24 lines since pass 1 (`84e1d6a`: 21 insertions, 3 deletions) and now holds 265 insertions and
+  4 deletions. T23 added 94 lines since pass 1 (`12d1324`: 86 insertions, 8 deletions) and now
+  holds 482 insertions and 6 deletions. Both are under 200 new lines, so one re-review per PR
+  satisfies rule 16. Each re-review reads the full diff, not only the fix commit. Under a strict
+  `ceil(changed / 200)` reading T23 would need a third pass. The orchestrator records that
+  reading as not adopted and states it here so the owner can overrule.
+
+- **T22 branch base — `feat/t22-mobile-protein-min` off `feat/t21-mobile-coop-meal`.** Decided
+  2026-12-29 by the orchestrator. T22 edits `mobile/app/tabs/index.tsx`, which T21 also edits at
+  `:79-89` and `:249-253`. T21 is PR #33 and is not merged. T22 branches from
+  `feat/t21-mobile-coop-meal` at `84d1e55` and opens its PR with
+  `--base feat/t21-mobile-coop-meal`, so its diff holds only T22's change. After #33 merges, T22
+  rebases onto `main` with
+  `git rebase --onto main feat/t21-mobile-coop-meal feat/t22-mobile-protein-min` and retargets the
+  PR to `main`. The rebase is required because a squash merge of #33 leaves T21's commits out of
+  `main`'s history and the diff would repeat them.
+
+- **T22 risks 1 to 4 — decided.** Decided 2026-12-29 by the orchestrator, not escalated to the
+  owner.
+  - **Risk 1 — confirmed.** AC4, AC5 and AC6 use
+    `feat/t21-mobile-coop-meal...feat/t22-mobile-protein-min` before PR #33 merges. After the
+    rebase, use `main...feat/t22-mobile-protein-min`. A `main...` diff before the rebase also holds
+    T21's changes and lists three files, so it does not prove AC5.
+  - **Risk 2 — the state computation stays in `mobile/app/tabs/index.tsx`.** The second-file option
+    is overruled. `mobile/` has no test runner, so a helper in `mobile/src/utils/macros.ts` buys no
+    test. The one-file constraint holds. A later task can move the helper when a runner exists.
+  - **Risk 3 — confirmed.** AC10 needs a protein target of 0. AC12 needs a minimum above the
+    target. Both need a settings row that the owner may not have. Record each criterion as not run
+    when the row is absent. Do not change a settings row to force the check.
+  - **Risk 4 — confirmed.** AC2 is baseline-relative. The baseline is one
+    `ssr/no-impure-values-in-render` error on the `new Date()` call at `:120` on the branch and
+    `:116` on `main`. The pass condition is the same one error and no second error. A reviewer must
+    count the errors, not only read the exit code.
+
+- **T22 Low findings 1 to 3 — recorded, no fix pass.** Decided 2026-12-29 by the orchestrator. T22
+  review pass 1 at `a970221` reported 0 Critical, 0 High and 0 Medium, so no finding blocks under
+  the run's blocking rule. The three Low findings stay in the run report and are not looped on:
+  - Low 1 — the mobile bar sets `accessibilityValue.text` only, while the web also sets
+    `aria-valuemin`, `aria-valuemax` and `aria-valuenow` at
+    `app/(app)/today/_components/macro-bar.tsx:69-75`.
+  - Low 2 — `macroState` and `clampPct` have no non-finite guard. A NaN target reports `below-min`
+    where the web reports `no-target`, and a NaN value gives `width: "NaN%"`. Reachability is
+    unproven: the columns are NOT NULL `Float`.
+  - Low 3 — the calorie bar at `mobile/app/tabs/index.tsx:162` keeps a second copy of the clamp
+    rule that `clampPct` now provides.
+  A later task can take all three when `mobile/` has a test runner. Do not reopen T22 for them.
+
+- **T20 Medium 3 ranked High and blocking.** Decided 2026-12-29 by the orchestrator. The partner
+  cache outlives the session: the query key is `['/api/partner']` with no user id, the
+  `QueryClient` is module scope at `mobile/app/_layout.tsx:18`, and `logout` at
+  `mobile/src/contexts/AuthContext.tsx:107-110` does not clear it. User B sees user A's partner
+  name and both `Switch` positions for one round trip inside the 5-minute `gcTime`. No server read
+  of A's row happens, and `/api/settings` already has the same pattern, but AGENTS.md section 6
+  forbids showing one user's rows to another user. The exposure is reachable from a user action on
+  a shared device, so it blocks. Fix-loop iteration 4 of 5.
+
+### Build steps carried by each row
+
+- **Schema.** No row changes `prisma/schema.prisma`. No row runs `prisma generate` or
+  `prisma db push`. No row needs `--accept-data-loss`, and no row adds it back to `vercel.json`.
+- **`openapi.json`.** Only `T23` changes it. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts(20,27)`, and `npx eslint -c eslint.ssr.config.mjs` on the
+  touched files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** Every row states that its surface was not visually verified unless someone
+  opened it.
+- **One task per branch and PR.** No row pushes to `main`. Every row opens a PR and stops.
+
+### Evidence
+
+Every row below is `done` because its acceptance command ran and its PR is open. No PR is merged:
+the owner merges.
+
+| Task | Branch | PR | Head | Checks that ran |
+| --- | --- | --- | --- | --- |
+| T20 | `feat/t20-mobile-partner-settings` | #32 | `a6d00c1` | mobile `tsc` 0; root `tsc` only `scan-label`; SSR eslint 0; `vitest run` 41 files / 697 tests; one file; no hex |
+| T21 | `feat/t21-mobile-coop-meal` | #33 | `84d1e55` | mobile `tsc` 0; SSR eslint 0 on picker and badge; `vitest run` 41 files / 697 tests; three files; no hex |
+| T22 | `feat/t22-mobile-protein-min` | #35 | `a970221` | mobile `tsc` 0; SSR eslint 1 error before and 1 after, both pre-existing; `vitest run` 41 files / 697 tests; one file; no hex |
+| T23 | `feat/t23-coop-workout-join` | #34 | `12d1324` | `vitest run` 42 files / 715 tests; `Build check` pass 48s; root `tsc` only `scan-label`; mobile `tsc` 0; eight files; no hex |
+
+Review passes: T20 five (final pass 0 Critical, 0 High, 0 Medium), T21 one, T22 one, T23 two.
+Fix-loop iterations: T20 five of five, T23 two, T21 none, T22 none.
+
+Not verified on any row: no rendered surface was opened. T20 Settings tab, T21 Today and food
+picker, T22 AC7 to AC15, and T23 criteria 17 to 19 all rest on a manual check that nobody ran.
+
+Merge order: #33 first, because it is the base of #35. Then rebase #35 with
+`git rebase --onto main feat/t21-mobile-coop-meal feat/t22-mobile-protein-min` and retarget it to
+`main` so its `Build check` runs. Then #34 and #32 in either order; they share no file with #33 or
+#35.
+
+Recorded, not fixed: `mobile/src/contexts/AuthContext.tsx:107-110` does not call
+`queryClient.clear()` on logout. The scoped partner key stops one user reading another's partner
+row, but the other cached queries survive a logout. That is a separate task.
+
+Recorded, not fixed: `testing` cannot load as a subagent. The CLI caps workspace subagents at 8 and
+`.agents/agents/` holds 9, so `testing.md` is skipped with
+`Subagent 'testing' skipped: more than 8 subagents`. The steering agent ran its checks by hand.
+`AGENTS.md` rule 16 and `.agents/README.md` both still claim nine.
+
+## Run 20261229-parity-fixes
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T24 | Mobile entry macro parity: `calcEntryMacros` in `mobile/src/utils/macros.ts` scales by `effectiveAmount / baseAmount` like `calcEntryNutrition` in `lib/nutrition.ts`, and `lib/nutrition.mobile-parity.test.ts` pins the two together instead of asserting mobile literals — both surfaces, the web formula is the source of truth | - | done | - |
+| T25 | Clear the query cache on logout: `logout` in `mobile/src/contexts/AuthContext.tsx` clears the module-scope `QueryClient` so a second user cannot read the first user's partner — `mobile-only`, the web app has no `QueryClient` | - | done | - |
+
+### Order
+
+- **Wave 1 — parallel:** `T24`, `T25`. T24 touches `mobile/src/utils/macros.ts` and
+  `lib/nutrition.mobile-parity.test.ts`. T25 touches `mobile/src/contexts/AuthContext.tsx`. No two
+  rows share a file.
+
+### Build steps carried by each row
+
+- **Schema.** No row changes `prisma/schema.prisma`. No row runs `prisma generate` or
+  `prisma db push`.
+- **`openapi.json`.** No row changes it. No row runs `npx orval`.
+- **Node on `PATH`.** Every row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Lint.** Every row uses `npx eslint -c eslint.ssr.config.mjs` only. Plain `npx eslint` crashes
+  with `ERR_PACKAGE_PATH_NOT_EXPORTED` on `zod/v4/core`.
+- **T24 evidence.** Strict RED/GREEN in `npx vitest run lib/nutrition.mobile-parity.test.ts`, with
+  the RED output pasted.
+- **T25 evidence.** `cd mobile && npx tsc --noEmit`, the SSR lint, and a stated manual check.
+  `mobile/` has no test runner, so T25 claims no RED/GREEN cycle.
+- **Rendered surfaces.** Both rows state that no rendered surface was opened.
+- **One task per branch and PR.** No row pushes to `main`. Every row opens a PR and stops.
+
+### Evidence
+
+Both rows are `done` because their acceptance command ran and their PR is open. No PR is merged:
+the owner merges.
+
+| Task | Branch | PR | Head | Checks that ran |
+| --- | --- | --- | --- | --- |
+| T24 | `fix/mobile-entry-macro-parity` | #37 | `bbdd4b9` | `vitest run lib/nutrition.mobile-parity.test.ts` 55 tests; `vitest run` 42 files / 716 tests; mobile `tsc` 0; root `tsc` only `scan-label`; SSR eslint 0; `Build check` pass 41s; two files |
+| T25 | `fix/mobile-query-cache-on-logout` | #38 | `14ac2e2` | mobile `tsc` 0; SSR eslint 0; `vitest run` 42 files / 715 tests, unchanged; one file |
+
+T24 RED, pasted from the run: `expected { cal: 248, protein: 47, ...(2) } to deeply equal
+{ cal: 297, protein: 56, ...(2) }`, 2 failed | 53 passed. GREEN: 55 passed.
+
+T24 moved these literals, recomputed rather than loosened: `calcEntryMacros(e1)` 248/47/0/5 to
+297/56/0/6; `calcEntryMacros(e2)` 260/5/56/1 to 130/3/28/0; `calcDayTotals(ENTRY_FIXTURES)`
+508/52/56/6 to 427/59/28/6; the defensive fallback protein 31 to 37. Coverage for
+`mobile/src/utils/macros.ts` is 100% statements, 82.75% branches, 100% functions, 100% lines.
+
+T25 `Build check` did not run: `.github/workflows/web-ci.yml` sets `paths-ignore: mobile/**` and the
+PR touches only `mobile/`. That is the path filter, not a failure.
+
+Not verified on either row: no rendered surface was opened. T24 did not check the Today screen or
+the food picker. T25 did not exercise the logout path on a device or simulator, so the manual check
+(sign in as A, open Settings, log out, sign in as B, open the picker and the workouts tab) is
+recorded as not run.
+
+Recorded, not fixed: `mobile/app/food-picker.tsx:52-57` still does not send `amountG`, so a
+mobile-logged entry always takes the `typicalG` path. That is now the same path the web takes for
+an entry with no `amountG`, so the two surfaces agree, but neither lets the user type a gram
+amount from the picker.
+
+## Run 20261230-scan-front-photo
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T27 | Optional front/logo photo on the web scan flow plus an editable staging form: `POST /api/scan-label` takes a second optional `FormData` part `frontImage`, the prompt names the product from it, and `app/scan/_components/scan-view.tsx` gains a second capture control and an editable review step before `POST /api/foods` — `web-only`, `mobile/MOBILE_PLAN.md:168` records food scanning as out of scope for mobile and `mobile/` has no scan screen | - | done | [T27](.agents/specs/T27.md) |
+
+Evidence: `npx vitest run` gives `Test Files 43 passed (43)` and `Tests 719 passed (719)`;
+`npx tsc --noEmit` shows only the two `FormData.get` errors on `app/api/scan-label/route.ts`;
+`npx eslint -c eslint.ssr.config.mjs` on the three touched files exits 0; `openapi.json` parses.
+PR https://github.com/SoundsLikeJonny/FitTrk/pull/41, `Build check` pass. AC4 to AC8 are not
+verified: no browser check ran, so the owner must run the five manual steps in spec section 7.
+
+## Run 20261230-173921-mobile-banner-tap
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/46, label `Platform: Mobile Only`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T29 | Mobile active-workout banner is tappable: the banner clears the status bar and the notch, so a tap on its top area opens `/session/<id>` — `mobile-only`, issue 46 carries the `Platform: Mobile Only` label and the web banner at `components/active-workout-banner.tsx:47` is already a clickable `<button>` | - | done | [T29](.agents/specs/T29.md) |
+
+## Order
+
+- **One wave, one task.** `T29` has no dependency. It touches
+  `mobile/src/components/ActiveWorkoutBanner.tsx` only.
+- **Serial inside the task.** `spec` writes the spec, `tdd` implements, then `testing` and `review`
+  run in the same wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
+- **Branch** `fix/t28-mobile-banner-tap`, PR to `main`. The owner merges.
+
+## Evidence
+
+Filled at close. No row is `done` until the acceptance command ran and the PR is open.
+
+T29 is `done`. PR https://github.com/SoundsLikeJonny/FitTrk/pull/49, commit `4862406`, branch
+`fix/t28-mobile-banner-tap`. The change is `mobile/src/components/ActiveWorkoutBanner.tsx` +3 / -1:
+`useSafeAreaInsets()` before the null return, and `paddingTop: insets.top + Spacing.sm` on the
+existing `Pressable`.
+
+Acceptance commands, run on the branch:
+
+- AC1 `cd mobile && npx tsc --noEmit` exits 0, no output.
+- AC2 `npx eslint -c eslint.ssr.config.mjs mobile/app/tabs/_layout.tsx mobile/src/components/ActiveWorkoutBanner.tsx`
+  exits 0, no output.
+- AC3 `npx vitest run` exits 0 with `Test Files 44 passed (44)` and `Tests 728 passed (728)`. The
+  recorded baseline of 43 / 719 was stale: `app/api/scan-label/route.test.ts` landed with T27. The
+  measured pre-change value on this branch was 44 / 728, and the post-change value is identical.
+- AC6 the row above records `mobile-only` with its reason.
+
+Not verified: AC4 and AC5 are manual device checks and were not run. No device or simulator is
+reachable from this environment. `mobile/` has no test runner, so no automated test covers this
+change; the gates prove the file compiles and the web suite does not regress, not that the banner
+renders or that a tap opens the session screen. The owner must run both checks on a device with a
+notch.
+
+Review pass 1 reported no Critical or High finding. Two Low doc findings were corrected in this
+branch: the Order line named `mobile/app/tabs/_layout.tsx`, which the task must not touch, and the
+spec Outcome sentence contradicted R1. The third Low finding is pre-existing and out of scope: each
+tab screen applies its own `insets.top` (`mobile/app/tabs/index.tsx:138`, `history.tsx:77`,
+`workouts.tsx:99`, `settings.tsx:256`, `foods.tsx:207`), so a gap of `insets.top` sits between the
+banner and the screen header. It is the same size on `main`. A follow-up task must remove it.
+
+`Build check` does not run for this PR: `.github/workflows/web-ci.yml` sets `paths-ignore:
+mobile/**` and the PR touches `mobile/`, `TASKS.md` and `.agents/specs/`. That is the path filter,
+not a failure.
+## Run 20261230-issue-43-mobile-edit-food-entry
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T28 | Mobile edit of a food entry on Today: tap an entry to change its multiplier and grams through the existing `PUT /api/daily-log/[id]` contract — `mobile-only`, the web edit control and the route already ship at `app/(app)/today/_components/today-view.tsx:203` and `app/api/daily-log/[id]/route.ts:14` | - | done | [T28](.agents/specs/T28.md) |
+
+### Order
+
+One task, no wave. `T28` has no dependency and no parallel peer. It runs alone.
+
+### Evidence
+
+- Branch `feat/t28-mobile-edit-food-entry`, head `9df27e0`, PR [#47](https://github.com/SoundsLikeJonny/FitTrk/pull/47) open against `main`.
+- `cd mobile && npx tsc --noEmit` → exit 0.
+- `npx eslint -c eslint.ssr.config.mjs mobile/app/tabs/index.tsx mobile/src/components/EditEntrySheet.tsx` → exit 0.
+- `npx vitest run` → 44 files / 728 tests passed.
+- `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` → only the pre-existing `app/api/scan-label/route.ts` FormData errors.
+- Manual check M1–M10 not run: no device or simulator. `mobile/` has no test runner.
+
+### Build steps carried by this row
+
+- **Schema.** `T28` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T28` does not change it. It does not run `npx orval`.
+  `mobile/src/api/generated/api.ts:647` already exports `useUpdateFoodEntry`, and
+  `openapi.json:449` already carries the path with `multiplier` and `amountG` in the request body.
+  `mobile/src/api/generated/**` stays untouched.
+- **Node on `PATH`.** The row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Evidence.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no test
+  runner, so the row claims no RED/GREEN cycle.
+- **Rendered surface.** The row states that no surface was opened unless someone opened it.
+- **Out of scope, recorded not fixed.** `mobile/app/food-picker.tsx:52-57` still omits `amountG`,
+  so a mobile-logged entry always takes the `typicalG` path. That is not a second task.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+## Run 20261230-issue-45-macro-target-wrap
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T30 | Mobile macro target line: the `/ 165g (min 116g)` line in `mobile/app/tabs/index.tsx` stops wrapping mid-token on a 360dp slab phone, through a pure formatter added to `mobile/src/utils/format.ts` and a root vitest test `lib/format.mobile.test.ts` that pins it — `mobile-only`, the web `MacroBar` renders one line with the width for it and issue #45 carries the `Platform: Mobile Only` label | - | done | [T30](.agents/specs/T30.md) |
+
+Evidence: `npx vitest run lib/format.mobile.test.ts` gives `Test Files 1 passed (1)` and
+`Tests 14 passed (14)`; the full `npx vitest run` gives `Test Files 45 passed (45)` and
+`Tests 742 passed (742)` against a measured baseline of 44 files / 728 tests on this checkout;
+`cd mobile && npx tsc --noEmit` exits 0 with no output; `npx tsc --noEmit` shows only the two
+pre-existing `FormData.get` errors on `app/api/scan-label/route.ts`, unchanged from `main`;
+`npx eslint -c eslint.ssr.config.mjs lib/format.mobile.test.ts mobile/src/utils/format.ts` exits 0,
+and on `mobile/app/tabs/index.tsx` it reports the one pre-existing
+`ssr/no-impure-values-in-render` error at the `new Date()` in `todayStr`, unchanged from `main`.
+AC9 to AC13 are not verified: no rendered surface was opened, so the owner must run the six manual
+steps in spec section 8. PR https://github.com/SoundsLikeJonny/FitTrk/pull/48.
+
+Review fix: the three `macroBarWrap` bars now align, because `styles.macroTarget` reserves two lines
+through `lineHeight: 16` and `minHeight: 32`. Re-run after the fix: `npx vitest run` gives
+`Test Files 45 passed (45)` and `Tests 742 passed (742)`; `npx vitest run lib/format.mobile.test.ts`
+gives `Test Files 1 passed (1)` and `Tests 14 passed (14)`; `cd mobile && npx tsc --noEmit` exits 0
+with no output; `npx tsc --noEmit` shows only the two pre-existing `FormData.get` errors at
+`app/api/scan-label/route.ts(20,27)` and `(22,32)`, and that file is unchanged from `main`; the SSR
+eslint run reports exactly one error, the pre-existing `ssr/no-impure-values-in-render` at
+`mobile/app/tabs/index.tsx:142:42`, so it exits 1. No rendered surface was opened for this fix
+either.
+
+Renumbered from `T28` to `T30` on merge: PR #47 landed `T28` on `main` for the mobile food entry
+edit, and PR #49 landed `T29` for the mobile active-workout banner tap. This row keeps its own spec
+at `.agents/specs/T30.md`.
+
+Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/45. Branch: `fix/t28-mobile-macro-target-wrap`.
+Acceptance: `npx vitest run` green with the new test, `cd mobile && npx tsc --noEmit` clean,
+`npx tsc --noEmit` shows only the pre-existing `scan-label` error, SSR eslint exit 0 on the touched
+files, a PR open to `main`, and a comment on issue #45 with the evidence and the PR link.
+## Run 20261230-library-edit
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T31 | Shared starter library rows become editable and deletable in place: `writeGuard` stops returning 403 for `userId: null`, both `[id]` routes return 409 on a referenced delete, web `foods-view`, `exercise-database-section` and `food-database-section` show Edit/Delete on `starter` rows, mobile `foods.tsx` gates on `owner` instead of `isCustom`, `openapi.json` and the regenerated client follow — both surfaces for foods, `web-only` for the exercise library because `mobile/` has no exercise library screen (`useListExercises` has no caller). The mobile copy of `partnerRowsEditable` has no pinning test because `mobile/` has no runner; T32 adds one | - | done | [T31](.agents/specs/T31.md) |
+| T32 | Mobile exercise library screen with add, edit and delete, calling the `T31` contract through the generated client — `mobile-only`, the web editor already exists in `app/(app)/settings/_components/exercise-database-section.tsx` | T31 | todo | `.agents/specs/T32.md` |
+
+### Order
+
+- **Wave 1 — serial:** `T31` runs alone. It changes `lib/ownership.ts`, both `[id]` routes, three web
+  components, `mobile/app/tabs/foods.tsx` and `openapi.json`.
+- **Wave 2 — serial:** `T32` runs alone, after T31 is `done`. It needs T31's contract and the
+  regenerated client. Only T32 touches `mobile/app/tabs/_layout.tsx`, so the two rows never run in
+  parallel.
+
+### Evidence
+
+- Branch `fix/t29-shared-library-editable`, PR [#50](https://github.com/SoundsLikeJonny/FitTrk/pull/50) open against `main`.
+- `npx vitest run` → 44 files / 740 tests passed, exit 0.
+- `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` → only the two pre-existing `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors.
+- `npx eslint -c eslint.ssr.config.mjs` on the six touched files → exit 0.
+- `cd mobile && npx tsc --noEmit` → exit 0.
+- Manual check not run: no device, no emulator, and no browser page opened. Recorded in the PR body.
+
+### Build steps carried by each row
+
+- **Schema.** No row changes `prisma/schema.prisma`. No row runs `prisma generate` or
+  `prisma db push`. No row needs `--accept-data-loss`, and no row adds it back to `vercel.json`.
+- **`openapi.json`.** Only `T31` changes it. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts(20,27)`, and `npx eslint -c eslint.ssr.config.mjs` on the
+  touched files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** Every row states that its surface was not visually verified unless someone
+  opened it.
+- **One task per branch and PR.** No row pushes to `main`. Every row opens a PR and stops.
+## Run 20261230-185638-issue-54-mobile-auto-update
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T33 | Mobile in-app update check: `mobile/src/utils/appUpdate.ts` picks the highest `build-<n>` release from `GET /repos/SoundsLikeJonny/FitTrk/releases`, compares it with the build number baked in at build time through `EXPO_PUBLIC_APP_BUILD`, and `mobile/app/tabs/settings.tsx` shows an update row that opens the APK asset URL in the browser — `mobile-only`, the web app deploys on merge and has no APK to update (AGENTS.md section 9) | - | done | [T33](.agents/specs/T33.md) |
+
+**Evidence.** PR [#55](https://github.com/SoundsLikeJonny/FitTrk/pull/55), branch
+`feat/t29-mobile-auto-update`, commit `9fac231`. Acceptance command run 2026-12-30:
+`npx vitest run lib/app-update.test.ts` 24 passed; `npx vitest run` 45 files / 752 tests passed;
+`npx tsc --noEmit 2>&1 | grep -v '^mobile/'` only the two pre-existing
+`app/api/scan-label/route.ts(20,27)` and `(22,32)` errors; `cd mobile && npx tsc --noEmit` exit 0;
+`npx eslint -c eslint.ssr.config.mjs mobile/src/utils/appUpdate.ts mobile/app/tabs/settings.tsx`
+exit 0. Manual checks M1 to M8 are **not** run: `mobile/` has no test runner and no device was
+attached, so no mobile screen state is verified.
+
+### Order
+
+One task, no wave. `T33` has no dependency and no parallel peer. It runs alone.
+
+Renumbered from `T29` to `T33` on rebase: `main` landed `T29` for the mobile active-workout
+banner tap (PR #49), `T30` for the mobile macro target line (PR #48), `T31` for the shared starter
+library (PR #50) and `T32` for the mobile exercise library. This row keeps its own spec at
+`.agents/specs/T33.md`.
+
+### Build steps carried by this row
+
+- **Schema.** `T33` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T33` does not change it. It does not run `npx orval`.
+  `mobile/src/api/generated/**` stays untouched.
+- **Node on `PATH`.** The row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+
+## Run 20261230-keyboard-occlusion
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/53, labels `Platform: Mobile And Web`, `Bug`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T34 | Keyboard occlusion on both surfaces: the web viewport export gains `interactive-widget=resizes-content` and `viewport-fit=cover`, the fixed add-food sheet and the search lists scroll the focused field into view, and the mobile screens gain `keyboardShouldPersistTaps` and `automaticallyAdjustKeyboardInsets` plus `android.softwareKeyboardLayoutMode` in `mobile/app.json`, and `mobile/app/tabs/settings.tsx` gains `keyboardShouldPersistTaps` on its `ScrollView` at `:261` because it did not carry the prop — both surfaces, one task, per rule 17 | - | done | [T34](.agents/specs/T34.md) |
+
+### Order
+
+One task, no wave. `T34` is a single task and it owns both surfaces, so no wave split is possible.
+It runs on one branch `fix/t30-keyboard-occlusion` and opens one PR to `main`. The owner merges.
+
+Renumbered from `T30` to `T34` on the merge of `main`: `main` landed `T30` for the mobile macro
+target line (PR #48) while this branch was open. This row keeps its own spec at
+`.agents/specs/T34.md`; the branch name and PR number are unchanged.
+
+### Evidence
+
+PR [#56](https://github.com/SoundsLikeJonny/FitTrk/pull/56), branch `fix/t30-keyboard-occlusion`,
+commit `c5f6c07`. Both surfaces, no `web-only` or `mobile-only` marker owed.
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | `Test Files 45 passed (45)`, `Tests 758 passed (758)`, exit 0 |
+| AC2 | `npx tsc --noEmit \| grep -v '^mobile/'` | exit 2, two pre-existing `app/api/scan-label/route.ts` TS2339 at `(20,27)` and `(22,32)`; that file is byte-identical to `main`. No new error |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs <touched files>` | exit 0, no output |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC5 | `npx playwright test e2e/viewport.spec.ts` | `1 passed`, exit 0 |
+
+Review passes: `review-1` `BLOCKING: no`, `review-2` `BLOCKING: yes` (rule 16 cadence, closed by
+pass 3), `review-3` `BLOCKING: no`. `rule-auditor-1` 0 violations. `security-reviewer` not
+triggered: the diff touches no auth, network, upload or secret path.
+
+Not verified: no rendered surface was opened; AC14 and AC15 need an Android and an iOS device and
+were not run; the `app.json` key does not reach a device until a new APK ships.
+
+## Run 20261230-issue-52-suggested-foods
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/52, label `Platform: Mobile And Web`.
+
+Renumbered from `T31` to `T34` to `T35` on rebase: `main` landed `T31` for the shared starter
+library (PR #50), `T32`, `T33`, and then `T34` for keyboard occlusion (PR #56). This row keeps its
+own spec at `.agents/specs/T35.md`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T35 | Suggested foods: `GET /api/foods/suggested` ranks the caller's most-logged foods, and a quick-add strip on the web Today page, the web Foods page, the mobile Today screen and the mobile Foods screen adds one with multiplier 1 | - | done | [T35](.agents/specs/T35.md) |
+
+### Order
+
+- **One wave, one task.** `T35` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T35.md`, `tdd` implements, then
+  `testing` and `review` run in the same wave. A blocking finding starts a new `tdd` pass, capped
+  at 5 iterations.
+- **Branch** `feat/t31-suggested-foods`, PR to `main`. The owner merges. No push to `main`.
+
+### Build steps carried by this row
+
+- **Schema.** `T35` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T35` adds the `/api/foods/suggested` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts`, and `npx eslint -c eslint.ssr.config.mjs` on the touched
+  files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
+- **No rate limit.** `T35` adds no rate limit to `/api/foods/suggested`. The route is
+  authenticated, reads only the caller's rows, and is capped at 2000 entries and 20 foods per
+  request. A per-user limit is deferred until a caller shows the need.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+### Evidence
+
+Filled at close. No row is `done` until the acceptance command ran and the PR is open.
+
+`T35` is `done` on branch `feat/t31-suggested-foods`, PR
+[#57](https://github.com/SoundsLikeJonny/FitTrk/pull/57) open to `main`. The owner merges.
+
+- **Acceptance command.** `npx vitest run` gave `Test Files 49 passed (49)`, `Tests 925 passed
+  (925)`, 0 failed after the first `main` merge. The three T35 files alone gave 124 passed.
+- **Build check.** `pass` in 52s on run
+  [52889690482](https://github.com/SoundsLikeJonny/FitTrk/actions/runs/52889690482), after the
+  `synchronize` from the first `main` merge. Vercel preview `pass`.
+- **Types.** `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` gave only the two pre-existing
+  `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors. `cd mobile && npx tsc --noEmit` exited
+  0 with no output.
+- **Lint.** `npx eslint -c eslint.ssr.config.mjs` exited 0 on every touched file.
+- **Contract.** `openapi.json` parses, and `mobile/src/api/generated/api.ts` exports
+  `useGetSuggestedFoods`.
+- **Review passes.** `review` pass 1 found 2 High and 3 Medium; pass 2 found 3 Medium and 5 Low,
+  no Critical and no High. `security-reviewer` found no Critical, High or Medium and traced the
+  five surfaces clean. `rule-auditor` passed every product rule and failed only the bookkeeping
+  this section now records.
+- **Fix loops.** Two `tdd` fix passes closed 12 findings, each with the test that would have
+  caught it.
+- **Not verified.** No browser and no device were available, so no surface was opened. The five
+  manual checks in the PR body stay manual.

@@ -1,14 +1,18 @@
-# Builds an UNSIGNED/DEBUG Android APK of the Expo app in mobile/ on every push to main,
+# Builds an UNSIGNED/DEBUG-KEY-SIGNED Android APK of the Expo app in mobile/ on every push to main,
 # uploads it as a workflow artifact, and publishes it as a GitHub Release (tag build-<run_number>).
 #
 # No secrets are required. The release step uses the built-in GITHUB_TOKEN
 # (needs "contents: write", granted below).
 #
 # The app is an Expo *managed* project: mobile/android/ is gitignored and generated here by
-# `expo prebuild`. A debug APK is signed with the standard Android debug key, so it installs on
-# any device with "Install unknown apps" enabled, but it is NOT suitable for the Play Store.
+# `expo prebuild`. The APK is a **release** build so the JS bundle is embedded in
+# assets/index.android.bundle and the app runs standalone; a debug build embeds no bundle and
+# demands Metro on localhost:8081, which fails on a phone with "Unable to load script".
+# It is signed with the standard Android debug key (the prebuild template sets
+# `signingConfig signingConfigs.debug` on the release buildType), so it installs on any device
+# with "Install unknown apps" enabled, but it is NOT suitable for the Play Store.
 
-name: Mobile APK (Android debug)
+name: Mobile APK (Android release)
 
 on:
   push:
@@ -29,6 +33,8 @@ env:
   # Backend the app talks to (inlined into the JS bundle at build time).
   # Override with a repository variable named EXPO_PUBLIC_API_URL (Settings → Variables).
   EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || 'https://fit-trk.vercel.app' }}
+  # Build number the app compares against the newest build-<n> release tag (inlined at build time).
+  EXPO_PUBLIC_APP_BUILD: ${{ github.run_number }}
   # Yarn 4 enables --immutable automatically on CI; keep it, mobile/yarn.lock is committed.
   YARN_ENABLE_GLOBAL_CACHE: "false"
 
@@ -49,10 +55,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Node 24
+      - name: Set up Node 20
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "20"
 
       - name: Enable Corepack (Yarn 4 from mobile/package.json "packageManager")
         run: corepack enable
@@ -79,23 +85,23 @@ jobs:
       - name: Generate native Android project (expo prebuild)
         run: npx expo prebuild --platform android --no-install --clean
 
-      - name: Build debug APK
+      - name: Build release APK
         working-directory: mobile/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
       - name: Rename APK
         id: apk
         run: |
-          NAME="FitTracker-build-${{ github.run_number }}-debug.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$NAME"
+          NAME="FitTracker-build-${{ github.run_number }}-release.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$NAME"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fittracker-debug-apk
+          name: fittracker-release-apk
           path: mobile/${{ steps.apk.outputs.name }}
           retention-days: 30
 
@@ -103,12 +109,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: FitTracker Android build ${{ github.run_number }} (debug)
+          name: FitTracker Android build ${{ github.run_number }} (release)
           target_commitish: ${{ github.sha }}
           prerelease: true
           files: mobile/${{ steps.apk.outputs.name }}
           body: |
-            Unsigned **debug** APK built from ${{ github.sha }}.
+            **Release** APK built from ${{ github.sha }}, signed with the Android debug key.
+            The JS bundle is embedded, so it runs standalone with no Metro server.
             Backend: `${{ env.EXPO_PUBLIC_API_URL }}`
 
             Install: download the `.apk` below on your Android phone and open it

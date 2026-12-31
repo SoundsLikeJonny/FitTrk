@@ -1,13 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable,
-  ActivityIndicator, Modal, KeyboardAvoidingView, Platform,
+  ActivityIndicator, Modal, KeyboardAvoidingView, Platform, Switch,
 } from 'react-native';
 import { TextInput } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useListFoods, useAddFoodEntry } from '@/src/api/generated/api';
+import { useListFoods, useAddFoodEntry, useGetPartner } from '@/src/api/generated/api';
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { Food } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
@@ -17,10 +17,19 @@ export default function FoodPickerScreen() {
   const [search, setSearch] = useState('');
   const { data: foods, isLoading } = useListFoods({ q: search || undefined });
   const addMutation = useAddFoodEntry();
+  const { data: partnerData } = useGetPartner();
+  const partnership = partnerData?.partnership ?? null;
+  const canShare = partnership?.status === 'accepted';
 
   const [selectedFood, setSelectedFood] = useState<Food | null>(null);
   const [multiplier, setMultiplier] = useState('1');
+  const [coop, setCoop] = useState(false);
   const [adding, setAdding] = useState(false);
+
+  const closeSheet = () => {
+    setSelectedFood(null);
+    setCoop(false);
+  };
 
   const previewMacros = useMemo(() => {
     if (!selectedFood) return null;
@@ -44,10 +53,12 @@ export default function FoodPickerScreen() {
           foodId: selectedFood.id,
           multiplier: parseFloat(multiplier) || 1,
           date: dateStr,
+          ...(coop ? { coop: true } : {}),
         },
       });
       setSelectedFood(null);
       setMultiplier('1');
+      setCoop(false);
       router.back();
     } catch (e) {
       alert(getErrorMessage(e, 'Failed to add food'));
@@ -62,6 +73,7 @@ export default function FoodPickerScreen() {
       onPress={() => {
         setSelectedFood(item);
         setMultiplier('1');
+        setCoop(false);
       }}
     >
       <View style={styles.foodInfo}>
@@ -116,6 +128,7 @@ export default function FoodPickerScreen() {
           keyExtractor={(item) => item?.id ?? Math.random().toString()}
           renderItem={renderFood}
           contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyText}>No foods found</Text>
@@ -129,9 +142,9 @@ export default function FoodPickerScreen() {
         visible={!!selectedFood}
         transparent
         animationType="slide"
-        onRequestClose={() => setSelectedFood(null)}
+        onRequestClose={closeSheet}
       >
-        <Pressable style={styles.modalOverlay} onPress={() => setSelectedFood(null)}>
+        <Pressable style={styles.modalOverlay} onPress={closeSheet}>
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           >
@@ -159,6 +172,20 @@ export default function FoodPickerScreen() {
                   },
                 }}
               />
+
+              {canShare && (
+                <View style={styles.coopRow}>
+                  <Text style={styles.coopLabel}>Share with partner</Text>
+                  <Switch
+                    value={coop}
+                    onValueChange={setCoop}
+                    accessibilityLabel="Share with partner"
+                    trackColor={{ false: Colors.dark.muted, true: Colors.primary }}
+                    thumbColor={Colors.dark.foreground}
+                    ios_backgroundColor={Colors.dark.muted}
+                  />
+                </View>
+              )}
 
               {previewMacros && (
                 <View style={styles.previewRow}>
@@ -255,6 +282,13 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 20, fontFamily: Fonts.heading, color: Colors.dark.foreground },
   modalServing: { fontSize: 14, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginTop: 4, marginBottom: Spacing.md },
   multiplierInput: { backgroundColor: Colors.dark.card, marginBottom: Spacing.md },
+  coopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.md,
+  },
+  coopLabel: { fontSize: 14, fontFamily: Fonts.body, color: Colors.dark.foreground },
   previewRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: Spacing.lg },
   previewItem: { alignItems: 'center' },
   previewValue: { fontSize: 20, fontFamily: Fonts.monoBold },

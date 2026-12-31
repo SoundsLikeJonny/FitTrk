@@ -1,25 +1,104 @@
 'use client'
 import { useState, useRef } from 'react'
-import { Camera, Upload, ArrowLeft, Check, Loader2 } from 'lucide-react'
+import { Camera, Upload, ArrowLeft, Check, Loader2, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+
+type FormState = {
+  name: string
+  servingSizeG: string
+  cal: string
+  proteinG: string
+  fatG: string
+  carbG: string
+  typicalG: string
+}
+
+const EMPTY_FORM: FormState = {
+  name: '',
+  servingSizeG: '',
+  cal: '',
+  proteinG: '',
+  fatG: '',
+  carbG: '',
+  typicalG: '',
+}
+
+const NUMERIC_FIELDS: { key: Exclude<keyof FormState, 'name'>; label: string }[] = [
+  { key: 'servingSizeG', label: 'Serving size (g)' },
+  { key: 'cal', label: 'Calories' },
+  { key: 'proteinG', label: 'Protein (g)' },
+  { key: 'fatG', label: 'Fat (g)' },
+  { key: 'carbG', label: 'Carbs (g)' },
+  { key: 'typicalG', label: 'Typical amount (g)' },
+]
+
+function numberText(value: unknown, fallback: number): string {
+  const n = typeof value === 'number' ? value : Number(value)
+  return String(Number.isFinite(n) ? n : fallback)
+}
+
+function formFromResult(result: any): FormState {
+  return {
+    name: typeof result?.name === 'string' ? result.name : '',
+    servingSizeG: numberText(result?.servingSizeG, 100),
+    cal: numberText(result?.cal, 0),
+    proteinG: numberText(result?.proteinG, 0),
+    fatG: numberText(result?.fatG, 0),
+    carbG: numberText(result?.carbG, 0),
+    typicalG: numberText(result?.typicalG, typeof result?.servingSizeG === 'number' ? result.servingSizeG : 100),
+  }
+}
+
+function validate(form: FormState): Record<string, string> {
+  const errors: Record<string, string> = {}
+  if (!form.name.trim()) errors.name = 'Enter a name'
+  for (const field of NUMERIC_FIELDS) {
+    const raw = form[field.key].trim()
+    const value = Number(raw)
+    if (raw === '' || !Number.isFinite(value)) errors[field.key] = 'Enter a number'
+    else if (value < 0) errors[field.key] = 'Must be zero or more'
+  }
+  return errors
+}
 
 export function ScanView() {
   const [image, setImage] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
+  const [frontImage, setFrontImage] = useState<File | null>(null)
+  const [frontPreview, setFrontPreview] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
   const [result, setResult] = useState<any>(null)
   const [progress, setProgress] = useState(0)
+  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [duplicates, setDuplicates] = useState<any[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
+  const frontInputRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
 
   const handleFile = (file: File | null) => {
     if (!file) return
+    if (preview) URL.revokeObjectURL(preview)
     setImage(file)
     setPreview(URL.createObjectURL(file))
     setResult(null)
-    setDuplicates([])
+    setForm(EMPTY_FORM)
+    setErrors({})
+  }
+
+  const handleFrontFile = (file: File | null) => {
+    if (!file) return
+    if (frontPreview) URL.revokeObjectURL(frontPreview)
+    setFrontImage(file)
+    setFrontPreview(URL.createObjectURL(file))
+  }
+
+  const clearFront = () => {
+    if (frontPreview) URL.revokeObjectURL(frontPreview)
+    setFrontImage(null)
+    setFrontPreview(null)
+    if (frontInputRef.current) frontInputRef.current.value = ''
   }
 
   const scan = async () => {
@@ -27,9 +106,14 @@ export function ScanView() {
     setScanning(true); setProgress(0)
     const formData = new FormData()
     formData.append('image', image)
+    if (frontImage) formData.append('frontImage', frontImage)
     try {
       const response = await fetch('/api/scan-label', { method: 'POST', body: formData })
-      if (!response.ok) { toast.error('Failed to analyze'); setScanning(false); return }
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        toast.error(data?.error ?? 'Failed to analyze')
+        setScanning(false); return
+      }
       const reader = response.body?.getReader()
       if (!reader) { setScanning(false); return }
       const decoder = new TextDecoder()
@@ -45,7 +129,14 @@ export function ScanView() {
             try {
               const parsed = JSON.parse(line.slice(6))
               if (parsed.status === 'processing') setProgress(p => Math.min(p + 5, 95))
-              else if (parsed.status === 'completed') { setResult(parsed.result); setScanning(false); setProgress(100); return }
+              else if (parsed.status === 'completed') {
+                setResult(parsed.result)
+                setForm(formFromResult(parsed.result))
+                setErrors({})
+                setScanning(false)
+                setProgress(100)
+                return
+              }
               else if (parsed.status === 'error') { toast.error(parsed.message); setScanning(false); return }
             } catch {}
           }
@@ -56,13 +147,19 @@ export function ScanView() {
   }
 
   const addToDatabase = async (force = false) => {
-    if (!result) return
+    const found = validate(form)
+    setErrors(found)
+    if (Object.keys(found).length > 0) return
     const res = await fetch('/api/foods', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: result.name ?? 'Scanned Food', amountG: result.servingSizeG ?? 100,
-        cal: result.cal ?? 0, fatG: result.fatG ?? 0, carbG: result.carbG ?? 0,
-        proteinG: result.proteinG ?? 0, typicalG: result.typicalG ?? result.servingSizeG ?? 100,
+        name: form.name.trim(),
+        amountG: Number(form.servingSizeG),
+        cal: Number(form.cal),
+        proteinG: Number(form.proteinG),
+        fatG: Number(form.fatG),
+        carbG: Number(form.carbG),
+        typicalG: Number(form.typicalG),
         force,
       }),
     })
@@ -77,14 +174,15 @@ export function ScanView() {
     }
   }
 
-  const applyExisting = async (food: any) => {
-    const res = await fetch('/api/daily-log', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date: new Date().toISOString().slice(0, 10), foodId: food.id, multiplier: 1 }),
-    })
-    if (res.ok) toast.success(`Logged ${food.name}`)
-    else toast.error('Failed to log food')
-    router.push('/today')
+  const scanAnother = () => {
+    if (preview) URL.revokeObjectURL(preview)
+    setImage(null)
+    setPreview(null)
+    clearFront()
+    setResult(null)
+    setForm(EMPTY_FORM)
+    setErrors({})
+    setProgress(0)
   }
 
   return (
@@ -109,40 +207,64 @@ export function ScanView() {
             <img src={preview} alt="Label preview" className="w-full h-full object-contain" />
           </div>
           {!result && (
-            <button onClick={scan} disabled={scanning}
-              className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2 disabled:opacity-50">
-              {scanning ? <><Loader2 className="w-4 h-4 animate-spin" /> Analyzing... {progress}%</> : <><Upload className="w-4 h-4" /> Analyze Label</>}
-            </button>
+            <div className="space-y-3">
+              {frontPreview ? (
+                <div className="relative rounded-2xl overflow-hidden bg-muted aspect-[4/3]">
+                  <img src={frontPreview} alt="Front photo preview" className="w-full h-full object-contain" />
+                  <button onClick={clearFront} aria-label="Clear front photo"
+                    className="absolute top-2 right-2 rounded-full bg-card p-1.5 text-muted-foreground">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <button onClick={() => frontInputRef.current?.click()}
+                  className="w-full rounded-2xl border-2 border-dashed border-border py-4 flex items-center justify-center gap-2 text-sm text-muted-foreground hover:bg-accent/50 transition-colors">
+                  <Camera className="w-5 h-5" />
+                  Add front photo (optional)
+                </button>
+              )}
+              <input ref={frontInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => handleFrontFile(e.target.files?.[0] ?? null)} />
+              <button onClick={scan} disabled={scanning}
+                className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2 disabled:opacity-50">
+                {scanning ? <><Loader2 className="w-4 h-4 animate-spin" /> Analyzing... {progress}%</> : <><Upload className="w-4 h-4" /> Analyze Label</>}
+              </button>
+            </div>
           )}
           {result && (
             <div className="bg-card rounded-2xl p-4 space-y-3" style={{ boxShadow: 'var(--shadow-md)' }}>
-              <h2 className="font-medium">{result?.name ?? 'Scanned Food'}</h2>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <div className="bg-muted rounded-lg p-2"><p className="text-xs text-muted-foreground">Serving</p><p className="font-mono">{result?.servingSizeG ?? '--'}g</p></div>
-                <div className="bg-muted rounded-lg p-2"><p className="text-xs text-muted-foreground">Calories</p><p className="font-mono">{result?.cal ?? '--'}</p></div>
-                <div className="bg-muted rounded-lg p-2"><p className="text-xs text-muted-foreground">Protein</p><p className="font-mono">{result?.proteinG ?? '--'}g</p></div>
-                <div className="bg-muted rounded-lg p-2"><p className="text-xs text-muted-foreground">Fat</p><p className="font-mono">{result?.fatG ?? '--'}g</p></div>
-                <div className="bg-muted rounded-lg p-2"><p className="text-xs text-muted-foreground">Carbs</p><p className="font-mono">{result?.carbG ?? '--'}g</p></div>
+              <h2 className="font-medium">Review before you add</h2>
+              <label className="block">
+                <span className="text-xs text-muted-foreground">Name</span>
+                <input value={form.name} onChange={e => { setForm(prev => ({ ...prev, name: e.target.value })); setErrors(prev => ({ ...prev, name: '' })) }}
+                  className="mt-1 w-full rounded-lg bg-muted px-3 py-2 text-sm" />
+                {errors.name && <span className="text-xs text-destructive">{errors.name}</span>}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {NUMERIC_FIELDS.map(field => (
+                  <label key={field.key} className="block">
+                    <span className="text-xs text-muted-foreground">{field.label}</span>
+                    <input value={form[field.key]} inputMode="decimal"
+                      onChange={e => { setForm(prev => ({ ...prev, [field.key]: e.target.value })); setErrors(prev => ({ ...prev, [field.key]: '' })) }}
+                      className="mt-1 w-full rounded-lg bg-muted px-3 py-2 font-mono text-sm" />
+                    {errors[field.key] && <span className="text-xs text-destructive">{errors[field.key]}</span>}
+                  </label>
+                ))}
               </div>
+              <button onClick={() => addToDatabase()} className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2">
+                <Check className="w-4 h-4" /> Add to Food Database
+              </button>
               {duplicates.length > 0 && (
-                <div className="rounded-xl bg-primary/5 border border-primary/20 p-3 space-y-2">
-                  <p className="text-sm font-medium text-primary">Already in database</p>
-                  <p className="text-xs text-muted-foreground">A food with this name already exists. Use the database version or add it anyway.</p>
-                  {duplicates.map(f => (
-                    <div key={f.id} className="flex items-center gap-2 bg-card border border-border rounded-lg p-2">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{f.name}</p>
-                        <p className="text-xs text-muted-foreground">{Math.round(f.typicalG)}g · {Math.round((f.cal / (f.amountG || 1)) * f.typicalG)} cal · {Math.round((f.proteinG / (f.amountG || 1)) * f.typicalG)}g P</p>
-                      </div>
-                      <button onClick={() => applyExisting(f)} className="shrink-0 text-primary text-xs font-medium px-3 py-1.5 rounded-lg border border-primary/30 hover:bg-primary/10">Use this</button>
-                    </div>
+                <div className="rounded-xl border border-border p-3 space-y-2">
+                  <p className="text-sm text-muted-foreground">A food with this name already exists.</p>
+                  {duplicates.map((food: any) => (
+                    <p key={food.id} className="text-sm font-medium">{food.name}</p>
                   ))}
+                  <button onClick={() => addToDatabase(true)} className="w-full rounded-lg bg-secondary text-secondary-foreground py-2 text-sm font-medium">
+                    Add anyway
+                  </button>
                 </div>
               )}
-              <button onClick={() => addToDatabase(duplicates.length > 0)} className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2">
-                <Check className="w-4 h-4" /> {duplicates.length > 0 ? 'Add to database anyway' : 'Add to Food Database'}
-              </button>
-              <button onClick={() => { setImage(null); setPreview(null); setResult(null); setDuplicates([]) }} className="w-full text-sm text-muted-foreground hover:underline">Scan another</button>
+              <button onClick={scanAnother} className="w-full text-sm text-muted-foreground hover:underline">Scan another</button>
             </div>
           )}
         </div>

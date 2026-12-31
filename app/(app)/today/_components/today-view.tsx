@@ -1,53 +1,127 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
-import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X } from 'lucide-react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save } from 'lucide-react'
+import { toast } from 'sonner'
+import { CoopBadge } from '@/components/coop-badge'
+import { Switch } from '@/components/ui/switch'
 import { calcEntryNutrition, calcTargets } from '@/lib/nutrition'
-import { cn } from '@/lib/utils'
+import type { LibraryOwner } from '@/lib/library-owner'
+import type { PartnerState } from '@/lib/partner'
+import { cn, localDateStr, scrollContainerToTop } from '@/lib/utils'
 import Link from 'next/link'
+import { MacroBar } from './macro-bar'
 
 interface FoodItem {
   id: string; name: string; amountG: number; cal: number; fatG: number; carbG: number; proteinG: number; typicalG: number; presets: string | null
 }
+interface SuggestedFood extends FoodItem {
+  owner: LibraryOwner; count: number; lastLoggedAt: string
+}
 interface Entry {
-  id: string; foodId: string; multiplier: number; amountG: number | null; order: number; food: FoodItem
+  id: string; foodId: string; multiplier: number; amountG: number | null; order: number; coopGroupId: string | null; food: FoodItem
 }
 
 export function TodayView() {
   const [date, setDate] = useState('')
 
   useEffect(() => {
-    setDate(new Date().toISOString().slice(0, 10))
+    setDate(localDateStr())
   }, [])
   const [log, setLog] = useState<{ id: string; entries: Entry[] } | null>(null)
   const [settings, setSettings] = useState<any>(null)
   const [foods, setFoods] = useState<FoodItem[]>([])
+  const [suggested, setSuggested] = useState<SuggestedFood[]>([])
   const [showAdd, setShowAdd] = useState(false)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
+  const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null)
+  const [multInput, setMultInput] = useState('1')
+  const [weightInput, setWeightInput] = useState('')
+  const [editingEntry, setEditingEntry] = useState<Entry | null>(null)
+  const [detailEntry, setDetailEntry] = useState<Entry | null>(null)
+  const [partnership, setPartnership] = useState<PartnerState | null>(null)
+  const [coop, setCoop] = useState(false)
+  const searchListRef = useRef<HTMLDivElement>(null)
 
   const fetchData = useCallback(async () => {
     if (!date) return
     setLoading(true)
-    const [logRes, settingsRes, foodsRes] = await Promise.all([
+    // allSettled: a failing suggested read must never blank the log, the macro card or the list.
+    const [logRes, settingsRes, foodsRes, suggestedRes] = await Promise.allSettled([
       fetch(`/api/daily-log?date=${date}`), fetch('/api/settings'), fetch('/api/foods'),
+      fetch('/api/foods/suggested'),
     ])
-    if (logRes.ok) setLog(await logRes.json())
-    if (settingsRes.ok) setSettings(await settingsRes.json())
-    if (foodsRes.ok) setFoods(await foodsRes.json())
+    if (logRes.status === 'fulfilled' && logRes.value.ok) setLog(await logRes.value.json())
+    if (settingsRes.status === 'fulfilled' && settingsRes.value.ok) setSettings(await settingsRes.value.json())
+    if (foodsRes.status === 'fulfilled' && foodsRes.value.ok) setFoods(await foodsRes.value.json())
+    if (suggestedRes.status === 'fulfilled' && suggestedRes.value.ok) setSuggested(await suggestedRes.value.json())
     setLoading(false)
   }, [date])
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  const addEntry = async (food: FoodItem, mult = 1) => {
-    await fetch('/api/daily-log', {
+  useEffect(() => {
+    let active = true
+    fetch('/api/partner')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => { if (active) setPartnership(data?.partnership ?? null) })
+      .catch(() => { if (active) setPartnership(null) })
+    return () => { active = false }
+  }, [])
+
+  const addEntry = async (food: FoodItem, mult = 1, amountG?: number, coop = false) => {
+    const res = await fetch('/api/daily-log', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date, foodId: food.id, multiplier: mult }),
+      body: JSON.stringify({ date, foodId: food.id, multiplier: mult, amountG: amountG ?? null, ...(coop ? { coop: true } : {}) }),
     })
-    setShowAdd(false); setSearch(''); fetchData()
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      toast.error(data?.error ?? 'Failed to add food')
+      return
+    }
+    setShowAdd(false); setSearch(''); setSelectedFood(null); setMultInput('1'); setWeightInput(''); setEditingEntry(null); setCoop(false); fetchData()
+  }
+
+  const selectFood = (f: FoodItem) => {
+    setSelectedFood(f)
+    setMultInput('1')
+    setWeightInput(String(f.typicalG))
+    setCoop(false)
+  }
+
+  const closeAddSheet = () => {
+    setShowAdd(false); setSelectedFood(null); setEditingEntry(null); setCoop(false)
+  }
+
+  const confirmAdd = () => {
+    if (!selectedFood) return
+    const mult = parseFloat(multInput) || 1
+    const weight = parseFloat(weightInput) || selectedFood.typicalG
+    addEntry(selectedFood, mult, weight, coop)
+  }
+
+  const startEdit = (entry: Entry) => {
+    setEditingEntry(entry)
+    setSelectedFood(entry.food)
+    setMultInput(String(entry.multiplier ?? 1))
+    setWeightInput(String(entry.amountG ?? entry.food.typicalG))
+    setDetailEntry(null)
+    setShowAdd(true)
+  }
+
+  const confirmEdit = async () => {
+    if (!editingEntry) return
+    const mult = parseFloat(multInput) || 1
+    const weight = parseFloat(weightInput) || (editingEntry.food?.typicalG ?? 100)
+    await fetch(`/api/daily-log/${editingEntry.id}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ multiplier: mult, amountG: weight }),
+    })
+    setShowAdd(false); setEditingEntry(null); setSelectedFood(null); setMultInput('1'); setWeightInput(''); fetchData()
   }
 
   const deleteEntry = async (id: string) => {
+    setDetailEntry(null)
     await fetch(`/api/daily-log/${id}`, { method: 'DELETE' })
     fetchData()
   }
@@ -55,7 +129,7 @@ export function TodayView() {
   const changeDate = (days: number) => {
     const d = new Date(date + 'T12:00:00')
     d.setDate(d.getDate() + days)
-    setDate(d.toISOString().slice(0, 10))
+    setDate(localDateStr(d))
   }
 
   const entries = log?.entries ?? []
@@ -67,21 +141,9 @@ export function TodayView() {
   const targets = settings ? calcTargets(settings) : null
   const filteredFoods = foods?.filter(f => f?.name?.toLowerCase()?.includes(search?.toLowerCase() ?? '')) ?? []
 
-  const Bar = ({ value, target, label, color }: { value: number; target: number; label: string; color: string }) => {
-    const pct = target > 0 ? Math.min((value / target) * 100, 100) : 0
-    const over = target > 0 && value > target
-    return (
-      <div className="space-y-1">
-        <div className="flex justify-between text-xs">
-          <span className="text-muted-foreground">{label}</span>
-          <span className={cn('font-mono font-medium', over ? 'text-destructive' : '')}>{Math.round(value)}/{Math.round(target)}</span>
-        </div>
-        <div className="h-2 rounded-full bg-muted overflow-hidden">
-          <div className={cn('h-full rounded-full transition-all', over ? 'bg-destructive' : color)} style={{ width: `${pct}%` }} />
-        </div>
-      </div>
-    )
-  }
+  useEffect(() => {
+    if (searchListRef.current) searchListRef.current.scrollTop = 0
+  }, [search])
 
   return (
     <div className="max-w-lg mx-auto px-4 pt-4">
@@ -97,25 +159,41 @@ export function TodayView() {
       </div>
       {targets && (
         <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
-          <Bar value={totals.cal} target={targets.calorieMax} label="Calories" color="bg-primary" />
-          <Bar value={totals.proteinG} target={targets.proteinTarget} label="Protein (g)" color="bg-blue-500" />
-          <Bar value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-yellow-500" />
-          <Bar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
+          <MacroBar value={totals.cal} target={targets.calorieMax} label="Calories" color="bg-primary" />
+          <MacroBar value={totals.proteinG} target={targets.proteinTarget} label="Protein" unit="g" min={targets.proteinMin} color="bg-blue-500" />
+          <MacroBar value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-yellow-500" />
+          <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
+        </div>
+      )}
+      {suggested.length > 0 && (
+        <div className="mb-4" data-suggested-strip>
+          <p className="text-xs font-medium text-muted-foreground mb-2">Suggested</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {suggested.map(f => (
+              <button key={f.id} onClick={() => addEntry(f)} className="shrink-0 rounded-xl bg-card border border-border px-3 py-2 text-left hover:bg-accent" style={{ boxShadow: 'var(--shadow-sm)' }}>
+                <p className="text-sm font-medium truncate max-w-[9rem]">{f.name}</p>
+                <p className="text-[10px] text-muted-foreground">{f.count}× · {Math.round(f.typicalG)}g</p>
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <div className="space-y-2 mb-4">
         {entries.map(e => {
           const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? { amountG: 100, cal: 0, fatG: 0, carbG: 0, proteinG: 0, typicalG: 100 } })
           return (
-            <div key={e.id} className="bg-card rounded-xl p-3 flex items-center justify-between" style={{ boxShadow: 'var(--shadow-sm)' }}>
+            <button key={e.id} onClick={() => setDetailEntry(e)} className="w-full text-left bg-card rounded-xl p-3 flex items-center justify-between" style={{ boxShadow: 'var(--shadow-sm)' }}>
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
+                  {e.coopGroupId ? <CoopBadge /> : null}
+                </div>
                 <p className="text-xs text-muted-foreground">
                   {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e?.amountG ?? e?.food?.typicalG ?? 0)}g · {Math.round(n.cal)} cal · {Math.round(n.proteinG)}g P
                 </p>
               </div>
-              <button onClick={() => deleteEntry(e.id)} className="p-2 text-muted-foreground hover:text-destructive"><Trash2 className="w-4 h-4" /></button>
-            </div>
+              <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+            </button>
           )
         })}
       </div>
@@ -123,32 +201,105 @@ export function TodayView() {
         <button onClick={() => setShowAdd(true)} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90"><Plus className="w-5 h-5" /> Add Food</button>
         <Link href="/scan" className="flex items-center justify-center rounded-xl bg-card border border-border px-4 py-3 hover:bg-accent"><Camera className="w-5 h-5" /></Link>
       </div>
+      {detailEntry && (() => {
+        const e = detailEntry
+        const n = calcEntryNutrition({ multiplier: e.multiplier ?? 1, amountG: e.amountG ?? null, food: e.food })
+        return (
+          <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => setDetailEntry(null)}>
+            <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80dvh] overflow-y-auto p-4 pb-6 space-y-4" onClick={ev => ev.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
+              <div className="flex items-center justify-between">
+                <h2 className="font-display font-bold text-lg truncate">{e.food?.name ?? 'Unknown'}</h2>
+                <button onClick={() => setDetailEntry(null)}><X className="w-5 h-5 text-muted-foreground" /></button>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e.amountG ?? e.food?.typicalG ?? 0)}g serving
+              </p>
+              <div className="rounded-xl bg-muted/50 p-4 grid grid-cols-4 gap-2 text-center">
+                <div><p className="font-mono text-lg font-medium">{Math.round(n.cal)}</p><p className="text-[10px] text-muted-foreground">cal</p></div>
+                <div><p className="font-mono text-lg font-medium text-blue-500">{Math.round(n.proteinG)}g</p><p className="text-[10px] text-muted-foreground">protein</p></div>
+                <div><p className="font-mono text-lg font-medium text-orange-500">{Math.round(n.carbG)}g</p><p className="text-[10px] text-muted-foreground">carbs</p></div>
+                <div><p className="font-mono text-lg font-medium text-yellow-500">{Math.round(n.fatG)}g</p><p className="text-[10px] text-muted-foreground">fat</p></div>
+              </div>
+              <div className="rounded-xl border border-border p-3 space-y-1.5 text-sm">
+                <div className="flex justify-between"><span className="text-muted-foreground">Multiplier</span><span className="font-mono">{e.multiplier ?? 1}x</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Weight</span><span className="font-mono">{Math.round(e.amountG ?? e.food?.typicalG ?? 0)}g</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Per {Math.round(e.food?.amountG ?? 100)}g</span><span className="font-mono">{Math.round(e.food?.cal ?? 0)} cal</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Typical serving</span><span className="font-mono">{Math.round(e.food?.typicalG ?? 0)}g</span></div>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => startEdit(e)} className="flex-1 rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2 hover:bg-primary/90"><Pencil className="w-4 h-4" /> Edit</button>
+                <button onClick={() => deleteEntry(e.id)} className="flex-1 rounded-xl border border-destructive text-destructive py-3 font-medium flex items-center justify-center gap-2 hover:bg-destructive/10"><Trash2 className="w-4 h-4" /> Remove</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
       {showAdd && (
-        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => setShowAdd(false)}>
-          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
-            <div className="p-4 border-b border-border flex items-center gap-2">
-              <Search className="w-4 h-4 text-muted-foreground" />
-              <input autoFocus type="text" placeholder="Search foods..." value={search} onChange={e => setSearch(e.target.value)} className="flex-1 bg-transparent text-sm focus:outline-none" />
-              <button onClick={() => setShowAdd(false)}><X className="w-5 h-5 text-muted-foreground" /></button>
-            </div>
-            <div className="overflow-y-auto flex-1 p-2">
-              {filteredFoods.map(f => {
-                let presets: number[] = [0.5, 1, 2]
-                try { presets = JSON.parse(f?.presets ?? '[0.5,1,2]') } catch {}
-                return (
-                  <div key={f.id} className="p-3 hover:bg-accent rounded-xl cursor-pointer" onClick={() => addEntry(f)}>
-                    <p className="font-medium text-sm">{f.name}</p>
-                    <p className="text-xs text-muted-foreground">{f.typicalG}g · {Math.round((f.cal / (f.amountG || 1)) * f.typicalG)} cal</p>
-                    <div className="flex gap-1 mt-1">
-                      {presets.map((p: number) => (
-                        <button key={p} onClick={e => { e.stopPropagation(); addEntry(f, p) }} className="text-xs px-2 py-0.5 rounded bg-muted hover:bg-primary/20 hover:text-primary">{p}x</button>
-                      ))}
-                    </div>
+        <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={closeAddSheet}>
+          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80dvh] flex flex-col" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
+            {selectedFood ? (
+              <div className="p-4 pb-6 space-y-4 overflow-y-auto">
+                <div className="flex items-center gap-2">
+                  <button onClick={() => { if (editingEntry) closeAddSheet(); else setSelectedFood(null) }} className="p-1 rounded-lg hover:bg-accent"><ChevronLeft className="w-5 h-5" /></button>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm truncate">{selectedFood.name}</p>
+                    <p className="text-xs text-muted-foreground">{Math.round(selectedFood.typicalG)}g typical · {Math.round((selectedFood.cal / (selectedFood.amountG || 1)) * selectedFood.typicalG)} cal</p>
                   </div>
-                )
-              })}
-              {filteredFoods.length === 0 && <p className="text-center text-muted-foreground text-sm py-8">No foods found</p>}
-            </div>
+                  <button onClick={closeAddSheet}><X className="w-5 h-5 text-muted-foreground" /></button>
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">Multiplier</label>
+                  <div className="flex gap-2 mt-1">
+                    {(() => { let presets: number[] = [0.5, 1, 2]; try { presets = JSON.parse(selectedFood?.presets ?? '[0.5,1,2]') } catch {} return presets })().map((p: number) => (
+                      <button key={p} onClick={() => setMultInput(String(p))} className={cn('text-xs px-3 py-2 rounded-lg', parseFloat(multInput) === p ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-primary/20 hover:text-primary')}>{p}x</button>
+                    ))}
+                    <input type="number" inputMode="decimal" value={multInput} onChange={e => setMultInput(e.target.value)}
+                      className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" placeholder="e.g. 3.5" />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">Weight (g)</label>
+                  <input type="number" inputMode="decimal" value={weightInput} onChange={e => setWeightInput(e.target.value)}
+                    className="w-full mt-1 rounded-lg border border-input bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                  <p className="text-[10px] text-muted-foreground mt-1">Defaults to typical serving ({Math.round(selectedFood.typicalG)}g)</p>
+                </div>
+                {partnership?.status === 'accepted' && !editingEntry && (
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="coop-share" id="coop-share-label" className="text-sm">Share with partner</label>
+                    <Switch id="coop-share" aria-labelledby="coop-share-label" checked={coop} onCheckedChange={setCoop} />
+                  </div>
+                )}
+                {(() => {
+                  const n = calcEntryNutrition({ multiplier: parseFloat(multInput) || 1, amountG: parseFloat(weightInput) || selectedFood.typicalG, food: selectedFood })
+                  return (
+                    <div className="rounded-xl bg-muted/50 p-3 grid grid-cols-4 gap-2 text-center">
+                      <div><p className="font-mono text-sm font-medium">{Math.round(n.cal)}</p><p className="text-[10px] text-muted-foreground">cal</p></div>
+                      <div><p className="font-mono text-sm font-medium text-blue-500">{Math.round(n.proteinG)}g</p><p className="text-[10px] text-muted-foreground">protein</p></div>
+                      <div><p className="font-mono text-sm font-medium text-orange-500">{Math.round(n.carbG)}g</p><p className="text-[10px] text-muted-foreground">carbs</p></div>
+                      <div><p className="font-mono text-sm font-medium text-yellow-500">{Math.round(n.fatG)}g</p><p className="text-[10px] text-muted-foreground">fat</p></div>
+                    </div>
+                  )
+                })()}
+                <button onClick={editingEntry ? confirmEdit : confirmAdd} className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2 hover:bg-primary/90">{editingEntry ? <Save className="w-5 h-5" /> : <Plus className="w-5 h-5" />} {editingEntry ? 'Save Changes' : 'Add to Log'}</button>
+              </div>
+            ) : (
+              <>
+                <div className="p-4 border-b border-border flex items-center gap-2">
+                  <Search className="w-4 h-4 text-muted-foreground" />
+                  <input autoFocus type="text" placeholder="Search foods..." value={search} onChange={e => setSearch(e.target.value)} onFocus={() => scrollContainerToTop(searchListRef.current)} className="flex-1 bg-transparent text-sm focus:outline-none" />
+                  <button onClick={closeAddSheet}><X className="w-5 h-5 text-muted-foreground" /></button>
+                </div>
+                <div ref={searchListRef} className="overflow-y-auto flex-1 p-2 pb-32" style={{ WebkitOverflowScrolling: 'touch' }}>
+                  {filteredFoods.map(f => (
+                    <div key={f.id} className="p-3 hover:bg-accent active:bg-accent rounded-xl cursor-pointer" onClick={() => selectFood(f)}>
+                      <p className="font-medium text-sm">{f.name}</p>
+                      <p className="text-xs text-muted-foreground">{Math.round(f.typicalG)}g · {Math.round((f.cal / (f.amountG || 1)) * f.typicalG)} cal</p>
+                    </div>
+                  ))}
+                  {filteredFoods.length === 0 && <p className="text-center text-muted-foreground text-sm py-8">No foods found</p>}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
