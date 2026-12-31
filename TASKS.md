@@ -817,7 +817,7 @@ button.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T39 | Move the "suggested" foods strip below the added foods list and above the Add Food control on both Today surfaces: `app/(app)/today/_components/today-view.tsx` moves the strip from lines 168-180 to after the entry list at line 199, and `mobile/app/tabs/index.tsx` moves the strip from `ListHeaderComponent` at lines 281-307 into a new `ListFooterComponent` on the `FlatList` at line 186, above the Add Food FAB at lines 328-334 — both surfaces, one task, per rule 17. The Foods page on both surfaces is out of scope: it has no macro progress bars and no Add Food button, so issue 69 does not describe it | T35 | todo | [T39](.agents/specs/T39.md) |
+| T39 | Move the "suggested" foods strip below the added foods list and above the Add Food control on both Today surfaces: `app/(app)/today/_components/today-view.tsx` moves the strip from lines 168-180 to after the entry list at line 199, and `mobile/app/tabs/index.tsx` moves the strip from `ListHeaderComponent` at lines 281-307 into a new `ListFooterComponent` on the `FlatList` at line 186, above the Add Food FAB at lines 328-334 — both surfaces, one task, per rule 17. The Foods page on both surfaces is out of scope: it has no macro progress bars and no Add Food button, so issue 69 does not describe it | T35 | done | [T39](.agents/specs/T39.md) |
 
 ### Order
 
@@ -868,4 +868,4 @@ Review passes, per rule 16 (260 changed lines, over the 200-line threshold):
 
 `rule-auditor`: 2 blocking at audit time, both closed by this section and by review pass 2. Fix loops: 1 of 5.
 
-No row is `done` until the acceptance command ran and the PR is open.
+PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commit `1ca8290`. The owner merges. Issue 69 stays open until the owner asks to close it.
