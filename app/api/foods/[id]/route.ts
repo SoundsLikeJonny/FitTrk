@@ -2,7 +2,11 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
-import { writeAccessFor, writeGuard } from '@/lib/ownership'
+import { isForeignKeyViolation, writeAccessFor, writeGuard } from '@/lib/ownership'
+
+const REFERENCED = {
+  error: 'This food is still used by a food entry. Remove those entries first.',
+}
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth()
@@ -34,6 +38,16 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const access = await writeAccessFor(session.user.id, row?.userId ?? null)
   const denied = writeGuard(row, session.user.id, 'food', access)
   if (denied) return denied
-  await prisma.food.delete({ where: { id } })
+  // FoodEntry.food carries no onDelete, so Prisma defaults to Restrict. Count first so a
+  // referenced row returns a 409 with a message instead of failing the delete.
+  const entries = await prisma.foodEntry.count({ where: { foodId: id } })
+  if (entries > 0) return NextResponse.json(REFERENCED, { status: 409 })
+  try {
+    await prisma.food.delete({ where: { id } })
+  } catch (error) {
+    // An entry can land between the count and the delete; the foreign key still rejects the delete.
+    if (isForeignKeyViolation(error)) return NextResponse.json(REFERENCED, { status: 409 })
+    throw error
+  }
   return NextResponse.json({ success: true })
 }

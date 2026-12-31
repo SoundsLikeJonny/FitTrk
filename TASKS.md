@@ -209,7 +209,7 @@
 - **Node on `PATH`.** Every row prefixes npm commands with
   `export PATH=/home/jonev/.local/node/bin:$PATH`.
 - **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
-  beyond `app/api/scan-label/route.ts(16,27)`, and `npx eslint -c eslint.ssr.config.mjs` on the
+  beyond `app/api/scan-label/route.ts(20,27)`, and `npx eslint -c eslint.ssr.config.mjs` on the
   touched files.
 - **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
   test runner.
@@ -444,3 +444,44 @@ Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/45. Branch: `fix/t28-mob
 Acceptance: `npx vitest run` green with the new test, `cd mobile && npx tsc --noEmit` clean,
 `npx tsc --noEmit` shows only the pre-existing `scan-label` error, SSR eslint exit 0 on the touched
 files, a PR open to `main`, and a comment on issue #45 with the evidence and the PR link.
+## Run 20261230-library-edit
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T31 | Shared starter library rows become editable and deletable in place: `writeGuard` stops returning 403 for `userId: null`, both `[id]` routes return 409 on a referenced delete, web `foods-view`, `exercise-database-section` and `food-database-section` show Edit/Delete on `starter` rows, mobile `foods.tsx` gates on `owner` instead of `isCustom`, `openapi.json` and the regenerated client follow — both surfaces for foods, `web-only` for the exercise library because `mobile/` has no exercise library screen (`useListExercises` has no caller). The mobile copy of `partnerRowsEditable` has no pinning test because `mobile/` has no runner; T32 adds one | - | done | [T31](.agents/specs/T31.md) |
+| T32 | Mobile exercise library screen with add, edit and delete, calling the `T31` contract through the generated client — `mobile-only`, the web editor already exists in `app/(app)/settings/_components/exercise-database-section.tsx` | T31 | todo | `.agents/specs/T32.md` |
+
+### Order
+
+- **Wave 1 — serial:** `T31` runs alone. It changes `lib/ownership.ts`, both `[id]` routes, three web
+  components, `mobile/app/tabs/foods.tsx` and `openapi.json`.
+- **Wave 2 — serial:** `T32` runs alone, after T31 is `done`. It needs T31's contract and the
+  regenerated client. Only T32 touches `mobile/app/tabs/_layout.tsx`, so the two rows never run in
+  parallel.
+
+### Evidence
+
+- Branch `fix/t29-shared-library-editable`, PR [#50](https://github.com/SoundsLikeJonny/FitTrk/pull/50) open against `main`.
+- `npx vitest run` → 44 files / 740 tests passed, exit 0.
+- `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` → only the two pre-existing `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors.
+- `npx eslint -c eslint.ssr.config.mjs` on the six touched files → exit 0.
+- `cd mobile && npx tsc --noEmit` → exit 0.
+- Manual check not run: no device, no emulator, and no browser page opened. Recorded in the PR body.
+
+### Build steps carried by each row
+
+- **Schema.** No row changes `prisma/schema.prisma`. No row runs `prisma generate` or
+  `prisma db push`. No row needs `--accept-data-loss`, and no row adds it back to `vercel.json`.
+- **`openapi.json`.** Only `T31` changes it. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts(20,27)`, and `npx eslint -c eslint.ssr.config.mjs` on the
+  touched files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** Every row states that its surface was not visually verified unless someone
+  opened it.
+- **One task per branch and PR.** No row pushes to `main`. Every row opens a PR and stops.

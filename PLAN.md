@@ -371,3 +371,91 @@ the entry in place. Rejected: a second task for `amountG` in the add flow. It is
 - Any change to `vercel.json` or `--accept-data-loss`.
 - A mobile test runner or a mobile CI job.
 - The web edit control. It ships.
+## Run 20261230-library-edit
+
+### 1. Request
+
+Issue #44 asks for in-place edit and delete of shared starter library rows. A signed-in user must
+change or remove a starter food and a starter exercise. Both surfaces must carry the foods change.
+The exercise library is web-only today, because `mobile/` has no exercise library screen.
+
+**Product decision, binding.** Shared starter rows become editable and deletable in place by any
+signed-in user. Last write wins. Private rows keep the owner and partner guard, so the IDOR
+guarantee in rule 2 stays intact. A delete of a referenced row returns 409, not 500. AGENTS.md
+rule 2 and section 12 are amended in the T29 PR.
+
+### 2. Current state
+
+- `lib/ownership.ts` — `writeGuard` returns `sharedReadOnly(kind)` (403) when `row.userId === null`.
+  `sharedReadOnly` sits at `:38-43`. The partner branch and the final `notFound()` follow it.
+- `app/api/foods/[id]/route.ts` and `app/api/exercises/[id]/route.ts` call `writeAccessFor`, then
+  `writeGuard`, then `prisma.food.delete` / `prisma.exercise.delete`. Neither checks a reference.
+- `prisma/schema.prisma` — `FoodEntry.food` (`:189`), `SetLog.exercise` (`:147`) and
+  `TemplateExercise.exercise` (`:109`) carry no `onDelete`. Prisma defaults to `Restrict`, so a
+  referenced delete throws P2003 and the route returns 500.
+- `app/(app)/foods/_components/foods-view.tsx:63-64` — `editable()` returns true for `mine` and for
+  a permitted `partner` row only. A `starter` row renders no controls.
+- `app/(app)/settings/_components/exercise-database-section.tsx:104-105` — the same rule.
+- `mobile/app/tabs/foods.tsx:168-169` — the controls gate on `item.isCustom`. A starter row has
+  `isCustom: false`, so it renders no controls. The badge at `:160-165` reads `isCustom` too.
+- `openapi.json` documents `PUT` and `DELETE` on `/api/foods/{id}` (`:193`) and
+  `/api/exercises/{id}` (`:1399`) with 200 and 401 only. No 403 and no 409.
+- `mobile/` has no exercise library screen. `useListExercises` has no caller outside the generated
+  client (`mobile/src/api/generated/api.ts:1513`).
+- `mobile/app/tabs/_layout.tsx` registers four screens: `index`, `workouts`, `history`, `settings`.
+  `mobile/app/tabs/foods.tsx` exists and has no `Tabs.Screen` entry.
+
+### 3. Approach
+
+Two rows.
+
+**T29 — the contract and both food surfaces.** `writeGuard` stops returning 403 for a starter row
+and returns null. `sharedReadOnly` loses its only caller, so T29 removes the export and its test.
+Both `[id]` routes count the referencing rows before the delete and return 409 with a message.
+Web `foods-view` and `exercise-database-section` add `starter` to `editable()`. Mobile `foods.tsx`
+gates on `owner` instead of `isCustom`, and reads the badge from `owner` too. `openapi.json` gains
+the 409 response on both delete operations, and T29 runs orval.
+
+**T30 — the mobile exercise library.** A new `mobile/app/tabs/exercises.tsx` screen with add, edit
+and delete through the generated client, registered in `mobile/app/tabs/_layout.tsx`. It is
+`mobile-only` because the web editor already exists.
+
+Rejected: one row for both. T29 already changes two routes, two web components, one mobile screen
+and the contract. A third screen makes the row larger than one reviewable change.
+Rejected: a soft delete with a `deletedAt` column. It needs a schema change and a filter on every
+read.
+Rejected: a 409 on the starter-row guard instead of allowing the write. It keeps the feature out.
+
+### 4. Risks
+
+- **A starter row is shared by every account.** One user's edit changes the row for all.
+  Mitigation: the product decision above accepts last write wins.
+- **A referenced delete throws P2003 and returns 500 today.** Mitigation: T29 counts the
+  referencing rows first and returns 409 with a message that names the reference.
+- **`writeGuard` is the IDOR guard.** A careless edit can allow a third user's row. Mitigation: T29
+  keeps the `access.partnerId === row.userId` branch and the final `notFound()`. The tests at
+  `lib/ownership.writes.test.ts:91` and `app/api/foods/[id]/route.test.ts:133` must stay green.
+- **`sharedReadOnly` removal.** It is exported and tested. Mitigation: T29 removes the export, the
+  import at `lib/ownership.writes.test.ts:17` and the test at `:70` in the same change.
+- **`mobile/` has no test runner.** Mitigation: T29 and T30 each name a manual check, and each
+  states that the screen was not visually verified unless someone opened it.
+- **`mobile/src/api/generated/**` is system-managed.** Mitigation: only T29 runs orval. No row
+  hand-edits the generated client.
+- **Ambiguity — the 409 body shape.** The request names the status only. **Interpretation chosen:**
+  `{ error: string }`, matching `notFound()` and `sharedReadOnly()`. The generated client already
+  types an error body as `Error`.
+- **Ambiguity — the mobile exercise screen placement.** The request names no route and no tab.
+  **Interpretation chosen:** a fifth tab, `mobile/app/tabs/exercises.tsx`, registered in
+  `_layout.tsx`. T30 owns that file. If the owner wants the screen inside Settings instead, only
+  T30 changes.
+
+### 5. Out of scope
+
+- Any change to `prisma/schema.prisma`. The 409 replaces a schema change.
+- Any change to `vercel.json`, `--accept-data-loss`, or the deploy command.
+- Any edit to the system-managed files listed in AGENTS.md.
+- A `Tabs.Screen` entry for the existing `mobile/app/tabs/foods.tsx`. It has no tab today and this
+  run does not add one.
+- The partner-row write rules. They stay as T4 shipped them.
+- A mobile test runner, a mobile CI job, or a new Playwright suite.
+- Reworking the pre-existing lint baseline or the `mobile/` type noise.

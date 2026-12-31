@@ -7,6 +7,8 @@ vi.mock('@/lib/db', () => ({
   prisma: {
     partnership: { findUnique: vi.fn() },
     exercise: { findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    setLog: { count: vi.fn() },
+    templateExercise: { count: vi.fn() },
   },
 }))
 
@@ -18,14 +20,16 @@ const authMock = vi.mocked(auth)
 const findUnique = vi.mocked(prisma.exercise.findUnique)
 const update = vi.mocked(prisma.exercise.update)
 const remove = vi.mocked(prisma.exercise.delete)
+const countSetLogs = vi.mocked(prisma.setLog.count)
+const countTemplateExercises = vi.mocked(prisma.templateExercise.count)
 const findPartnership = vi.mocked(prisma.partnership.findUnique)
 
 const CALLER = 'u1'
 const PARTNER = 'u2'
 const THIRD = 'u3'
 
-const STARTER_MESSAGE =
-  "Shared starter exercises can't be edited or deleted. Add your own instead."
+const REFERENCED_MESSAGE =
+  'This exercise is still used by a set log or a template exercise. Remove those first.'
 const PARTNER_MESSAGE = "Your partner hasn't allowed you to edit their exercise library."
 
 /** Builds a full Partnership row so the generated type is exercised on every case. */
@@ -86,6 +90,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   signedIn()
   partnershipFor(null)
+  countSetLogs.mockResolvedValue(0)
+  countTemplateExercises.mockResolvedValue(0)
   update.mockResolvedValue({ id: 'e1', name: 'Renamed' } as never)
   remove.mockResolvedValue({ id: 'e1' } as never)
 })
@@ -176,14 +182,17 @@ describe('PUT /api/exercises/[id] — pending and declined partnership', () => {
 })
 
 describe('PUT /api/exercises/[id] — starter row', () => {
-  it('returns 403 for a shared starter row and writes nothing', async () => {
+  it('updates a shared starter row and returns it', async () => {
     ownedBy(null)
 
-    const res = await PUT(putRequest(), params('e1'))
+    const res = await PUT(putRequest({ name: 'Renamed' }), params('e1'))
 
-    expect(res.status).toBe(403)
-    await expect(res.json()).resolves.toEqual({ error: STARTER_MESSAGE })
-    expect(update).not.toHaveBeenCalled()
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toEqual({ id: 'e1', name: 'Renamed' })
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'e1' },
+      data: expect.objectContaining({ name: 'Renamed' }),
+    })
   })
 })
 
@@ -245,6 +254,17 @@ describe('DELETE /api/exercises/[id] — partner row', () => {
     await expect(res.json()).resolves.toEqual({ error: PARTNER_MESSAGE })
     expect(remove).not.toHaveBeenCalled()
   })
+
+  it('404s a third user row even when the partnership grants the partner', async () => {
+    ownedBy(THIRD)
+    partnershipFor(partnership({ canWriteAtoB: true, canWriteBtoA: true }))
+
+    const res = await DELETE(deleteRequest(), params('e1'))
+
+    expect(res.status).toBe(404)
+    await expect(res.json()).resolves.toEqual({ error: 'Not found' })
+    expect(remove).not.toHaveBeenCalled()
+  })
 })
 
 describe('DELETE /api/exercises/[id] — pending and declined partnership', () => {
@@ -272,14 +292,77 @@ describe('DELETE /api/exercises/[id] — pending and declined partnership', () =
 })
 
 describe('DELETE /api/exercises/[id] — starter row', () => {
-  it('returns 403 for a shared starter row and deletes nothing', async () => {
+  it('deletes a shared starter row', async () => {
     ownedBy(null)
 
     const res = await DELETE(deleteRequest(), params('e1'))
 
-    expect(res.status).toBe(403)
-    await expect(res.json()).resolves.toEqual({ error: STARTER_MESSAGE })
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toEqual({ success: true })
+    expect(remove).toHaveBeenCalledWith({ where: { id: 'e1' } })
+  })
+})
+
+describe('DELETE /api/exercises/[id] — referenced row', () => {
+  it('409s a row a set log still references and deletes nothing', async () => {
+    ownedBy(CALLER)
+    countSetLogs.mockResolvedValue(1)
+
+    const res = await DELETE(deleteRequest(), params('e1'))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: REFERENCED_MESSAGE })
+    expect(countSetLogs).toHaveBeenCalledWith({ where: { exerciseId: 'e1' } })
+    expect(countTemplateExercises).not.toHaveBeenCalled()
     expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('409s a row a template exercise still references and deletes nothing', async () => {
+    ownedBy(CALLER)
+    countSetLogs.mockResolvedValue(0)
+    countTemplateExercises.mockResolvedValue(1)
+
+    const res = await DELETE(deleteRequest(), params('e1'))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: REFERENCED_MESSAGE })
+    expect(countTemplateExercises).toHaveBeenCalledWith({ where: { exerciseId: 'e1' } })
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('deletes the row when nothing references it', async () => {
+    ownedBy(CALLER)
+
+    const res = await DELETE(deleteRequest(), params('e1'))
+
+    expect(res.status).toBe(200)
+    expect(remove).toHaveBeenCalledWith({ where: { id: 'e1' } })
+  })
+
+  it('409s when a reference lands between the count and the delete', async () => {
+    ownedBy(CALLER)
+    countSetLogs.mockResolvedValue(0)
+    countTemplateExercises.mockResolvedValue(0)
+    remove.mockRejectedValue(
+      Object.assign(new Error('Foreign key constraint failed on the field: `exerciseId`'), {
+        code: 'P2003',
+      })
+    )
+
+    const res = await DELETE(deleteRequest(), params('e1'))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: REFERENCED_MESSAGE })
+    expect(remove).toHaveBeenCalledWith({ where: { id: 'e1' } })
+  })
+
+  it('rethrows a delete failure that is not a foreign key violation', async () => {
+    ownedBy(CALLER)
+    countSetLogs.mockResolvedValue(0)
+    countTemplateExercises.mockResolvedValue(0)
+    remove.mockRejectedValue(Object.assign(new Error('connection reset'), { code: 'P1001' }))
+
+    await expect(DELETE(deleteRequest(), params('e1'))).rejects.toThrow('connection reset')
   })
 })
 

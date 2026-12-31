@@ -34,8 +34,9 @@ Two surfaces, one backend:
    specific PR. Tags are protected and only the owner creates them.
 2. **Ownership scoping.** Every Prisma query is scoped to `session.user.id`, including updates and
    deletes by id and ids passed in a request body. Use the helpers in `lib/ownership.ts`. Shared
-   starter foods and exercises (`userId: null`) are readable by everyone and read-only (403 on
-   edit or delete). A `where` clause keyed only on a body id is an IDOR, not a shortcut.
+   starter foods and exercises (`userId: null`) are readable and writable by any signed-in user, and
+   a private row keeps the owner and partner guard. A `where` clause keyed only on a body id is an
+   IDOR, not a shortcut.
 3. **Never commit** `node_modules/`, `.next/`, `.test-db/`, `mobile/android/`, `dist/`, `build/`,
    coverage output, tarballs, credentials, any `.env` file, or the agent-platform marker file
    `.abacus.donotdelete`. Stage files explicitly; do not use `git add -A` or `git add .`.
@@ -224,7 +225,7 @@ change:
 
 1. `npx vitest run` — the full suite, not one file, unless the change is confined to one module.
 2. `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` — no new error beyond the pre-existing
-   `app/api/scan-label/route.ts(16,27)`.
+   `app/api/scan-label/route.ts(20,27)` and `(22,32)`.
 3. `npx eslint -c eslint.ssr.config.mjs <touched files>` — exit 0.
 4. `cd mobile && npx tsc --noEmit` when `mobile/` changed.
 5. The PR's `Build check` is green. It runs only for PRs targeting `main`, on `opened`,
@@ -281,12 +282,13 @@ the same PR.
 
 ## 11. Current state (update this section when it changes)
 
-As of 2026-12-29:
+As of 2026-12-30:
 
 - **Repository:** `github.com/SoundsLikeJonny/FitTrk`, branch `main` at `ebb4427`. No tags except
   the APK `build-*` releases.
-- **Tests:** `npx vitest run` passes 41 files / 697 tests. `npx tsc --noEmit` shows only the
-  pre-existing `app/api/scan-label/route.ts(16,27)` error. `cd mobile && npx tsc --noEmit` is clean.
+- **Tests:** `npx vitest run` passes 44 files / 740 tests. `npx tsc --noEmit` shows only the
+  pre-existing `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors.
+  `cd mobile && npx tsc --noEmit` is clean.
 - **Plan:** `TASKS.md` holds 20 tasks, all `done`, 0 `todo`. Specs are in `.agents/specs/T1.md` to
   `T19.md`, plus `T13b.md`. `PLAN.md` holds the phased plan.
 - **Co-op wave shipped:** partnership invite/accept/permission, co-op meal twin (`coopGroupId`),
@@ -308,7 +310,7 @@ As of 2026-12-29:
 ## 12. Conventions
 
 - Import via the `@/*` alias (`@/lib/db`, `@/components/ui/button`). Server components by default; add `'use client'` only for hooks/browser APIs.
-- Route handlers begin with `export const dynamic = 'force-dynamic'` **before** the imports, then `const session = await auth()` and a `401` when `!session?.user?.id`. Every Prisma query is scoped to `session.user.id`, including updates/deletes by id and ids passed in request bodies; use the helpers in `lib/ownership.ts`. Shared starter foods/exercises (`userId: null`) are usable by everyone but read-only (403 on edit/delete).
+- Route handlers begin with `export const dynamic = 'force-dynamic'` **before** the imports, then `const session = await auth()` and a `401` when `!session?.user?.id`. Every Prisma query is scoped to `session.user.id`, including updates/deletes by id and ids passed in request bodies; use the helpers in `lib/ownership.ts`. Shared starter foods/exercises (`userId: null`) are usable and writable by any signed-in user; a private row keeps the owner and partner guard.
 - Next 16 dynamic params are async: `{ params }: { params: Promise<{ id: string }> }` and `const { id } = await params`.
 - Web pages fetch with plain `fetch('/api/...')` inside `useEffect`/handlers — no react-query/SWR on web. Mobile uses the generated react-query hooks through `customFetch`.
 - Style with design tokens (`bg-card`, `text-muted-foreground`, `border-border`); never hardcode colors. Fonts: `font-sans` (DM Sans), `font-display` (Plus Jakarta Sans), `font-mono` (JetBrains Mono). See `STYLE_GUIDE.md`.

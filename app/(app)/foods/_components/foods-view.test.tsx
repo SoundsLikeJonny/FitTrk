@@ -49,6 +49,7 @@ function stubFetch(partnershipBody: unknown) {
     if (url === '/api/partner') return ok({ partnership: partnershipBody })
     if (url === '/api/foods') {
       return ok([
+        food(),
         food({ id: 'f2', name: 'My Oats', isCustom: true, userId: 'u1', owner: 'mine' }),
         food({ id: 'f3', name: "Wife's Pancakes", isCustom: true, userId: 'u2', owner: 'partner' }),
       ])
@@ -64,6 +65,7 @@ function stubFetchWithFailingPartnership() {
     if (url === '/api/partner') throw new TypeError('Failed to fetch')
     if (url === '/api/foods') {
       return ok([
+        food(),
         food({ id: 'f2', name: 'My Oats', isCustom: true, userId: 'u1', owner: 'mine' }),
         food({ id: 'f3', name: "Wife's Pancakes", isCustom: true, userId: 'u2', owner: 'partner' }),
       ])
@@ -88,8 +90,8 @@ describe('FoodsView — owner badges', () => {
 
     expect(await screen.findByText("Wife's Pancakes")).toBeInTheDocument()
     expect(screen.getByText('Partner')).toBeInTheDocument()
-    expect(screen.getAllByTitle('Edit')).toHaveLength(1)
-    expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+    expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
   })
 
   it('keeps both controls on the caller own row', async () => {
@@ -97,8 +99,17 @@ describe('FoodsView — owner badges', () => {
 
     expect(await screen.findByText('My Oats')).toBeInTheDocument()
     expect(screen.getByText('Custom')).toBeInTheDocument()
-    expect(screen.getAllByTitle('Edit')).toHaveLength(1)
-    expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+    expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
+  })
+
+  it('badges a starter row as Database and shows both controls', async () => {
+    render(<FoodsView />)
+
+    expect(await screen.findByText('Greek Yogurt')).toBeInTheDocument()
+    expect(screen.getByText('Database')).toBeInTheDocument()
+    expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
   })
 })
 
@@ -109,8 +120,8 @@ describe('FoodsView — partner rows are editable when the flag permits', () => 
     render(<FoodsView />)
 
     expect(await screen.findByText("Wife's Pancakes")).toBeInTheDocument()
-    await waitFor(() => expect(screen.getAllByTitle('Edit')).toHaveLength(2))
-    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
+    await waitFor(() => expect(screen.getAllByTitle('Edit')).toHaveLength(3))
+    expect(screen.getAllByTitle('Delete')).toHaveLength(3)
   })
 
   it('hides both on the partner row when the flag is false', async () => {
@@ -122,8 +133,8 @@ describe('FoodsView — partner rows are editable when the flag permits', () => 
     await waitFor(() =>
       expect(container.querySelector('[data-partnership-loaded="true"]')).not.toBeNull()
     )
-    expect(screen.getAllByTitle('Edit')).toHaveLength(1)
-    expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+    expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
   })
 
   it('hides both on the partner row when there is no partnership', async () => {
@@ -135,8 +146,8 @@ describe('FoodsView — partner rows are editable when the flag permits', () => 
     await waitFor(() =>
       expect(container.querySelector('[data-partnership-loaded="true"]')).not.toBeNull()
     )
-    expect(screen.getAllByTitle('Edit')).toHaveLength(1)
-    expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+    expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+    expect(screen.getAllByTitle('Delete')).toHaveLength(2)
   })
 })
 
@@ -157,8 +168,8 @@ describe('FoodsView — a failing partnership request stays fail-closed', () => 
       await new Promise(resolve => setTimeout(resolve, 0))
 
       expect(unhandled).toHaveLength(0)
-      expect(screen.getAllByTitle('Edit')).toHaveLength(1)
-      expect(screen.getAllByTitle('Delete')).toHaveLength(1)
+      expect(screen.getAllByTitle('Edit')).toHaveLength(2)
+      expect(screen.getAllByTitle('Delete')).toHaveLength(2)
     } finally {
       process.off('unhandledRejection', onUnhandled)
     }
