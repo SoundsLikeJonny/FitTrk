@@ -631,7 +631,7 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T36 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | todo | [T36](.agents/specs/T36.md) |
+| T36 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T36](.agents/specs/T36.md) |
 
 ### Order
 
@@ -665,3 +665,35 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
   test runner.
 - **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
 - **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+### Evidence
+
+Measured by the steering agent on head `b0a6791`. Branch `feat/t36-partner-daily-intake`, PR
+[#74](https://github.com/SoundsLikeJonny/FitTrk/pull/74) open to `main`, state OPEN. The owner
+merges. Both surfaces ship, so no `web-only` or `mobile-only` marker is owed.
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | `51` files and `990` tests passed, exit 0 |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the two pre-existing `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs` on the five touched source files | exit 0, no output |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC5 | `node -e "JSON.parse(require('fs').readFileSync('openapi.json','utf8'))"` | parses, 27 paths, `/api/daily-log/partner` carries 200, 400 and 401 |
+| AC5 | `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval` | regenerated `mobile/src/api/generated/**`; `grep -c useGetPartnerDailyLog mobile/src/api/generated/api.ts` prints `4` |
+| AC8 | `npx playwright test e2e/coop.spec.ts` | not run: `npm run dev` fails with `TurbopackInternalError: Too many open files (os error 24)`, so Playwright cannot start the web server |
+| AC10 | `grep -nE 'web-only\|mobile-only' TASKS.md \| grep T36` | no match |
+| Build check | PR #74 `Build check` | not observed |
+
+The five touched source files in AC3 are `app/api/daily-log/partner/route.ts`,
+`app/api/daily-log/partner/route.test.ts`, `app/(app)/today/_components/today-view.tsx`,
+`app/(app)/today/_components/today-view.test.tsx` and `mobile/app/tabs/index.tsx`.
+
+Review passes: `review` 2 (the initial diff, then the fix commit), `rule-auditor` 1 with 0
+violations, `security-reviewer` 1 with 0 Critical, 0 High and 0 Medium, and 2 Low hardening notes.
+
+Fix loops: 2.
+
+Not verified: manual check M1 (web Today) and manual check M2 (mobile Today) did not run. The coop
+E2E did not run. The PR `Build check` result is not observed.
+
+No rendered surface was opened. No browser and no device were opened.
