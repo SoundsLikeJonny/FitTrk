@@ -113,6 +113,7 @@ export default function WorkoutDetailScreen() {
         keyExtractor={(item) => item?.id ?? Math.random().toString()}
         renderItem={renderExercise}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>No exercises in this workout</Text>

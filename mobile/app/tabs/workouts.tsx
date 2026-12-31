@@ -115,6 +115,7 @@ export default function WorkoutsScreen() {
         keyExtractor={(item) => item?.id ?? Math.random().toString()}
         renderItem={renderWorkout}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
         }

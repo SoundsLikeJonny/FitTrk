@@ -18,6 +18,12 @@ const sessionViewSource = readFileSync(
 
 const fetchMock = vi.fn()
 
+// jsdom does not implement scrollIntoView (spec section 7), so the suite installs its own and
+// removes it again after each test.
+const scrollIntoView = vi.fn()
+// The descriptor is saved before the stub lands, so afterEach can put the prototype back.
+let scrollIntoViewDescriptor: PropertyDescriptor | undefined
+
 function makeSession(overrides: Record<string, unknown> = {}) {
   return {
     id: 's1',
@@ -106,12 +112,20 @@ beforeEach(() => {
   serverSession = makeSession()
   fetchMock.mockImplementation(dispatcher())
   vi.stubGlobal('fetch', fetchMock)
+  scrollIntoView.mockReset()
+  scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+  Element.prototype.scrollIntoView = scrollIntoView
 })
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  if (scrollIntoViewDescriptor) {
+    Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoViewDescriptor)
+  } else {
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  }
 })
 
 describe('SessionView — poll cadence', () => {
@@ -402,5 +416,40 @@ describe('SessionView — source', () => {
     const stateNames = Array.from(sessionViewSource.matchAll(/const \[(\w+)[,\]]/g)).map((m) => m[1])
     expect(stateNames.length).toBeGreaterThan(0)
     expect(stateNames.filter((name) => /weight|reps|activeExercise/i.test(name))).toEqual([])
+  })
+})
+
+describe('SessionView — keyboard occlusion', () => {
+  it('caps the exercise picker with a dvh height, not a vh height', async () => {
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Exercise/ }))
+    await flush()
+
+    const panel = document.querySelector('.fixed.inset-0')?.firstElementChild
+    if (!(panel instanceof HTMLElement)) throw new Error('no exercise-picker panel')
+
+    expect(panel.className).toContain('max-h-[80dvh]')
+    expect(panel.className).not.toMatch(/max-h-\[\d+vh\]/)
+    expect(sessionViewSource).not.toContain('80vh')
+  })
+
+  it('scrolls the exercise list to the top when the search field takes focus', async () => {
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Exercise/ }))
+    await flush()
+
+    const input = screen.getByPlaceholderText('Search exercises...')
+    const list = document.querySelector('.fixed.inset-0 .overflow-y-auto')
+    if (!(list instanceof HTMLElement)) throw new Error('no exercise list')
+    // The field sits in the picker header, outside the list, so the list must scroll, not the field.
+    Object.defineProperty(list, 'scrollTop', { value: 400, writable: true, configurable: true })
+
+    fireEvent.focus(input)
+
+    expect(list.scrollTop).toBe(0)
   })
 })
