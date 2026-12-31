@@ -336,7 +336,7 @@ pre-existing `FormData.get` errors on `app/api/scan-label/route.ts`, unchanged f
 and on `mobile/app/tabs/index.tsx` it reports the one pre-existing
 `ssr/no-impure-values-in-render` error at the `new Date()` in `todayStr`, unchanged from `main`.
 AC9 to AC13 are not verified: no rendered surface was opened, so the owner must run the six manual
-steps in spec section 8.
+steps in spec section 8. PR https://github.com/SoundsLikeJonny/FitTrk/pull/48.
 
 Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/45. Branch: `fix/t28-mobile-macro-target-wrap`.
 Acceptance: `npx vitest run` green with the new test, `cd mobile && npx tsc --noEmit` clean,
