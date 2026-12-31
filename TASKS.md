@@ -1000,7 +1000,7 @@ merges.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T43 | Partner-only co-op meal on both surfaces: `POST /api/daily-log` reads `coopFor` and, when `coop === true` and `coopFor === 'partner'`, writes one `FoodEntry` into the accepted partner's `DailyLog` and no row for the caller, answering `409 { error: 'No accepted partner' }` when no partner exists; `app/(app)/today/_components/today-view.tsx` and `mobile/app/food-picker.tsx` replace the `Switch` with a three-way `Just me` / `Both` / `<partnerName> only` radio control, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T5, T6, T21 | todo | [T43](.agents/specs/T43.md) |
+| T43 | Partner-only co-op meal on both surfaces: `POST /api/daily-log` reads `coopFor` and, when `coop === true` and `coopFor === 'partner'`, writes one `FoodEntry` into the accepted partner's `DailyLog` and no row for the caller, answering `409 { error: 'No accepted partner' }` when no partner exists; `app/(app)/today/_components/today-view.tsx` and `mobile/app/food-picker.tsx` replace the `Switch` with a three-way `Just me` / `Both` / `<partnerName> only` radio control, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T5, T6, T21 | done | [T43](.agents/specs/T43.md) |
 
 Gates, run on `feat/t43-partner-only-meal` at the final commit:
 
@@ -1043,3 +1043,6 @@ lives in the partner's `DailyLog`, and `PUT` and `DELETE /api/daily-log/[id]` sc
 `{ dailyLog: { userId: session.user.id } }`, so the caller has no handle on it. The partner owns the
 row and removes it. A caller-side undo needs a cross-user write path and a `createdById` column, and
 it is a separate task (D6).
+
+PR: [#75](https://github.com/SoundsLikeJonny/FitTrk/pull/75) to `main`, commit `229fa9c`. Acceptance
+command `npx vitest run`, 56 files / 1199 tests passed. The owner merges.
