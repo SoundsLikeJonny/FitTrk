@@ -718,23 +718,23 @@ reach a device until a new APK ships.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T43 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T43](.agents/specs/T43.md) |
+| T44 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T44](.agents/specs/T44.md) |
 
 ### Order
 
-- **One wave, one task.** `T43` has no parallel peer. It depends on `T2`, `T5` and `T18`, and all
+- **One wave, one task.** `T44` has no parallel peer. It depends on `T2`, `T5` and `T18`, and all
   three are `done`.
-- **Serial inside the task.** `spec` writes `.agents/specs/T43.md`, `tdd` implements, then
+- **Serial inside the task.** `spec` writes `.agents/specs/T44.md`, `tdd` implements, then
   `testing`, `review`, `rule-auditor` and `security-reviewer` run in one wave. A blocking finding
   starts a new `tdd` pass, capped at 5 iterations.
 - **Branch** `feat/t36-partner-daily-intake`, PR to `main`. The owner merges. No push to `main`.
 
 ### Build steps carried by this row
 
-- **Schema.** `T43` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+- **Schema.** `T44` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
   `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
   `vercel.json`.
-- **`openapi.json`.** `T43` adds the `/api/daily-log/partner` path. It carries
+- **`openapi.json`.** `T44` adds the `/api/daily-log/partner` path. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
   `mobile/src/api/generated/**` is written by orval and never hand-edited.
 - **`mobile/src/api/generated/API_REFERENCE.md` is deleted by orval.** `mobile/orval.config.ts` sets
@@ -768,7 +768,7 @@ merges. Both surfaces ship, so no `web-only` or `mobile-only` marker is owed.
 | AC5 | `node -e "JSON.parse(require('fs').readFileSync('openapi.json','utf8'))"` | parses, 27 paths, `/api/daily-log/partner` carries 200, 400 and 401 |
 | AC5 | `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval` | regenerated `mobile/src/api/generated/**`; `grep -c useGetPartnerDailyLog mobile/src/api/generated/api.ts` prints `4` |
 | AC8 | `npx playwright test e2e/coop.spec.ts` | not run: `npm run dev` fails with `TurbopackInternalError: Too many open files (os error 24)`, so Playwright cannot start the web server |
-| AC10 | `grep -nE 'web-only\|mobile-only' TASKS.md \| grep -v AC10 \| grep T43` | no match |
+| AC10 | `grep -nE 'web-only\|mobile-only' TASKS.md \| grep -v AC10 \| grep T44` | no match |
 | Build check | PR #74 `Build check` | skipped, not pending: `web-ci.yml` sets `paths-ignore: mobile/**` on `pull_request`, and this diff touches `mobile/app/tabs/index.tsx` and `mobile/src/api/generated/**`, so GitHub ran no workflow. `gh run list --branch feat/t36-partner-daily-intake` is empty. The only checks are Vercel `pass` and Vercel Preview Comments `pass` |
 
 The five touched source files in AC3 are `app/api/daily-log/partner/route.ts`,

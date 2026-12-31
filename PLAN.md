@@ -702,7 +702,7 @@ change. Both columns already exist. Rejected: a new native dependency. `react-na
 Jon wants a read-only view of his partner's daily intake on the Today page. `GET
 /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day.
 Both Today surfaces gain a `Mine | Partner` toggle. The toggle switches the macro totals and the
-entry list. Rule 17 makes the two surfaces one deliverable, so one task, `T43`, covers both. Scope
+entry list. Rule 17 makes the two surfaces one deliverable, so one task, `T44`, covers both. Scope
 is confirmed, and this run does not re-open it.
 
 ### 2. Current state
