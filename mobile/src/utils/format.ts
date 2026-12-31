@@ -21,3 +21,12 @@ export function roundNum(n?: number | null, digits = 0): string {
   if (n == null || isNaN(n)) return '0';
   return n.toFixed(digits);
 }
+
+// The macro column gives this line about 85dp, which is roughly 11 characters of 12pt mono, so the
+// minimum goes on its own line instead of wrapping mid-token. Kept free of react-native imports so
+// a node-environment test can load it.
+export function formatMacroTarget(target: number, min: number): string {
+  const t = Number.isFinite(target) ? Math.round(target) : 0;
+  const m = Number.isFinite(min) && min > 0 ? Math.round(min) : 0;
+  return m > 0 ? `/ ${t}g\nmin ${m}g` : `/ ${t}g`;
+}

@@ -320,3 +320,25 @@ Evidence: `npx vitest run` gives `Test Files 43 passed (43)` and `Tests 719 pass
 `npx eslint -c eslint.ssr.config.mjs` on the three touched files exits 0; `openapi.json` parses.
 PR https://github.com/SoundsLikeJonny/FitTrk/pull/41, `Build check` pass. AC4 to AC8 are not
 verified: no browser check ran, so the owner must run the five manual steps in spec section 7.
+
+## Run 20261230-issue-45-macro-target-wrap
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T28 | Mobile macro target line: the `/ 165g (min 116g)` line in `mobile/app/tabs/index.tsx` stops wrapping mid-token on a 360dp slab phone, through a pure formatter added to `mobile/src/utils/format.ts` and a root vitest test `lib/format.mobile.test.ts` that pins it — `mobile-only`, the web `MacroBar` renders one line with the width for it and issue #45 carries the `Platform: Mobile Only` label | - | done | [T28](.agents/specs/T28.md) |
+
+Evidence: `npx vitest run lib/format.mobile.test.ts` gives `Test Files 1 passed (1)` and
+`Tests 14 passed (14)`; the full `npx vitest run` gives `Test Files 45 passed (45)` and
+`Tests 742 passed (742)` against a measured baseline of 44 files / 728 tests on this checkout;
+`cd mobile && npx tsc --noEmit` exits 0 with no output; `npx tsc --noEmit` shows only the two
+pre-existing `FormData.get` errors on `app/api/scan-label/route.ts`, unchanged from `main`;
+`npx eslint -c eslint.ssr.config.mjs lib/format.mobile.test.ts mobile/src/utils/format.ts` exits 0,
+and on `mobile/app/tabs/index.tsx` it reports the one pre-existing
+`ssr/no-impure-values-in-render` error at the `new Date()` in `todayStr`, unchanged from `main`.
+AC9 to AC13 are not verified: no rendered surface was opened, so the owner must run the six manual
+steps in spec section 8.
+
+Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/45. Branch: `fix/t28-mobile-macro-target-wrap`.
+Acceptance: `npx vitest run` green with the new test, `cd mobile && npx tsc --noEmit` clean,
+`npx tsc --noEmit` shows only the pre-existing `scan-label` error, SSR eslint exit 0 on the touched
+files, a PR open to `main`, and a comment on issue #45 with the evidence and the PR link.
