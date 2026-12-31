@@ -772,6 +772,7 @@ Issue: none. Follow-up from `T37` and PR #66.
 | --- | --- | --- | --- | --- |
 | T38 | Add the `413`, `415` and `429` responses to `openapi.json` for `POST /api/scan-label` and regenerate the mobile client, because the contract lists only `200`, `400`, `401` and `500` (`openapi.json:2282`) while the route now returns `413` for a body over 8 MB or a part over 8 MB, `415` for a part type outside JPEG, PNG, WebP, HEIC and HEIF, and `429` with `Retry-After` for a user over 30 scans in a 60-minute window (`app/api/scan-label/route.ts`) — `web-only`, no screen or control changes; the contract and the generated client carry no user-visible state | T37 | done | `.agents/specs/T38.md` |
 | T39 | Stop `npx orval` from deleting the tracked `mobile/src/api/generated/API_REFERENCE.md`, because `clean: true` (`mobile/orval.config.ts:13`) wipes the output directory on every run and orval does not regenerate that file | - | todo | - |
+| T41 | Dependabot alert 139: root `package.json` gains `overrides.mysql2` pinned to `3.27.0` so `prisma@7.10.1` stops resolving `mysql2@3.24.4` (GHSA-f763-mv98-7rv9, high), `package-lock.json` is regenerated, and `prisma` / `@prisma/client` stay at 7.10.1 — `web-only`, the root npm tree is the only tree that carries `mysql2`; `mobile/` uses committed Yarn 4 and `yarn npm audit` reports no vulnerability there | - | done | [T41](.agents/specs/T41.md) |
 
 ### Order
 
@@ -780,6 +781,25 @@ Issue: none. Follow-up from `T37` and PR #66.
 - **Branch** `docs/t38-contract`, PR to `main`. The owner merges.
 - **Serial inside the task.** `spec` writes the spec, `tdd` edits the contract and regenerates the
   client, then `review` and `rule-auditor` run in the same wave.
+
+### Order (T41)
+
+- **One wave, one task.** `T41` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T41.md`, `tdd` implements, then `testing`
+  and `review` run in the same wave. A blocking finding starts a new `tdd` pass, capped at 5
+  iterations.
+- **Branch** `fix/dependabot-139-mysql2`, PR to `main`. The owner merges. No push to `main`.
+- **Schema.** `T41` does not change `prisma/schema.prisma`. It runs `npx prisma generate` and
+  `npx prisma validate` only. It never runs `prisma db push`.
+- **`openapi.json`.** `T41` does not change it. It does not run `npx orval`.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Acceptance command.** `npm ls mysql2` shows `3.27.0` as an override, `npx prisma validate`
+  exits 0, and `npx vitest run` gives 55 files / 1126 tests passing.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified. The owner has approved that identity.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
 
 ### Build steps carried by this row
 
@@ -876,26 +896,55 @@ Review passes, per rule 16 (260 changed lines, over the 200-line threshold):
 
 PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commits `1ca8290` and `c1a58d9`. The owner merges. Issue 69 stays open until the owner asks to close it.
 
-## Run 20261231-011801-t41-partner-remove-cancel
+### Evidence
+
+`T41` is `done` on branch `fix/dependabot-139-mysql2`, PR
+[#71](https://github.com/SoundsLikeJonny/FitTrk/pull/71) open to `main`. The owner merges.
+
+- **Acceptance command.** `npm ls mysql2` exited 0 and printed `mysql2@3.27.0 overridden` under
+  `prisma@7.10.1`. `npx prisma validate` exited 0 and printed
+  `The schema at prisma/schema.prisma is valid`. `npx vitest run` exited 0 and printed
+  `Test Files 55 passed (55)` and `Tests 1126 passed (1126)` on merge commit `a488a13`. The
+  count is 55 files / 1126 tests, not the 955 that AGENTS.md section 11 records. T32, T37 and T38
+  added test files after that section was written, so the baseline is stale. Measured on merge
+  commit `a488a13`.
+- **Other gates.** `npx prisma generate` exited 0 and printed `Generated Prisma Client (v7.10.1)`.
+  `npm audit --json` reported 15 vulnerabilities with `mysql2` absent, down from 16.
+  `git diff --stat origin/main...HEAD` printed 4 files, 416 insertions and 19 deletions: the two
+  manifest files plus `TASKS.md` and `.agents/specs/T41.md`.
+- **Types.** `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` printed only the two pre-existing
+  `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors.
+- **Lint.** `npx eslint -c eslint.ssr.config.mjs .` printed `0 errors, 6 warnings` with exit 0. No
+  `.ts` or `.tsx` file changed, so no per-file lint target exists.
+- **Review passes.** `review` pass 1 found 0 Critical, 0 High and 3 Low. `security-reviewer` found
+  0 Critical, 0 High, 0 Medium and 2 Low, and recorded the change safe to ship. `rule-auditor`
+  found 1 violation, rule 17 / section 2.2, because `TASKS.md` was unstaged at `f178a29`. This close
+  commit stages `TASKS.md` and closes that violation.
+- **Fix loops.** None. No blocking finding existed, so no `tdd` fix pass ran.
+- **Not verified.** No browser and no device were opened, so no surface was opened. The E2E suite
+  did not run. No root `yarn install` ran, so the `resolutions` gap stays open. No Prisma Studio run
+  against a MySQL database, so the `prisma@7.10.1` / `mysql2@3.27.0` pair stays untested upstream.
+
+## Run 20261231-011801-t42-partner-remove-cancel
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T41 | Remove an accepted partner and cancel a pending outgoing invite on both surfaces: a new `POST /api/partner/remove` route deletes the `Partnership` row through a new `deletePartnership` helper in `lib/ownership.ts`, `app/(app)/settings/_components/partner-section.tsx` gains a Remove control in the accepted branch at `:188-197` and a Cancel control in the outgoing pending branch at `:242-251`, `mobile/app/tabs/settings.tsx` gains both controls at `:571-580` and `:632-641`, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | - | done | [T41](.agents/specs/T41.md) |
+| T42 | Remove an accepted partner and cancel a pending outgoing invite on both surfaces: a new `POST /api/partner/remove` route deletes the `Partnership` row through a new `deletePartnership` helper in `lib/ownership.ts`, `app/(app)/settings/_components/partner-section.tsx` gains a Remove control in the accepted branch at `:188-197` and a Cancel control in the outgoing pending branch at `:242-251`, `mobile/app/tabs/settings.tsx` gains both controls at `:571-580` and `:632-641`, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | - | done | [T42](.agents/specs/T42.md) |
 
 ### Order
 
-- **One wave, one task.** `T41` has no dependency and no parallel peer. It runs alone.
-- **Serial inside the task.** `spec` writes `.agents/specs/T41.md`. Then `tdd` adds the route, the
+- **One wave, one task.** `T42` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T42.md`. Then `tdd` adds the route, the
   helper and both surfaces. Then `testing` and `review` run in the same wave. A blocking finding
   starts a new `tdd` pass. The cap is 5 iterations.
-- **Branch** `feat/t41-partner-remove-cancel`, PR to `main`. The owner merges. Do not push to
+- **Branch** `feat/t42-partner-remove-cancel`, PR to `main`. The owner merges. Do not push to
   `main`.
 
 ### Build steps carried by this row
 
-- **No schema change.** `T41` does not touch `prisma/schema.prisma`. It does not run
+- **No schema change.** `T42` does not touch `prisma/schema.prisma`. It does not run
   `prisma generate` and does not run `prisma db push`.
-- **`openapi.json`.** `T41` adds the `/api/partner/remove` path. It carries
+- **`openapi.json`.** `T42` adds the `/api/partner/remove` path. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
   Then it runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md`. The `clean: true` flag
   at `mobile/orval.config.ts:13` deletes that tracked file. `mobile/src/api/generated/**` is
@@ -908,7 +957,7 @@ PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commits 
   `npx eslint -c eslint.ssr.config.mjs` on the touched files.
 - **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the manual check, because `mobile/`
   has no test runner. Open Settings, remove the partner, and make sure the invite form returns.
-- **One task per branch and PR.** `T41` opens one PR and stops. It does not push to `main`.
+- **One task per branch and PR.** `T42` opens one PR and stops. It does not push to `main`.
 
 ### Evidence
 
