@@ -71,6 +71,33 @@ const settings = {
 
 const foods = [dailyLog.entries[0].food]
 
+const suggested = [
+  {
+    id: 'f1',
+    name: 'Chicken',
+    amountG: 100,
+    cal: 165,
+    fatG: 3.6,
+    carbG: 0,
+    proteinG: 31,
+    typicalG: 150,
+    presets: null,
+    owner: 'starter',
+  },
+  {
+    id: 'f3',
+    name: 'Greek Yogurt',
+    amountG: 170,
+    cal: 100,
+    fatG: 0,
+    carbG: 6,
+    proteinG: 17,
+    typicalG: 170,
+    presets: null,
+    owner: 'mine',
+  },
+]
+
 const accepted = {
   partnerId: 'u2',
   partnerName: 'Wife',
@@ -80,7 +107,11 @@ const accepted = {
   partnerCanWriteMyLibrary: true,
 }
 
-function dispatcher(partnership: unknown, log: typeof dailyLog = dailyLog) {
+function dispatcher(
+  partnership: unknown,
+  log: typeof dailyLog = dailyLog,
+  suggestedFoods: unknown = [],
+) {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     if (url.startsWith('/api/daily-log')) {
@@ -89,6 +120,7 @@ function dispatcher(partnership: unknown, log: typeof dailyLog = dailyLog) {
       if (init?.method === 'POST') return jsonResponse(log.entries[0])
       return jsonResponse(log)
     }
+    if (url.startsWith('/api/foods/suggested')) return jsonResponse(suggestedFoods)
     if (url === '/api/settings') return jsonResponse(settings)
     if (url === '/api/foods') return jsonResponse(foods)
     if (url === '/api/partner') return jsonResponse({ partnership })
@@ -554,5 +586,226 @@ describe('TodayView — source', () => {
     expect(helper).toContain('setCoop(false)')
     // one definition plus four close controls: backdrop, header X, back chevron, list X
     expect(todayViewSource.match(/closeAddSheet/g) ?? []).toHaveLength(5)
+  })
+})
+
+function mockSuggested(list: unknown) {
+  fetchMock.mockImplementation(dispatcher(null, dailyLog, list))
+}
+
+describe('TodayView — suggested foods fetch', () => {
+  it('requests the suggested foods in the same batch as the daily log', async () => {
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+
+    const urls = fetchMock.mock.calls.map(([input]) => String(input))
+    expect(urls).toContain('/api/foods/suggested?limit=6')
+    expect(urls.indexOf('/api/foods/suggested?limit=6')).toBe(urls.indexOf('/api/foods') + 1)
+  })
+})
+
+function suggestedRow() {
+  return document.querySelector('[data-testid="suggested-row"]')
+}
+
+function entryList() {
+  return document.querySelector('[data-testid="entry-list"]')
+}
+
+describe('TodayView — suggested row placement', () => {
+  it('sits after the macro card and before the entry list', async () => {
+    mockSuggested(suggested)
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    const row = suggestedRow()
+    const list = entryList()
+    if (!(row instanceof HTMLElement)) throw new Error('no suggested row')
+    if (!(list instanceof HTMLElement)) throw new Error('no entry list')
+
+    const macroCard = barRow('Calories')
+    expect(macroCard.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+function chips() {
+  const row = suggestedRow()
+  if (!(row instanceof HTMLElement)) throw new Error('no suggested row')
+  return within(row).getAllByRole('button')
+}
+
+describe('TodayView — suggested chips', () => {
+  it('shows each food name and its typical calories', async () => {
+    mockSuggested(suggested)
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    const labels = chips().map((chip) => chip.textContent)
+
+    // Chicken: 165 cal per 100 g at a 150 g typical serving -> 247.5 -> 248.
+    expect(labels[0]).toContain('Chicken')
+    expect(labels[0]).toContain('248 cal')
+    // Greek Yogurt: 100 cal per 170 g at a 170 g typical serving -> 100.
+    expect(labels[1]).toContain('Greek Yogurt')
+    expect(labels[1]).toContain('100 cal')
+  })
+})
+
+describe('TodayView — suggested chip tap', () => {
+  it('logs one typical serving through POST /api/daily-log', async () => {
+    mockSuggested(suggested)
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    fireEvent.click(chips()[0])
+
+    await waitFor(() => expect(postBody()).toBeTruthy())
+    const body = postBody()
+    expect(body.foodId).toBe('f1')
+    expect(body.multiplier).toBe(1)
+    expect(body.amountG).toBe(150)
+    expect(body.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+})
+
+describe('TodayView — suggested empty state', () => {
+  it('renders no suggested row for an empty list', async () => {
+    mockSuggested([])
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(suggestedRow()).toBeNull()
+  })
+})
+
+function mockSuggestedRejects() {
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).startsWith('/api/foods/suggested')) throw new Error('network down')
+    return dispatcher(null)(input, init)
+  })
+}
+
+describe('TodayView — suggested fetch failure', () => {
+  it('renders no row and keeps the page when the suggested fetch rejects', async () => {
+    mockSuggestedRejects()
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(suggestedRow()).toBeNull()
+    expect(entryList()).not.toBeNull()
+  })
+
+  it('renders no row when the suggested body is not an array', async () => {
+    mockSuggested({ error: 'Unauthorized' })
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(suggestedRow()).toBeNull()
+    expect(entryList()).not.toBeNull()
+  })
+
+  it('clears the row when a later suggested fetch answers non-ok', async () => {
+    let suggestedCalls = 0
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('/api/foods/suggested')) {
+        suggestedCalls += 1
+        if (suggestedCalls > 1) {
+          return { ok: false, status: 500, json: async () => ({ error: 'Server error' }) }
+        }
+        return jsonResponse(suggested)
+      }
+      return dispatcher(null)(input, init)
+    })
+
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(suggestedRow()).not.toBeNull()
+
+    fireEvent.click(nextDayButton())
+
+    await waitFor(() => expect(suggestedRow()).toBeNull())
+    expect(entryList()).not.toBeNull()
+  })
+
+  it('clears the row and keeps the page when a later suggested body is not JSON', async () => {
+    let suggestedCalls = 0
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('/api/foods/suggested')) {
+        suggestedCalls += 1
+        if (suggestedCalls > 1) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => {
+              throw new SyntaxError('Unexpected token < in JSON at position 0')
+            },
+          }
+        }
+        return jsonResponse(suggested)
+      }
+      return dispatcher(null)(input, init)
+    })
+
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(suggestedRow()).not.toBeNull()
+
+    fireEvent.click(nextDayButton())
+
+    await waitFor(() => expect(suggestedRow()).toBeNull())
+    expect(entryList()).not.toBeNull()
+  })
+  it('clears the row and keeps the page when a later daily-log body is not JSON', async () => {
+    let logCalls = 0
+    let suggestedCalls = 0
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('/api/daily-log')) {
+        logCalls += 1
+        if (logCalls > 1) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => {
+              throw new SyntaxError('Unexpected token < in JSON at position 0')
+            },
+          }
+        }
+      }
+      if (String(input).startsWith('/api/foods/suggested')) {
+        suggestedCalls += 1
+        // The new day ranks nothing, so the row must go. A parse that throws before setSuggested
+        // runs would leave the previous day's list on screen.
+        if (suggestedCalls > 1) return jsonResponse([])
+      }
+      return dispatcher(null, dailyLog, suggested)(input, init)
+    })
+
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(suggestedRow()).not.toBeNull()
+
+    fireEvent.click(nextDayButton())
+
+    await waitFor(() => expect(suggestedRow()).toBeNull())
+    expect(entryList()).not.toBeNull()
+  })
+})
+
+describe('TodayView — suggested row tokens', () => {
+  it('builds the suggested row from design tokens only', async () => {
+    mockSuggested(suggested)
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    const row = suggestedRow()
+    if (!(row instanceof HTMLElement)) throw new Error('no suggested row')
+
+    expect(row.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    expect(row.innerHTML).not.toMatch(/rgba?\(/i)
   })
 })

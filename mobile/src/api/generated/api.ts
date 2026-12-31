@@ -44,6 +44,7 @@ import type {
   InvitePartnerBody,
   ListFoodsParams,
   ListSessionsParams,
+  ListSuggestedFoodsParams,
   ListWeightLogsParams,
   MobileLogin200,
   MobileLogin400,
@@ -264,6 +265,114 @@ export const useCreateFood = <TError = ErrorType<Error>,
       > => {
       return useMutation(getCreateFoodMutationOptions(options), queryClient);
     }
+
+export const getListSuggestedFoodsUrl = (params?: ListSuggestedFoodsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/foods/suggested?${stringifiedParams}` : `/api/foods/suggested`
+}
+
+/**
+ * @summary Suggested foods for quick adds (ranked by use, starter fallback), max 12
+ */
+export const listSuggestedFoods = async (params?: ListSuggestedFoodsParams, options?: RequestInit): Promise<Food[]> => {
+
+  return customFetch<Food[]>(getListSuggestedFoodsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSuggestedFoodsQueryKey = (params?: ListSuggestedFoodsParams,) => {
+    return [
+    `/api/foods/suggested`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSuggestedFoodsQueryOptions = <TData = Awaited<ReturnType<typeof listSuggestedFoods>>, TError = ErrorType<Error>>(params?: ListSuggestedFoodsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSuggestedFoods>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSuggestedFoodsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSuggestedFoods>>> = ({ signal }) => listSuggestedFoods(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSuggestedFoods>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListSuggestedFoodsQueryResult = NonNullable<Awaited<ReturnType<typeof listSuggestedFoods>>>
+export type ListSuggestedFoodsQueryError = ErrorType<Error>
+
+
+export function useListSuggestedFoods<TData = Awaited<ReturnType<typeof listSuggestedFoods>>, TError = ErrorType<Error>>(
+ params: undefined |  ListSuggestedFoodsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSuggestedFoods>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSuggestedFoods>>,
+          TError,
+          Awaited<ReturnType<typeof listSuggestedFoods>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListSuggestedFoods<TData = Awaited<ReturnType<typeof listSuggestedFoods>>, TError = ErrorType<Error>>(
+ params?: ListSuggestedFoodsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSuggestedFoods>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSuggestedFoods>>,
+          TError,
+          Awaited<ReturnType<typeof listSuggestedFoods>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListSuggestedFoods<TData = Awaited<ReturnType<typeof listSuggestedFoods>>, TError = ErrorType<Error>>(
+ params?: ListSuggestedFoodsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSuggestedFoods>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Suggested foods for quick adds (ranked by use, starter fallback), max 12
+ */
+
+export function useListSuggestedFoods<TData = Awaited<ReturnType<typeof listSuggestedFoods>>, TError = ErrorType<Error>>(
+ params?: ListSuggestedFoodsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSuggestedFoods>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListSuggestedFoodsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 
 export const getUpdateFoodUrl = (id: string,) => {
 

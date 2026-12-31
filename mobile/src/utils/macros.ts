@@ -1,7 +1,7 @@
 // Target math mirrors lib/nutrition.ts (the source of truth). mobile/ cannot import from the
 // web app's lib/ across the package boundary without a build step, so the constants and the
 // formula are duplicated here verbatim. lib/nutrition.mobile-parity.test.ts fails if they drift.
-import type { FoodEntry, UserSettings } from '@/src/api/generated/schemas';
+import type { Food, FoodEntry, UserSettings } from '@/src/api/generated/schemas';
 
 export const SEXES = ['male', 'female'] as const;
 export type Sex = (typeof SEXES)[number];
@@ -40,6 +40,13 @@ export function calcEntryMacros(entry: FoodEntry): MacroTotals {
     carbs: Math.round((food?.carbG ?? 0) * scale),
     fat: Math.round((food?.fatG ?? 0) * scale),
   };
+}
+
+// Calories of one typical serving. The web copy is inline in the suggested chip at
+// app/(app)/today/_components/today-view.tsx, so lib/nutrition.mobile-parity.test.ts pins the two
+// together. A food with no amountG divides by one, not by zero.
+export function typicalServingCalories(food: Pick<Food, 'cal' | 'amountG' | 'typicalG'>): number {
+  return Math.round((food.cal / (food.amountG || 1)) * food.typicalG);
 }
 
 export function calcDayTotals(entries?: FoodEntry[]): MacroTotals {

@@ -29,6 +29,7 @@ export * from './invitePartner200';
 export * from './invitePartnerBody';
 export * from './listFoodsParams';
 export * from './listSessionsParams';
+export * from './listSuggestedFoodsParams';
 export * from './listWeightLogsParams';
 export * from './mobileLogin200';
 export * from './mobileLogin200User';

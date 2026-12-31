@@ -459,3 +459,110 @@ Rejected: a 409 on the starter-row guard instead of allowing the write. It keeps
 - The partner-row write rules. They stay as T4 shipped them.
 - A mobile test runner, a mobile CI job, or a new Playwright suite.
 - Reworking the pre-existing lint baseline or the `mobile/` type noise.
+
+## Run 20261230-issue-52-suggested-foods
+
+### 1. Request
+
+Issue #52 asks for suggested food items on Today, so a repeat meal takes one tap. Both surfaces
+must carry the feature. Five decisions are settled and this run does not reopen them. The data
+source is the caller's own `FoodEntry` frequency, with shared starter rows as the fallback. The
+count is 6, from an optional `limit` param clamped to 1 to 12. The web row sits above the entry
+list, and the mobile row sits in the `ListHeaderComponent`. A tap logs one typical serving at once
+through `POST /api/daily-log`. The transport is a new path `GET /api/foods/suggested`, not a query
+flag on `GET /api/foods`.
+
+### 2. Current state
+
+- `app/api/foods/route.ts:6` — `GET` lists foods through `usableBy(session.user.id, partnerId)`,
+  ordered by `name` then `id`, with `take: 500`. It holds no frequency and no ranking.
+  `app/api/foods/route.test.ts` sits beside it.
+- `app/api/daily-log/route.ts:39` — `POST` takes `date`, `foodId`, `multiplier`, `amountG`, `coop`
+  and `coopGroupId`. `multiplier` defaults to 1 and `amountG` defaults to `null`.
+- `prisma/schema.prisma:184-199` — `FoodEntry` holds `foodId`, `multiplier`, `amountG`, `order` and
+  `coopGroupId`, with `@@index([foodId])` at `:196`. No use count is stored.
+- `prisma/schema.prisma:164-182` — `Food` holds `typicalG` at `:172`, `isCustom` at `:173` and
+  `userId` at `:174`. A starter row is `userId: null` with `isCustom: false`.
+- `lib/ownership.ts:10` — `usableBy(userId, partnerId?)` returns the `OR` filter for starter rows,
+  the caller's rows and an accepted partner's rows. `:36` — `libraryOwner(row, userId)` returns the
+  `owner` field the list route adds.
+- `app/(app)/today/_components/today-view.tsx:33` — `fetchData` fetches `/api/daily-log`,
+  `/api/settings` and `/api/foods` in one `Promise.all`. `:60` — `addEntry` posts to
+  `/api/daily-log` with `foodId`, `multiplier`, `amountG` and an optional `coop`. `:70` —
+  `selectFood` seeds the weight input with `f.typicalG`. `:154-176` — the entry list.
+- `mobile/app/tabs/index.tsx:166` — the `FlatList`. `:174` — `ListHeaderComponent` holds the
+  summary card. `:9` — imports `useGetDailyLog`, `useDeleteFoodEntry` and `useGetSettings` from the
+  generated client. `:63` — `refetch` from `useGetDailyLog`.
+- `openapi.json:14` — the `/api/foods` path. `:366` — the `/api/daily-log` path.
+- `mobile/src/api/generated/**` is produced by orval from `openapi.json` and is system-managed.
+
+### 3. Approach
+
+One row, `T33`.
+
+**The route.** A new `app/api/foods/suggested/route.ts`. It starts with
+`export const dynamic = 'force-dynamic'` before the imports, then `auth()` and a 401. It reads
+`limit` from the query string, clamps it to 1 to 12, and defaults to 6. It ranks the caller's own
+entries with `prisma.foodEntry.groupBy` on `foodId`, filtered by `dailyLog: { userId }`, ordered by
+count descending then `foodId` ascending for a stable tie-break. It then reads those rows with
+`prisma.food.findMany` under `usableBy`, so a food the caller can no longer read drops out. It
+fills the remaining slots from `userId: null, isCustom: false` starter rows, ordered by `name` then
+`id`. The response is an array of `Food` plus `owner`, the same shape `GET /api/foods` returns.
+
+**The web surface.** `today-view.tsx` adds `/api/foods/suggested` to the `fetchData` `Promise.all`
+and holds the result in state. It renders a Suggested chip row above the entry list at `:154`. A
+chip shows the name, the typical grams and the calories. A tap calls the existing `addEntry` with
+`multiplier: 1` and `amountG: food.typicalG`.
+
+**The mobile surface.** `mobile/app/tabs/index.tsx` calls the regenerated
+`useGetSuggestedFoods` hook and renders the same chip row inside the existing `ListHeaderComponent`
+at `:174`, below the summary card. A tap calls `useCreateFoodEntry` with `multiplier: 1` and
+`amountG: food.typicalG`, then `refetch()`.
+
+**The contract.** `openapi.json` gains the `GET /api/foods/suggested` path with the `limit`
+parameter, the 200 array of `Food` and the 401. `T33` then runs
+`mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` and `cd mobile && npx orval`.
+
+Rejected: a `sort=frequent` flag on `GET /api/foods`. The settled decision names a new path, and a
+flag would mix two contracts on one 500-row list route.
+Rejected: a stored `useCount` column on `Food`. It needs a schema change and a write on every
+entry.
+Rejected: ranking the `GET /api/foods` payload on the client. That payload is capped at 500 rows
+and holds no frequency.
+Rejected: a new POST route for the tap. `POST /api/daily-log` already takes `foodId`, `multiplier`
+and `amountG`.
+
+### 4. Risks
+
+- **A ranked food can become unreadable.** A revoked partnership leaves old entries that name the
+  ex-partner's food. Mitigation: the `findMany` filters through `usableBy`, and the route fills the
+  free slots from the starter fallback.
+- **The ranking can be nondeterministic on a tie.** Mitigation: order by count descending, then
+  `foodId` ascending.
+- **`limit` can arrive malformed.** Mitigation: clamp to 1 to 12, default to 6, and treat a
+  non-numeric value as absent.
+- **One row covers two surfaces and the contract.** Mitigation: two commits on one branch, and a
+  `review` pass at the 200-line mark.
+- **`mobile/src/api/generated/**` is system-managed.** Mitigation: only orval writes it, and no
+  hand edit lands there.
+- **Ambiguity — the "typical serving" amount.** The request does not name the amount.
+  **Interpretation chosen:** `multiplier: 1` with `amountG: food.typicalG`, the same rule the web
+  `selectFood` uses at `today-view.tsx:70`.
+- **Ambiguity — the chip content.** The request does not name the fields. **Interpretation
+  chosen:** name, typical grams and calories, matching the picker row at `today-view.tsx:249`.
+- **Ambiguity — co-op on a suggestion tap.** The request does not name it. **Interpretation
+  chosen:** the tap logs an unshared entry, because the chip row carries no share toggle.
+- **Ambiguity — the issue body.** This plan was written from the task brief, and the body of issue
+  #52 was not read. The five settled decisions above come from the brief. If the issue body names a
+  different count or a different placement, only `T33` changes.
+
+### 5. Out of scope
+
+- Any change to `prisma/schema.prisma`. No row runs `prisma generate` or `prisma db push`.
+- Any change to `vercel.json`, `--accept-data-loss`, or the deploy command.
+- Any edit to the system-managed files listed in AGENTS.md.
+- A share toggle on the suggestion chip row.
+- A manual pin, hide or reorder control for a suggestion.
+- A change to the `GET /api/foods` contract or its 500-row cap.
+- A mobile test runner, a mobile CI job, or a new Playwright suite.
+- Reworking the pre-existing lint baseline or the `mobile/` type noise.

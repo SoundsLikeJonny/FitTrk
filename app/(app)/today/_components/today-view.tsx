@@ -16,6 +16,17 @@ interface Entry {
   id: string; foodId: string; multiplier: number; amountG: number | null; order: number; coopGroupId: string | null; food: FoodItem
 }
 
+// A 200 whose body is not JSON must not reject fetchData, or the rest of the load stops and a
+// stale list from an earlier date stays on screen.
+async function readJson(res: Response | null): Promise<unknown> {
+  if (!res?.ok) return null
+  try {
+    return await res.json()
+  } catch {
+    return null
+  }
+}
+
 export function TodayView() {
   const [date, setDate] = useState('')
 
@@ -25,6 +36,7 @@ export function TodayView() {
   const [log, setLog] = useState<{ id: string; entries: Entry[] } | null>(null)
   const [settings, setSettings] = useState<any>(null)
   const [foods, setFoods] = useState<FoodItem[]>([])
+  const [suggested, setSuggested] = useState<FoodItem[]>([])
   const [showAdd, setShowAdd] = useState(false)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -40,12 +52,19 @@ export function TodayView() {
   const fetchData = useCallback(async () => {
     if (!date) return
     setLoading(true)
-    const [logRes, settingsRes, foodsRes] = await Promise.all([
+    const [logRes, settingsRes, foodsRes, suggestedRes] = await Promise.all([
       fetch(`/api/daily-log?date=${date}`), fetch('/api/settings'), fetch('/api/foods'),
+      fetch('/api/foods/suggested?limit=6').catch(() => null),
     ])
-    if (logRes.ok) setLog(await logRes.json())
-    if (settingsRes.ok) setSettings(await settingsRes.json())
-    if (foodsRes.ok) setFoods(await foodsRes.json())
+    const logBody = await readJson(logRes)
+    const settingsBody = await readJson(settingsRes)
+    const foodsBody = await readJson(foodsRes)
+    const suggestedBody = await readJson(suggestedRes)
+    if (logBody) setLog(logBody as { id: string; entries: Entry[] })
+    if (settingsBody) setSettings(settingsBody)
+    if (Array.isArray(foodsBody)) setFoods(foodsBody as FoodItem[])
+    // A failed, non-ok or non-array read leaves no row, so a stale list from an earlier date cannot stay.
+    setSuggested(Array.isArray(suggestedBody) ? (suggestedBody as FoodItem[]) : [])
     setLoading(false)
   }, [date])
 
@@ -151,7 +170,17 @@ export function TodayView() {
           <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
         </div>
       )}
-      <div className="space-y-2 mb-4">
+      {suggested.length > 0 && (
+        <div data-testid="suggested-row" className="flex gap-2 overflow-x-auto mb-4">
+          {suggested.map(f => (
+            <button key={f.id} onClick={() => addEntry(f, 1, f.typicalG)} className="shrink-0 rounded-xl bg-card border border-border px-3 py-2 text-left hover:bg-accent">
+              <p className="text-sm font-medium truncate">{f.name}</p>
+              <p className="text-xs text-muted-foreground">{Math.round((f.cal / (f.amountG || 1)) * f.typicalG)} cal</p>
+            </button>
+          ))}
+        </div>
+      )}
+      <div data-testid="entry-list" className="space-y-2 mb-4">
         {entries.map(e => {
           const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? { amountG: 100, cal: 0, fatG: 0, carbG: 0, proteinG: 0, typicalG: 100 } })
           return (

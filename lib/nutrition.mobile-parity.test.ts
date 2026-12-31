@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   SEXES,
@@ -15,6 +17,7 @@ import {
   FALLBACK_TARGETS,
   calcEntryMacros,
   calcDayTotals,
+  typicalServingCalories,
 } from '../mobile/src/utils/macros'
 
 // Drift guard: mobile/ cannot import lib/nutrition.ts across the package boundary, so the target
@@ -319,5 +322,49 @@ describe('entry and day totals unchanged', () => {
         food: { ...ENTRY_FIXTURES[0].food, cal: undefined },
       }),
     ).toEqual({ cal: 0, protein: 37, carbs: 0, fat: 4 })
+  })
+})
+
+// The web copy of this formula is inline in the suggested chip at
+// app/(app)/today/_components/today-view.tsx. It cannot be imported across the package boundary,
+// so the mobile copy lives in mobile/src/utils/macros.ts and these tests pin the two together.
+const WEB_TYPICAL_CALORIES = 'Math.round((f.cal / (f.amountG || 1)) * f.typicalG)'
+
+const TYPICAL_FIXTURES = [
+  { name: 'Chicken', cal: 165, amountG: 100, typicalG: 150 },
+  { name: 'Greek Yogurt', cal: 100, amountG: 170, typicalG: 170 },
+  { name: 'Oats', cal: 380, amountG: 40, typicalG: 40 },
+  { name: 'Zero typical', cal: 250, amountG: 100, typicalG: 0 },
+]
+
+describe('typical serving calories parity', () => {
+  it('matches the web formula for every fixture', () => {
+    for (const food of TYPICAL_FIXTURES) {
+      const web = Math.round((food.cal / (food.amountG || 1)) * food.typicalG)
+      expect(typicalServingCalories(food)).toBe(web)
+    }
+  })
+
+  it('keeps the documented numbers', () => {
+    expect(typicalServingCalories(TYPICAL_FIXTURES[0])).toBe(248)
+    expect(typicalServingCalories(TYPICAL_FIXTURES[1])).toBe(100)
+    expect(typicalServingCalories(TYPICAL_FIXTURES[2])).toBe(380)
+    expect(typicalServingCalories(TYPICAL_FIXTURES[3])).toBe(0)
+  })
+
+  it('divides by one when the food has no amountG', () => {
+    // Same guard as the web copy: a food with no amountG divides by one, not by zero.
+    expect(typicalServingCalories({ cal: 380, amountG: 0, typicalG: 40 })).toBe(15200)
+  })
+
+  it('keeps the web copy of the formula in today-view.tsx', () => {
+    const source = readFileSync(
+      path.resolve(process.cwd(), 'app/(app)/today/_components/today-view.tsx'),
+      'utf8',
+    )
+    // Two web call sites carry the formula: the suggested chip and the picker row. A change to
+    // either one must reach the mobile helper, so the count is pinned, not a bare presence check.
+    const occurrences = source.split(WEB_TYPICAL_CALORIES).length - 1
+    expect(occurrences).toBe(2)
   })
 })

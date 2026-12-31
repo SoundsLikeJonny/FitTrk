@@ -485,3 +485,49 @@ files, a PR open to `main`, and a comment on issue #45 with the evidence and the
 - **Rendered surfaces.** Every row states that its surface was not visually verified unless someone
   opened it.
 - **One task per branch and PR.** No row pushes to `main`. Every row opens a PR and stops.
+
+## Run 20261230-issue-52-suggested-foods
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T33 | Suggested food items on Today for quick adds, on both surfaces: a new `GET /api/foods/suggested` route ranks the caller's own most-logged `FoodEntry` rows and falls back to shared starter foods, `app/(app)/today/_components/today-view.tsx` renders a Suggested chip row above the entry list, `mobile/app/tabs/index.tsx` renders the same row in the `ListHeaderComponent`, a tap logs one typical serving through the existing `POST /api/daily-log`, and `openapi.json` plus the regenerated client follow — both surfaces, one contract | - | todo | [T33](.agents/specs/T33.md) |
+
+### Order
+
+- **One wave, one task.** `T33` runs alone in one wave. It has no dependency and no parallel peer.
+- **Serial inside the task.** `spec` writes the spec, `tdd` implements, then `testing` and `review`
+  run in the same wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
+- **Branch** `feat/t33-suggested-foods`, PR to `main`. The owner merges.
+
+### Build steps carried by this row
+
+- **Schema.** `T33` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T33` adds the `GET /api/foods/suggested` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** The row prefixes npm commands with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts(20,27)` and `(22,32)`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner, so the mobile typical-serving calorie helper in `mobile/src/utils/macros.ts` is
+  pinned by `lib/nutrition.mobile-parity.test.ts` against the web formula, not by a mobile test.
+- **Rendered surfaces.** The row states that its surface was not visually verified unless someone
+  opened it.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+### Review passes
+
+Both passes ran read-only: neither pass changed a file. Every finding they raised is closed.
+
+- **Pass 1** — `app/api/foods/suggested/route.ts`, `app/api/foods/suggested/route.test.ts`,
+  `app/(app)/today/_components/today-view.tsx`, `app/(app)/today/_components/today-view.test.tsx`,
+  `mobile/app/tabs/index.tsx`, `openapi.json` — 3 Medium, 5 Low, 1 tool failure.
+- **Pass 2** — the same file set after the first fix pass — 2 Medium, 4 Low.
+
+### Evidence
+
+Filled at close. No row is `done` until the acceptance command ran and the PR is open.
