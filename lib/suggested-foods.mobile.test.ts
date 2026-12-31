@@ -209,13 +209,76 @@ describe('suggestedStyleBlocks guard', () => {
   })
 })
 
+/**
+ * The JSX attribute value of `prop={` in `source`, sliced out by brace depth. Every brace in the
+ * two list props is balanced, including the `${...}` holes in the template literals, so the depth
+ * count closes on the right brace.
+ */
+function jsxPropBlock(source: string, prop: string): string {
+  const marker = `${prop}={`
+  const start = source.indexOf(marker)
+  if (start === -1) return ''
+  const open = start + marker.length - 1
+  let depth = 0
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1
+    else if (source[i] === '}') {
+      depth -= 1
+      if (depth === 0) return source.slice(open, i + 1)
+    }
+  }
+  return ''
+}
+
+/**
+ * The `<FlatList ... />` element, from its opening tag to the `/>` that follows the last prop.
+ * The close is found after ListFooterComponent, because the `</>` that closes the footer fragment
+ * carries its own `/>` and would end the slice before the real close.
+ */
+function flatListBlock(source: string): string {
+  const start = source.indexOf('<FlatList')
+  if (start === -1) return ''
+  const empty = jsxPropBlock(source, 'ListEmptyComponent')
+  const emptyEnd = empty ? source.indexOf(empty) + empty.length : start
+  const footer = jsxPropBlock(source, 'ListFooterComponent')
+  const footerEnd = footer ? source.indexOf(footer) + footer.length : emptyEnd
+  const close = source.indexOf('/>', footerEnd)
+  if (close === -1) return ''
+  return source.slice(start, close + 2)
+}
+
+describe('jsxPropBlock guard', () => {
+  it('slices one prop and stops at its own closing brace', () => {
+    const source = [
+      '<FlatList',
+      '  ListHeaderComponent={',
+      '    <View style={{ width: `${pct}%` }} />',
+      '  }',
+      '  ListFooterComponent={<View testID="suggested-strip" />}',
+      '/>',
+    ].join('\n')
+
+    const header = jsxPropBlock(source, 'ListHeaderComponent')
+    const footer = jsxPropBlock(source, 'ListFooterComponent')
+
+    expect(header).toContain('width: `${pct}%`')
+    expect(header).not.toContain('ListFooterComponent')
+    expect(footer).toBe('{<View testID="suggested-strip" />}')
+  })
+
+  it('returns an empty string for a prop the source does not carry', () => {
+    expect(jsxPropBlock('<FlatList data={entries} />', 'ListFooterComponent')).toBe('')
+  })
+})
+
 describe('mobile Today screen source', () => {
   it('reads the suggested foods hook', () => {
     expect(todayScreen).toContain('useGetSuggestedFoods')
   })
 
-  it('renders the strip inside ListHeaderComponent', () => {
+  it('renders the summary card inside ListHeaderComponent', () => {
     expect(todayScreen).toContain('ListHeaderComponent')
+    expect(jsxPropBlock(todayScreen, 'ListHeaderComponent')).toContain('styles.summaryCard')
   })
 
   it('quick-adds with multiplier 1', () => {
@@ -255,6 +318,68 @@ describe('mobile Today screen source', () => {
 
     expect(lines.length).toBeGreaterThan(0)
     expect(lines.some(line => line.includes('Colors.dark'))).toBe(true)
+  })
+})
+
+describe('mobile Today screen suggested strip position', () => {
+  it('renders the strip inside ListFooterComponent', () => {
+    const footer = jsxPropBlock(todayScreen, 'ListFooterComponent')
+
+    expect(footer).toContain('styles.suggestedStrip')
+    expect(footer).toContain('suggestedFoods.length > 0')
+    expect(footer).toContain('testID="suggested-strip"')
+  })
+
+  it('keeps the strip out of ListHeaderComponent', () => {
+    const header = jsxPropBlock(todayScreen, 'ListHeaderComponent')
+
+    expect(header).toContain('styles.summaryCard')
+    expect(header).not.toContain('styles.suggestedStrip')
+    expect(header).not.toContain('Suggested')
+  })
+
+  it('places ListFooterComponent after ListEmptyComponent', () => {
+    const empty = todayScreen.indexOf('ListEmptyComponent={')
+    const footer = todayScreen.indexOf('ListFooterComponent={')
+
+    expect(empty).toBeGreaterThan(-1)
+    expect(footer).toBeGreaterThan(empty)
+  })
+
+  it('keeps the strip inside the FlatList element', () => {
+    const list = flatListBlock(todayScreen)
+
+    expect(list).toContain('ListFooterComponent=')
+    expect(list).toContain('ListEmptyComponent=')
+  })
+
+  it('slices the FlatList block past the close of ListFooterComponent', () => {
+    const list = flatListBlock(todayScreen)
+    const footer = jsxPropBlock(todayScreen, 'ListFooterComponent')
+    const footerEnd = todayScreen.indexOf(footer) + footer.length
+    const listEnd = todayScreen.indexOf(list) + list.length
+
+    expect(footer.length).toBeGreaterThan(0)
+    expect(listEnd, `listEnd ${listEnd} must be after footerEnd ${footerEnd}`).toBeGreaterThan(
+      footerEnd
+    )
+  })
+
+  it('keeps the chip role and label on each suggested chip', () => {
+    const footer = jsxPropBlock(todayScreen, 'ListFooterComponent')
+
+    expect(footer).toContain('accessibilityRole="button"')
+    expect(footer).toContain('accessibilityLabel={`Add ${food.name} to today`}')
+    expect(footer).toContain('onPress={() => quickAdd(food.id)}')
+  })
+
+  it('keeps the Add Food FAB outside the FlatList', () => {
+    const list = flatListBlock(todayScreen)
+    const listEnd = todayScreen.indexOf(list) + list.length
+    const fab = todayScreen.indexOf("router.push('/food-picker')")
+
+    expect(list.length).toBeGreaterThan(0)
+    expect(fab).toBeGreaterThan(listEnd)
   })
 })
 
