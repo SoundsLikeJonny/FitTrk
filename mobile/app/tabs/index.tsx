@@ -278,8 +278,28 @@ export default function TodayScreen() {
                 })}
               </View>
             </View>
+          </>
+        }
+        ListEmptyComponent={
+          logError ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyText}>Failed to load food log</Text>
+              <Pressable style={styles.retryButton} onPress={() => refetch()}>
+                <Text style={styles.retryText}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="restaurant-outline" size={48} color={Colors.dark.mutedForeground} />
+              <Text style={styles.emptyTitle}>No food logged today</Text>
+              <Text style={styles.emptyText}>Add your first meal</Text>
+            </View>
+          )
+        }
+        ListFooterComponent={
+          <>
             {suggestedFoods.length > 0 && (
-              <View style={styles.suggestedStrip}>
+              <View style={styles.suggestedStrip} testID="suggested-strip">
                 <Text style={styles.suggestedTitle}>Suggested</Text>
                 <ScrollView
                   horizontal
@@ -306,22 +326,6 @@ export default function TodayScreen() {
               </View>
             )}
           </>
-        }
-        ListEmptyComponent={
-          logError ? (
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>Failed to load food log</Text>
-              <Pressable style={styles.retryButton} onPress={() => refetch()}>
-                <Text style={styles.retryText}>Retry</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="restaurant-outline" size={48} color={Colors.dark.mutedForeground} />
-              <Text style={styles.emptyTitle}>No food logged today</Text>
-              <Text style={styles.emptyText}>Add your first meal</Text>
-            </View>
-          )
         }
       />
 
