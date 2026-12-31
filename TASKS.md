@@ -490,7 +490,7 @@ files, a PR open to `main`, and a comment on issue #45 with the evidence and the
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T33 | Suggested food items on Today for quick adds, on both surfaces: a new `GET /api/foods/suggested` route ranks the caller's own most-logged `FoodEntry` rows and falls back to shared starter foods, `app/(app)/today/_components/today-view.tsx` renders a Suggested chip row above the entry list, `mobile/app/tabs/index.tsx` renders the same row in the `ListHeaderComponent`, a tap logs one typical serving through the existing `POST /api/daily-log`, and `openapi.json` plus the regenerated client follow — both surfaces, one contract | - | todo | [T33](.agents/specs/T33.md) |
+| T33 | Suggested food items on Today for quick adds, on both surfaces: a new `GET /api/foods/suggested` route ranks the caller's own most-logged `FoodEntry` rows and falls back to shared starter foods, `app/(app)/today/_components/today-view.tsx` renders a Suggested chip row above the entry list, `mobile/app/tabs/index.tsx` renders the same row in the `ListHeaderComponent`, a tap logs one typical serving through the existing `POST /api/daily-log`, and `openapi.json` plus the regenerated client follow — both surfaces, one contract | - | done | [T33](.agents/specs/T33.md) |
 
 ### Order
 
@@ -531,3 +531,27 @@ Both passes ran read-only: neither pass changed a file. Every finding they raise
 ### Evidence
 
 Filled at close. No row is `done` until the acceptance command ran and the PR is open.
+
+- **Branch:** `feat/t33-suggested-foods`, based on `main` at `b51bf43`.
+- **PR:** [#58](https://github.com/SoundsLikeJonny/FitTrk/pull/58), to `main`. The owner merges.
+- **Head sha at close:** `e0d268c8cd7ac1530a286a62511d3a00ebade847`.
+- **Issue:** [#52](https://github.com/SoundsLikeJonny/FitTrk/issues/52).
+- **`npx vitest run app/api/foods/suggested/route.test.ts`** — exit 0, 1 file, 30 tests passed.
+- **`npx vitest run "app/(app)/today/_components/today-view.test.tsx"`** — exit 0, 1 file, 39 tests
+  passed.
+- **`npx vitest run`** — exit 0, 46 files, 799 tests passed.
+- **`npx tsc --noEmit 2>&1 | grep -v '^mobile/'`** — exit 1, only the two pre-existing
+  `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors. No new error.
+- **`cd mobile && npx tsc --noEmit`** — exit 0, no output.
+- **`npx eslint -c eslint.ssr.config.mjs` on the four web files** — exit 0, no output.
+- **`npx eslint -c eslint.ssr.config.mjs mobile/app/tabs/index.tsx mobile/src/utils/macros.ts`** —
+  exit 0, no output.
+- **Coverage on `app/api/foods/suggested/route.ts`** — 100% statements, 86.66% branch, 100%
+  functions, 100% lines. `app/(app)/today/_components/today-view.tsx` holds no coverage number,
+  because `vitest.config.mts` sets `coverage.include` to `lib/**`, `app/api/**` and `components/**`.
+- **Manual checks.** M1 ran and passed. M6 ran as a source read and passed. M2, M3, M4 and M5 did
+  not run. The spec defines no M7 and no M8.
+- **Rendered surfaces.** Neither surface was opened. No `npm run dev` ran and no `yarn start` ran.
+  Both surfaces stay visually unverified.
+- **Database.** No database ran. The route test mocks `@/lib/db` and asserts call arguments.
+- **Security review.** No security review ran for T33.
