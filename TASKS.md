@@ -995,3 +995,9 @@ non-atomic read-then-delete) was closed by the status-guarded `deleteMany`.
 
 PR: [#73](https://github.com/SoundsLikeJonny/FitTrk/pull/73) to `main`, commit `1128217`. The owner
 merges.
+
+## Run 20261231-135600-t43-partner-only-meal
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T43 | Partner-only co-op meal on both surfaces: `POST /api/daily-log` reads `coopFor` and, when `coop === true` and `coopFor === 'partner'`, writes one `FoodEntry` into the accepted partner's `DailyLog` and no row for the caller, answering `409 { error: 'No accepted partner' }` when no partner exists; `app/(app)/today/_components/today-view.tsx` and `mobile/app/food-picker.tsx` replace the `Switch` with a three-way `Just me` / `Both` / `<partnerName> only` radio control, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T5, T6, T21 | todo | [T43](.agents/specs/T43.md) |

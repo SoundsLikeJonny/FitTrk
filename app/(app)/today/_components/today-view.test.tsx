@@ -220,8 +220,18 @@ async function openAddSheet() {
   fireEvent.click(row)
 }
 
-function shareSwitch() {
-  return screen.getByRole('switch', { name: 'Share with partner' })
+function recipientGroup() {
+  return screen.getByRole('radiogroup', { name: 'Who is this for?' })
+}
+
+function recipientRadio(name: string) {
+  return within(recipientGroup()).getByRole('radio', { name })
+}
+
+function checkedRadios() {
+  return within(recipientGroup())
+    .getAllByRole('radio')
+    .filter((radio) => radio.getAttribute('aria-checked') === 'true')
 }
 
 function partnerCalls() {
@@ -318,23 +328,38 @@ describe('TodayView — other bars unchanged', () => {
   })
 })
 
-describe('TodayView — share toggle', () => {
-  it('renders one Share with partner switch for an accepted partnership', async () => {
+describe('TodayView — recipient control', () => {
+  it('renders one radiogroup with Just me, Both and Wife only for an accepted partnership', async () => {
     mockPartner(accepted)
     render(<TodayView />)
     await openAddSheet()
 
-    expect(screen.getAllByRole('switch', { name: 'Share with partner' })).toHaveLength(1)
+    const group = recipientGroup()
+    expect(within(group).getAllByRole('radio')).toHaveLength(3)
+    expect(within(group).getAllByRole('radio').map((radio) => radio.textContent)).toEqual([
+      'Just me',
+      'Both',
+      'Wife only',
+    ])
   })
 
-  it('names the switch explicitly with aria-labelledby', async () => {
+  it('falls back to Partner only when the partner name is null', async () => {
+    mockPartner({ ...accepted, partnerName: null })
+    render(<TodayView />)
+    await openAddSheet()
+
+    expect(recipientRadio('Partner only')).toBeInTheDocument()
+    expect(within(recipientGroup()).queryByRole('radio', { name: 'Wife only' })).toBeNull()
+  })
+
+  it('names the radiogroup explicitly with aria-labelledby', async () => {
     mockPartner(accepted)
     render(<TodayView />)
     await openAddSheet()
 
-    const sw = screen.getByRole('switch', { name: 'Share with partner' })
-    expect(sw).toHaveAttribute('aria-labelledby', 'coop-share-label')
-    expect(document.getElementById('coop-share-label')?.textContent).toBe('Share with partner')
+    const group = recipientGroup()
+    expect(group).toHaveAttribute('aria-labelledby', 'coop-recipient-label')
+    expect(document.getElementById('coop-recipient-label')?.textContent).toBe('Who is this for?')
   })
 
   it('sits after the Weight (g) input and before the nutrition preview', async () => {
@@ -347,38 +372,83 @@ describe('TodayView — share toggle', () => {
     expect(weight).toHaveValue(100)
     const preview = screen.getByText('cal').closest('.grid')
     if (!(preview instanceof HTMLElement)) throw new Error('no nutrition preview grid')
-    const sw = shareSwitch()
+    const group = recipientGroup()
 
-    expect(weight.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(sw.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(weight.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(group.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('is unchecked on first render', async () => {
+  it('starts on Just me and sends no coop key and no coopFor key', async () => {
     mockPartner(accepted)
     render(<TodayView />)
     await openAddSheet()
 
-    expect(shareSwitch()).not.toBeChecked()
+    expect(recipientRadio('Just me')).toBeChecked()
+    expect(recipientRadio('Both')).not.toBeChecked()
+    expect(recipientRadio('Wife only')).not.toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
+
+    await waitFor(() => expect(postBody()).toBeTruthy())
+    expect('coop' in postBody()).toBe(false)
+    expect('coopFor' in postBody()).toBe(false)
   })
 
-  it('returns to unchecked after the sheet is closed and reopened', async () => {
+  it('marks exactly one radio as checked', async () => {
     mockPartner(accepted)
     render(<TodayView />)
     await openAddSheet()
 
-    const sw = shareSwitch()
-    fireEvent.click(sw)
-    expect(sw).toBeChecked()
+    expect(checkedRadios()).toHaveLength(1)
+    expect(checkedRadios()[0].textContent).toBe('Just me')
 
-    const backdrop = sw.closest('.fixed')
+    fireEvent.click(recipientRadio('Both'))
+
+    expect(checkedRadios()).toHaveLength(1)
+    expect(checkedRadios()[0].textContent).toBe('Both')
+  })
+
+  it('sends coop true and no coopFor key on Both', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    fireEvent.click(recipientRadio('Both'))
+    fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
+
+    await waitFor(() => expect(postBody().coop).toBe(true))
+    expect('coopFor' in postBody()).toBe(false)
+  })
+
+  it('sends coop true and coopFor partner on Wife only', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    fireEvent.click(recipientRadio('Wife only'))
+    fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
+
+    await waitFor(() => expect(postBody().coop).toBe(true))
+    expect(postBody().coopFor).toBe('partner')
+  })
+
+  it('returns to Just me after the sheet is closed and reopened', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    fireEvent.click(recipientRadio('Both'))
+    expect(recipientRadio('Both')).toBeChecked()
+
+    const backdrop = recipientGroup().closest('.fixed')
     if (!(backdrop instanceof HTMLElement)) throw new Error('no sheet backdrop')
     fireEvent.click(backdrop)
 
     await openAddSheet()
-    expect(shareSwitch()).not.toBeChecked()
+    expect(recipientRadio('Just me')).toBeChecked()
   })
 
-  it('resets the toggle when the sheet is closed by any of its close controls', async () => {
+  it('resets the recipient when the sheet is closed by any of its close controls', async () => {
     mockPartner(accepted)
     render(<TodayView />)
 
@@ -397,45 +467,59 @@ describe('TodayView — share toggle', () => {
 
     for (const [name, close] of closePaths) {
       await openAddSheet()
-      fireEvent.click(shareSwitch())
-      expect(shareSwitch(), name).toBeChecked()
+      fireEvent.click(recipientRadio('Wife only'))
+      expect(recipientRadio('Wife only'), name).toBeChecked()
 
       close()
-      await waitFor(() => expect(screen.queryByRole('switch'), name).toBeNull())
+      await waitFor(() => expect(screen.queryByRole('radiogroup'), name).toBeNull())
 
       await openAddSheet()
-      expect(shareSwitch(), name).not.toBeChecked()
+      expect(recipientRadio('Just me'), name).toBeChecked()
 
       fireEvent.click(addSheet())
-      await waitFor(() => expect(screen.queryByRole('switch'), name).toBeNull())
+      await waitFor(() => expect(screen.queryByRole('radiogroup'), name).toBeNull())
     }
   })
 
-  it('renders no switch without a partnership', async () => {
+  it('resets the recipient to Just me after a successful add', async () => {
+    mockPartner(accepted)
+    render(<TodayView />)
+    await openAddSheet()
+
+    fireEvent.click(recipientRadio('Wife only'))
+    fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Add to Log/ })).toBeNull())
+
+    await openAddSheet()
+    expect(recipientRadio('Just me')).toBeChecked()
+  })
+
+  it('renders no radiogroup without a partnership', async () => {
     mockPartner(null)
     render(<TodayView />)
     await openAddSheet()
 
-    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 
-  it('renders no switch while the partnership is pending', async () => {
+  it('renders no radiogroup while the partnership is pending', async () => {
     mockPartner({ ...accepted, status: 'pending' })
     render(<TodayView />)
     await openAddSheet()
 
-    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 
-  it('renders no switch when the partnership is declined', async () => {
+  it('renders no radiogroup when the partnership is declined', async () => {
     mockPartner({ ...accepted, status: 'declined' })
     render(<TodayView />)
     await openAddSheet()
 
-    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 
-  it('renders no switch and no crash when the partner fetch rejects', async () => {
+  it('renders no radiogroup and no crash when the partner fetch rejects', async () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.startsWith('/api/daily-log')) return jsonResponse(dailyLog)
@@ -448,11 +532,11 @@ describe('TodayView — share toggle', () => {
     render(<TodayView />)
     await openAddSheet()
 
-    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
     expect(screen.getByRole('button', { name: /Add to Log/ })).toBeInTheDocument()
   })
 
-  it('renders no switch in edit mode', async () => {
+  it('renders no radiogroup in edit mode', async () => {
     mockPartner(accepted)
     render(<TodayView />)
 
@@ -460,7 +544,7 @@ describe('TodayView — share toggle', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Edit/ }))
 
     expect(screen.getByText('Save Changes')).toBeInTheDocument()
-    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 
   it('reads the partnership exactly once per mount', async () => {
@@ -500,12 +584,12 @@ describe('TodayView — share toggle', () => {
 })
 
 describe('TodayView — coop request shape', () => {
-  it('sends coop: true when the toggle is on', async () => {
+  it('sends coop: true when Both is selected', async () => {
     mockPartner(accepted)
     render(<TodayView />)
     await openAddSheet()
 
-    fireEvent.click(shareSwitch())
+    fireEvent.click(recipientRadio('Both'))
     fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
 
     await waitFor(() => expect(postBody().coop).toBe(true))
@@ -541,7 +625,7 @@ describe('TodayView — coop request shape', () => {
     render(<TodayView />)
     await openAddSheet()
 
-    fireEvent.click(shareSwitch())
+    fireEvent.click(recipientRadio('Both'))
     fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
     await waitFor(() => expect(postBody()).toBeTruthy())
 
@@ -598,7 +682,7 @@ describe('TodayView — no-partner degrade', () => {
     render(<TodayView />)
     await openAddSheet()
 
-    fireEvent.click(shareSwitch())
+    fireEvent.click(recipientRadio('Both'))
     fireEvent.click(screen.getByRole('button', { name: /Add to Log/ }))
 
     await waitFor(() => expect(postBody().coop).toBe(true))
@@ -819,13 +903,19 @@ describe('TodayView — source', () => {
     expect(todayViewSource).not.toContain('window.')
     expect(todayViewSource).not.toContain('localStorage')
     expect(todayViewSource).toContain('useState<PartnerState | null>(null)')
-    expect(todayViewSource).toContain('const [coop, setCoop] = useState(false)')
+    expect(todayViewSource).toContain("const [recipient, setRecipient] = useState<Recipient>('me')")
   })
 
-  it('resets the coop toggle inside the shared close helper', () => {
+  it('imports no Switch and renders no switch role', () => {
+    expect(todayViewSource).not.toContain("from '@/components/ui/switch'")
+    expect(todayViewSource).not.toContain('<Switch')
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('resets the recipient inside the shared close helper', () => {
     const helper = todayViewSource.match(/const closeAddSheet = \(\) => \{[\s\S]*?\n  \}/)?.[0] ?? ''
     expect(helper).toContain('setShowAdd(false)')
-    expect(helper).toContain('setCoop(false)')
+    expect(helper).toContain("setRecipient('me')")
     // one definition plus four close controls: backdrop, header X, back chevron, list X
     expect(todayViewSource.match(/closeAddSheet/g) ?? []).toHaveLength(5)
   })

@@ -3,7 +3,6 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { CoopBadge } from '@/components/coop-badge'
-import { Switch } from '@/components/ui/switch'
 import { calcEntryNutrition, calcTargets } from '@/lib/nutrition'
 import type { LibraryOwner } from '@/lib/library-owner'
 import type { PartnerState } from '@/lib/partner'
@@ -20,6 +19,19 @@ interface SuggestedFood extends FoodItem {
 interface Entry {
   id: string; foodId: string; multiplier: number; amountG: number | null; order: number; coopGroupId: string | null; food: FoodItem
 }
+
+type Recipient = 'me' | 'both' | 'partner'
+
+// A switch cannot express three states, so the recipient is a radio group. `me` omits the coop key
+// entirely, which is the shape the route already treats as a single-user entry.
+const recipientOptions = (partnerName: string | null) => [
+  { value: 'me' as const, label: 'Just me' },
+  { value: 'both' as const, label: 'Both' },
+  { value: 'partner' as const, label: partnerName ? `${partnerName} only` : 'Partner only' },
+]
+
+const recipientBody = (recipient: Recipient): { coop?: true; coopFor?: 'partner' } =>
+  recipient === 'me' ? {} : recipient === 'both' ? { coop: true } : { coop: true, coopFor: 'partner' }
 
 export function TodayView() {
   const [date, setDate] = useState('')
@@ -40,7 +52,7 @@ export function TodayView() {
   const [editingEntry, setEditingEntry] = useState<Entry | null>(null)
   const [detailEntry, setDetailEntry] = useState<Entry | null>(null)
   const [partnership, setPartnership] = useState<PartnerState | null>(null)
-  const [coop, setCoop] = useState(false)
+  const [recipient, setRecipient] = useState<Recipient>('me')
   const searchListRef = useRef<HTMLDivElement>(null)
 
   const fetchData = useCallback(async () => {
@@ -69,35 +81,35 @@ export function TodayView() {
     return () => { active = false }
   }, [])
 
-  const addEntry = async (food: FoodItem, mult = 1, amountG?: number, coop = false) => {
+  const addEntry = async (food: FoodItem, mult = 1, amountG?: number, recipient: Recipient = 'me') => {
     const res = await fetch('/api/daily-log', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date, foodId: food.id, multiplier: mult, amountG: amountG ?? null, ...(coop ? { coop: true } : {}) }),
+      body: JSON.stringify({ date, foodId: food.id, multiplier: mult, amountG: amountG ?? null, ...recipientBody(recipient) }),
     })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
       toast.error(data?.error ?? 'Failed to add food')
       return
     }
-    setShowAdd(false); setSearch(''); setSelectedFood(null); setMultInput('1'); setWeightInput(''); setEditingEntry(null); setCoop(false); fetchData()
+    setShowAdd(false); setSearch(''); setSelectedFood(null); setMultInput('1'); setWeightInput(''); setEditingEntry(null); setRecipient('me'); fetchData()
   }
 
   const selectFood = (f: FoodItem) => {
     setSelectedFood(f)
     setMultInput('1')
     setWeightInput(String(f.typicalG))
-    setCoop(false)
+    setRecipient('me')
   }
 
   const closeAddSheet = () => {
-    setShowAdd(false); setSelectedFood(null); setEditingEntry(null); setCoop(false)
+    setShowAdd(false); setSelectedFood(null); setEditingEntry(null); setRecipient('me')
   }
 
   const confirmAdd = () => {
     if (!selectedFood) return
     const mult = parseFloat(multInput) || 1
     const weight = parseFloat(weightInput) || selectedFood.typicalG
-    addEntry(selectedFood, mult, weight, coop)
+    addEntry(selectedFood, mult, weight, recipient)
   }
 
   const startEdit = (entry: Entry) => {
@@ -264,9 +276,22 @@ export function TodayView() {
                   <p className="text-[10px] text-muted-foreground mt-1">Defaults to typical serving ({Math.round(selectedFood.typicalG)}g)</p>
                 </div>
                 {partnership?.status === 'accepted' && !editingEntry && (
-                  <div className="flex items-center justify-between gap-3">
-                    <label htmlFor="coop-share" id="coop-share-label" className="text-sm">Share with partner</label>
-                    <Switch id="coop-share" aria-labelledby="coop-share-label" checked={coop} onCheckedChange={setCoop} />
+                  <div role="radiogroup" aria-labelledby="coop-recipient-label" className="space-y-1.5">
+                    <p id="coop-recipient-label" className="text-xs text-muted-foreground">Who is this for?</p>
+                    <div className="flex gap-2">
+                      {recipientOptions(partnership.partnerName).map(option => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={recipient === option.value}
+                          onClick={() => setRecipient(option.value)}
+                          className={cn('flex-1 text-xs px-3 py-2 rounded-lg', recipient === option.value ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-primary/20 hover:text-primary')}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
                 {(() => {

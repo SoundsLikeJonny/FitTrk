@@ -235,3 +235,58 @@ test('E6: removing a partner clears both sides and hides the ex-partner foods', 
   await ctxA.close()
   await ctxB.close()
 })
+
+test('E7: a partner-only meal lands on the partner day and not on the caller day', async ({
+  browser,
+  request,
+}) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const food = await createFood(ctxA, `Partner Only ${a.email}`)
+
+  // The day comes from B's own Today read, so the assertion does not depend on the host time zone
+  // (rule 13): the page builds the date with localDateStr(), not a UTC slice.
+  const pageB = await ctxB.newPage()
+  const dayRequest = pageB.waitForRequest((req) => req.url().includes('/api/daily-log?date='))
+  await pageB.goto('/today')
+  const date = new URL((await dayRequest).url()).searchParams.get('date')
+  expect(date, 'B reads a dated day').toMatch(/^\d{4}-\d{2}-\d{2}$/)
+
+  const post = await ctxA.request.post('/api/daily-log', {
+    data: { foodId: food.id, coop: true, coopFor: 'partner', date },
+  })
+  expect(post.status(), `partner-only post: ${await post.text()}`).toBe(200)
+  const entry = await post.json()
+
+  const logA = await (await ctxA.request.get(`/api/daily-log?date=${date}`)).json()
+  expect(logA.entries.map((row: { foodId: string }) => row.foodId)).not.toContain(food.id)
+  expect(entry.dailyLogId, 'the row belongs to a day A does not own').not.toBe(logA.id)
+
+  const logB = await (await ctxB.request.get(`/api/daily-log?date=${date}`)).json()
+  const rows = logB.entries.filter((row: { foodId: string }) => row.foodId === food.id)
+  expect(rows, 'B holds exactly one partner-only row').toHaveLength(1)
+  expect(rows[0].coopGroupId, 'the row carries a coopGroupId').toBeTruthy()
+  expect(rows[0].dailyLogId, 'the row sits in the day the response named').toBe(entry.dailyLogId)
+
+  await pageB.reload()
+  await expect(pageB.getByText(food.name, { exact: true })).toBeVisible()
+  await expect(pageB.locator(BADGE)).toBeVisible()
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto('/today')
+  await expect(pageA.getByRole('button', { name: 'Add Food' })).toBeVisible()
+  await expect(pageA.getByText(food.name, { exact: true })).toHaveCount(0)
+
+  await ctxA.close()
+  await ctxB.close()
+})

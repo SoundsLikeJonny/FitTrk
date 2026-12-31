@@ -32,12 +32,50 @@ export async function POST(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const body = await request.json()
-  const { date, foodId, multiplier, amountG, coop, coopGroupId } = body ?? {}
+  const { date, foodId, multiplier, amountG, coop, coopGroupId, coopFor } = body ?? {}
   if (typeof foodId !== 'string' || !foodId) return NextResponse.json({ error: 'foodId required' }, { status: 400 })
   const partnerId = await acceptedPartnerId(session.user.id)
   const food = await prisma.food.findFirst({ where: { id: foodId, ...usableBy(session.user.id, partnerId) }, select: { id: true } })
   if (!food) return NextResponse.json({ error: 'Food not found' }, { status: 404 })
   const d = new Date((date ?? new Date().toISOString().slice(0, 10)) + 'T00:00:00.000Z')
+  const data = { foodId, multiplier: multiplier ?? 1, amountG: amountG ?? null }
+
+  const groupId = coop === true
+    ? (typeof coopGroupId === 'string' && coopGroupId ? coopGroupId : randomUUID())
+    : null
+  const partnerOnly = coop === true && coopFor === 'partner'
+
+  // The partner-only branch sits before the caller's upsert, so no caller day and no caller entry
+  // is written on that path. One row cannot half-commit, so it needs no transaction.
+  if (partnerOnly && groupId) {
+    if (!partnerId) return NextResponse.json({ error: 'No accepted partner' }, { status: 409 })
+    const partnerLog = await prisma.dailyLog.upsert({
+      where: { userId_date: { userId: partnerId, date: d } },
+      create: { userId: partnerId, date: d },
+      update: {},
+    })
+    const partnerCount = await prisma.foodEntry.count({ where: { dailyLogId: partnerLog.id } })
+    const existing = await prisma.foodEntry.findFirst({
+      where: { dailyLogId: partnerLog.id, coopGroupId: groupId },
+      include: { food: true },
+    })
+    if (existing) return NextResponse.json(existing)
+    try {
+      const entry = await prisma.foodEntry.create({
+        data: { dailyLogId: partnerLog.id, ...data, order: partnerCount, coopGroupId: groupId },
+        include: { food: true },
+      })
+      return NextResponse.json(entry)
+    } catch (err) {
+      if ((err as { code?: string })?.code !== 'P2002') throw err
+      const existing = await prisma.foodEntry.findFirst({
+        where: { dailyLogId: partnerLog.id, coopGroupId: groupId },
+        include: { food: true },
+      })
+      if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+      return NextResponse.json(existing)
+    }
+  }
 
   const log = await prisma.dailyLog.upsert({
     where: { userId_date: { userId: session.user.id, date: d } },
@@ -45,11 +83,6 @@ export async function POST(request: NextRequest) {
     update: {},
   })
   const count = await prisma.foodEntry.count({ where: { dailyLogId: log.id } })
-  const data = { foodId, multiplier: multiplier ?? 1, amountG: amountG ?? null }
-
-  const groupId = coop === true
-    ? (typeof coopGroupId === 'string' && coopGroupId ? coopGroupId : randomUUID())
-    : null
 
   if (!groupId || !partnerId) {
     const entry = await prisma.foodEntry.create({
