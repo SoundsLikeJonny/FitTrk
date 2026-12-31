@@ -28,9 +28,9 @@ const ENTRY_LIST = '[data-entry-list]'
 const COLD_ROUTE_TIMEOUT_MS = 30_000
 
 // The wait budget above is only real when the per-test timeout is larger. Playwright defaults to
-// 30 s per test, and E8 spends part of that budget on two sign-ups, two sign-ins, a partner link,
+// 30 s per test, and E9 spends part of that budget on two sign-ups, two sign-ins, a partner link,
 // an exercise create, a session start, a join and a set post before the first wait.
-const E8_TEST_TIMEOUT_MS = 90_000
+const E9_TEST_TIMEOUT_MS = 90_000
 
 test('E1: a partner invite is sent and accepted', async ({ browser, request }) => {
   const a = makeAccount('a')
@@ -77,7 +77,7 @@ test('E2: a co-op meal carries the shared badge on both accounts', async ({ brow
   // Partnership through the API: E1 already covers the invite UI, and this test is about the meal.
   await linkPartners(ctxA, ctxB, b.email)
 
-  const food = await createFood(ctxA, `Coop Meal ${Date.now()}`)
+  const food = await createFood(ctxA, `Partner Food ${b.email}`)
 
   const pageA = await ctxA.newPage()
   await pageA.goto('/today')
@@ -146,7 +146,7 @@ test('E4: a set written by one partner reaches the other within the poll window'
 
   await linkPartners(ctxA, ctxB, b.email)
 
-  const exerciseName = `Coop Press ${Date.now()}`
+  const exerciseName = `Partner Food ${b.email}`
   const exerciseRes = await ctxA.request.post('/api/exercises', {
     data: { name: exerciseName, bodyPart: 'Chest', category: 'Compound' },
   })
@@ -310,14 +310,53 @@ test('E7: a partner-only meal lands on the partner day and not on the caller day
   await ctxB.close()
 })
 
-// Spec T44 section 7.8 asks for this test as "E6". T42 shipped its partner-remove test under that
-// name first and T43 shipped the partner-only meal test as E7, so the panel test takes the next
-// free number rather than renaming a shipped test.
-test('E8: the partner panel shows the other account set and rest countdown', async ({
+test('E8: a meal logged by one partner is read-only under the other partner toggle', async ({
   browser,
   request,
 }) => {
-  test.setTimeout(E8_TEST_TIMEOUT_MS)
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const food = await createFood(ctxA, `Partner Food ${b.email}`)
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto('/today')
+  await pageA.getByRole('button', { name: 'Add Food' }).click()
+  await pageA.getByPlaceholder('Search foods...').fill(food.name)
+  await pageA.getByText(food.name, { exact: true }).click()
+  await pageA.getByRole('button', { name: 'Add to Log' }).click()
+  await expect(pageA.getByText(food.name)).toBeVisible()
+
+  const pageB = await ctxB.newPage()
+  await pageB.goto('/today')
+  await pageB.getByRole('button', { name: 'Partner', exact: true }).click()
+
+  await expect(pageB.getByText(food.name)).toBeVisible()
+  await expect(pageB.locator('[data-partner-totals]')).toBeVisible()
+  await expect(pageB.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+  await expect(pageB.getByRole('button', { name: /^Edit / })).toHaveCount(0)
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+// Spec T45 section 7.8 asks for this test as "E6". T42 shipped its partner-remove test under that
+// name first, T43 shipped the partner-only meal test as E7 and T44 shipped the partner-intake test
+// as E8, so the panel test takes the next free number rather than renaming a shipped test.
+test('E9: the partner panel shows the other account set and rest countdown', async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(E9_TEST_TIMEOUT_MS)
   const a = makeAccount('a')
   const b = makeAccount('b')
   const ctxA = await browser.newContext()

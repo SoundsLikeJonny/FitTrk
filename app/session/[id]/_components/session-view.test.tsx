@@ -1011,12 +1011,12 @@ describe('SessionView — co-op E2E wait budget', () => {
       (coopSpecSource.match(/const COLD_ROUTE_TIMEOUT_MS = ([\d_]+)/) ?? [])[1]?.replace(/_/g, ''),
     )
     const timeout = Number(
-      (coopSpecSource.match(/const E8_TEST_TIMEOUT_MS = ([\d_]+)/) ?? [])[1]?.replace(/_/g, ''),
+      (coopSpecSource.match(/const E9_TEST_TIMEOUT_MS = ([\d_]+)/) ?? [])[1]?.replace(/_/g, ''),
     )
 
     expect(budget, 'COLD_ROUTE_TIMEOUT_MS is declared in e2e/coop.spec.ts').toBeGreaterThan(0)
     // A wait budget equal to the per-test timeout can never be spent: the test times out first.
-    expect(timeout, 'E8_TEST_TIMEOUT_MS is declared in e2e/coop.spec.ts').toBeGreaterThan(budget)
-    expect(coopSpecSource).toContain('test.setTimeout(E8_TEST_TIMEOUT_MS)')
+    expect(timeout, 'E9_TEST_TIMEOUT_MS is declared in e2e/coop.spec.ts').toBeGreaterThan(budget)
+    expect(coopSpecSource).toContain('test.setTimeout(E9_TEST_TIMEOUT_MS)')
   })
 })
