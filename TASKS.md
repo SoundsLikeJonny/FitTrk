@@ -489,7 +489,16 @@ files, a PR open to `main`, and a comment on issue #45 with the evidence and the
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T29 | Mobile in-app update check: `mobile/src/utils/appUpdate.ts` picks the highest `build-<n>` release from `GET /repos/SoundsLikeJonny/FitTrk/releases`, compares it with the build number baked in at build time through `EXPO_PUBLIC_APP_BUILD`, and `mobile/app/tabs/settings.tsx` shows an update row that opens the APK asset URL in the browser — `mobile-only`, the web app deploys on merge and has no APK to update (AGENTS.md section 9) | - | todo | [T29](.agents/specs/T29.md) |
+| T29 | Mobile in-app update check: `mobile/src/utils/appUpdate.ts` picks the highest `build-<n>` release from `GET /repos/SoundsLikeJonny/FitTrk/releases`, compares it with the build number baked in at build time through `EXPO_PUBLIC_APP_BUILD`, and `mobile/app/tabs/settings.tsx` shows an update row that opens the APK asset URL in the browser — `mobile-only`, the web app deploys on merge and has no APK to update (AGENTS.md section 9) | - | done | [T29](.agents/specs/T29.md) |
+
+**Evidence.** PR [#55](https://github.com/SoundsLikeJonny/FitTrk/pull/55), branch
+`feat/t29-mobile-auto-update`, commit `9fac231`. Acceptance command run 2026-12-30:
+`npx vitest run lib/app-update.test.ts` 24 passed; `npx vitest run` 45 files / 752 tests passed;
+`npx tsc --noEmit 2>&1 | grep -v '^mobile/'` only the two pre-existing
+`app/api/scan-label/route.ts(20,27)` and `(22,32)` errors; `cd mobile && npx tsc --noEmit` exit 0;
+`npx eslint -c eslint.ssr.config.mjs mobile/src/utils/appUpdate.ts mobile/app/tabs/settings.tsx`
+exit 0. Manual checks M1 to M8 are **not** run: `mobile/` has no test runner and no device was
+attached, so no mobile screen state is verified.
 
 ### Order
 
