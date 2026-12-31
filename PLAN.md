@@ -371,3 +371,88 @@ the entry in place. Rejected: a second task for `amountG` in the add flow. It is
 - Any change to `vercel.json` or `--accept-data-loss`.
 - A mobile test runner or a mobile CI job.
 - The web edit control. It ships.
+
+## Run 20261230-issue-52-suggested-foods
+
+### 1. Request
+
+Issue #52 asks for "suggested" food items on the food page and the Today page, for quick adds of
+popular items. The label `Platform: Mobile And Web` makes the two surfaces one deliverable under
+rule 17. One task, `T31`, covers the route and the four screens. Scope is confirmed, and this run
+does not re-open it.
+
+### 2. Current state
+
+- `app/api/foods/route.ts:6-24` — the GET lists foods through `usableBy`, filters on `q`, orders by
+  name and takes 500 rows. It does not rank a food by use.
+- `app/api/daily-log/route.ts:30-49` — the POST writes one `FoodEntry` with `multiplier ?? 1` and
+  `amountG ?? null`. It sets `order` from a count of the day's entries. A quick add can reuse it
+  with multiplier 1.
+- `prisma/schema.prisma:184-199` — `FoodEntry` holds `dailyLogId`, `foodId`, `multiplier`,
+  `amountG`, `order` and `coopGroupId`. It carries `@@index([dailyLogId])` and
+  `@@index([foodId])`. `DailyLog` at `:201-211` carries `@@unique([userId, date])` and
+  `@@index([userId])`. A rank over the caller's entries in a date window needs no new column and
+  no new index.
+- `lib/ownership.ts:11-18` — `usableBy(userId, partnerId)` returns the starter rows, the caller's
+  rows and the accepted partner's rows. `libraryOwner` at `:31-34` names the owner of one row.
+- `app/(app)/today/_components/today-view.tsx` — `fetchData` at `:47-58` reads `/api/daily-log`,
+  `/api/settings` and `/api/foods`. `addEntry` at `:66-73` posts one entry. The "Add Food" button
+  sits at `:172`. No suggested strip exists.
+- `app/(app)/foods/_components/foods-view.tsx` — `fetchFoods` at `:52-55` reads `/api/foods`. The
+  list renders at `:146-171`. No add-to-log control exists, and the view holds no date state.
+- `mobile/app/tabs/index.tsx` — `useGetDailyLog({ date: dateStr })` at `:78`, `useGetSettings` at
+  `:79` and `useDeleteFoodEntry` at `:80`. The FAB at `:262-268` routes to `/food-picker`. The
+  screen does not import `useAddFoodEntry` and holds no suggested strip.
+- `mobile/app/tabs/foods.tsx` — `useListFoods({ q })` at `:52`, and the create, update and delete
+  hooks at `:53-55`. No add-to-log control exists, and the screen holds no date state.
+- `mobile/app/food-picker.tsx:52-57` — `useAddFoodEntry` sends `foodId`, `multiplier`, `date` and
+  `coop`. It sends no `amountG`.
+- `mobile/src/utils/macros.ts:29-45` — `calcEntryMacros` scales by `effectiveAmount / baseAmount`.
+- `openapi.json:14` holds `/api/foods`. `:193` holds `/api/foods/{id}` with PUT and DELETE only. No
+  `/api/foods/suggested` path exists. `mobile/src/api/generated/api.ts:152` exports `useListFoods`.
+
+### 3. Approach
+
+One route and four screens. `GET /api/foods/suggested` reads `days` and `limit` as query params.
+`days` defaults to 14 and clamps to 1..365. `limit` defaults to 6 and clamps to 1..20. The route
+groups the caller's `FoodEntry` rows by `foodId` over the window and orders the groups by count,
+highest first. It returns each food row with `owner` and `count`. Every query stays scoped to
+`session.user.id`. The route returns an empty array when the caller has no entry in the window, and
+the strip hides.
+
+Rejected: rank on the client from `GET /api/daily-log` history. It needs one request per day and it
+puts the ranking rule in two surfaces. Rejected: a `useCount` column on `Food`. It needs a schema
+change and a write on every entry. Rejected: rank the starter rows by global popularity. It reads
+other users' rows and breaks the scope rule.
+
+A quick add posts one entry with multiplier 1 through the existing `POST /api/daily-log`. The web
+Today page and the mobile Today screen use the date each screen already shows. The web Foods page
+and the mobile Foods screen use `localDateStr()` for today.
+
+### 4. Risks
+
+- **A caller can pass a large `days` or `limit`.** Mitigation: clamp both on the server to 1..365
+  and 1..20, and ship a test for each clamp.
+- **The strip can name a food the caller can no longer read.** A revoked partnership leaves the
+  entry behind. Mitigation: join the ranked ids through `usableBy` and drop a row that fails.
+- **`/api/foods/suggested` sits next to `/api/foods/[id]`.** The `[id]` route serves PUT and DELETE
+  only, so a wrong match returns 405. Mitigation: the App Router gives a static segment precedence
+  over a dynamic one; the spec records one request that confirms the route answers.
+- **Ambiguity — the date for a quick add from the Foods page.** The request does not name a date,
+  and neither Foods view holds one. **Interpretation chosen:** today from `localDateStr()`.
+- **Ambiguity — the multiplier for a quick add.** **Owner decision:** 1.
+- **Ambiguity — the ranking window and the result limit.** **Owner decision:** 14 days and 6 rows,
+  both clamped, both query params.
+- **`openapi.json` is hand-maintained.** Mitigation: the row carries the orval regeneration step,
+  and no one edits `mobile/src/api/generated/**` by hand.
+- **A unit test does not verify a screen.** Mitigation: the row records one manual check for each
+  surface and states that no surface was opened unless someone opened it.
+
+### 5. Out of scope
+
+- Any change to `prisma/schema.prisma`, `prisma generate`, `prisma db push` or
+  `--accept-data-loss`.
+- A per-user favorite flag, a manual pin or a reorder control.
+- A rank across the partnership. The window reads the caller's own entries only.
+- A hand edit to `mobile/src/api/generated/**`.
+- The `amountG` gap in `mobile/app/food-picker.tsx:52-57`. Recorded, not fixed.
