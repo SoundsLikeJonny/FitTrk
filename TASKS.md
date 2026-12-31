@@ -321,6 +321,57 @@ Evidence: `npx vitest run` gives `Test Files 43 passed (43)` and `Tests 719 pass
 PR https://github.com/SoundsLikeJonny/FitTrk/pull/41, `Build check` pass. AC4 to AC8 are not
 verified: no browser check ran, so the owner must run the five manual steps in spec section 7.
 
+## Run 20261230-173921-mobile-banner-tap
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/46, label `Platform: Mobile Only`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T29 | Mobile active-workout banner is tappable: the banner clears the status bar and the notch, so a tap on its top area opens `/session/<id>` — `mobile-only`, issue 46 carries the `Platform: Mobile Only` label and the web banner at `components/active-workout-banner.tsx:47` is already a clickable `<button>` | - | done | [T29](.agents/specs/T29.md) |
+
+## Order
+
+- **One wave, one task.** `T29` has no dependency. It touches
+  `mobile/src/components/ActiveWorkoutBanner.tsx` only.
+- **Serial inside the task.** `spec` writes the spec, `tdd` implements, then `testing` and `review`
+  run in the same wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
+- **Branch** `fix/t28-mobile-banner-tap`, PR to `main`. The owner merges.
+
+## Evidence
+
+Filled at close. No row is `done` until the acceptance command ran and the PR is open.
+
+T29 is `done`. PR https://github.com/SoundsLikeJonny/FitTrk/pull/49, commit `4862406`, branch
+`fix/t28-mobile-banner-tap`. The change is `mobile/src/components/ActiveWorkoutBanner.tsx` +3 / -1:
+`useSafeAreaInsets()` before the null return, and `paddingTop: insets.top + Spacing.sm` on the
+existing `Pressable`.
+
+Acceptance commands, run on the branch:
+
+- AC1 `cd mobile && npx tsc --noEmit` exits 0, no output.
+- AC2 `npx eslint -c eslint.ssr.config.mjs mobile/app/tabs/_layout.tsx mobile/src/components/ActiveWorkoutBanner.tsx`
+  exits 0, no output.
+- AC3 `npx vitest run` exits 0 with `Test Files 44 passed (44)` and `Tests 728 passed (728)`. The
+  recorded baseline of 43 / 719 was stale: `app/api/scan-label/route.test.ts` landed with T27. The
+  measured pre-change value on this branch was 44 / 728, and the post-change value is identical.
+- AC6 the row above records `mobile-only` with its reason.
+
+Not verified: AC4 and AC5 are manual device checks and were not run. No device or simulator is
+reachable from this environment. `mobile/` has no test runner, so no automated test covers this
+change; the gates prove the file compiles and the web suite does not regress, not that the banner
+renders or that a tap opens the session screen. The owner must run both checks on a device with a
+notch.
+
+Review pass 1 reported no Critical or High finding. Two Low doc findings were corrected in this
+branch: the Order line named `mobile/app/tabs/_layout.tsx`, which the task must not touch, and the
+spec Outcome sentence contradicted R1. The third Low finding is pre-existing and out of scope: each
+tab screen applies its own `insets.top` (`mobile/app/tabs/index.tsx:138`, `history.tsx:77`,
+`workouts.tsx:99`, `settings.tsx:256`, `foods.tsx:207`), so a gap of `insets.top` sits between the
+banner and the screen header. It is the same size on `main`. A follow-up task must remove it.
+
+`Build check` does not run for this PR: `.github/workflows/web-ci.yml` sets `paths-ignore:
+mobile/**` and the PR touches `mobile/`, `TASKS.md` and `.agents/specs/`. That is the path filter,
+not a failure.
 ## Run 20261230-issue-43-mobile-edit-food-entry
 
 | id | title | depends on | status | spec |
@@ -362,7 +413,7 @@ One task, no wave. `T28` has no dependency and no parallel peer. It runs alone.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T29 | Mobile macro target line: the `/ 165g (min 116g)` line in `mobile/app/tabs/index.tsx` stops wrapping mid-token on a 360dp slab phone, through a pure formatter added to `mobile/src/utils/format.ts` and a root vitest test `lib/format.mobile.test.ts` that pins it — `mobile-only`, the web `MacroBar` renders one line with the width for it and issue #45 carries the `Platform: Mobile Only` label | - | done | [T29](.agents/specs/T29.md) |
+| T30 | Mobile macro target line: the `/ 165g (min 116g)` line in `mobile/app/tabs/index.tsx` stops wrapping mid-token on a 360dp slab phone, through a pure formatter added to `mobile/src/utils/format.ts` and a root vitest test `lib/format.mobile.test.ts` that pins it — `mobile-only`, the web `MacroBar` renders one line with the width for it and issue #45 carries the `Platform: Mobile Only` label | - | done | [T30](.agents/specs/T30.md) |
 
 Evidence: `npx vitest run lib/format.mobile.test.ts` gives `Test Files 1 passed (1)` and
 `Tests 14 passed (14)`; the full `npx vitest run` gives `Test Files 45 passed (45)` and
@@ -385,8 +436,9 @@ eslint run reports exactly one error, the pre-existing `ssr/no-impure-values-in-
 `mobile/app/tabs/index.tsx:142:42`, so it exits 1. No rendered surface was opened for this fix
 either.
 
-Renumbered from `T28` to `T29` on merge: PR #47 landed `T28` on `main` first for the mobile food
-entry edit. This row keeps its own spec at `.agents/specs/T29.md`.
+Renumbered from `T28` to `T30` on merge: PR #47 landed `T28` on `main` for the mobile food entry
+edit, and PR #49 landed `T29` for the mobile active-workout banner tap. This row keeps its own spec
+at `.agents/specs/T30.md`.
 
 Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/45. Branch: `fix/t28-mobile-macro-target-wrap`.
 Acceptance: `npx vitest run` green with the new test, `cd mobile && npx tsc --noEmit` clean,
