@@ -32,6 +32,12 @@ const todayViewSource = readFileSync(
 
 const fetchMock = vi.fn()
 
+// jsdom does not implement scrollIntoView (spec section 7), so the suite installs its own and
+// removes it again after each test.
+const scrollIntoView = vi.fn()
+// The descriptor is saved before the stub lands, so afterEach can put the prototype back.
+let scrollIntoViewDescriptor: PropertyDescriptor | undefined
+
 function jsonResponse(body: unknown) {
   return { ok: true, status: 200, json: async () => body }
 }
@@ -167,10 +173,18 @@ beforeEach(() => {
   fetchMock.mockReset()
   fetchMock.mockImplementation(dispatcher(null))
   vi.stubGlobal('fetch', fetchMock)
+  scrollIntoView.mockReset()
+  scrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+  Element.prototype.scrollIntoView = scrollIntoView
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  if (scrollIntoViewDescriptor) {
+    Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoViewDescriptor)
+  } else {
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  }
 })
 
 function barRow(label: string) {
@@ -209,6 +223,13 @@ function partnerCalls() {
 function addSheet() {
   const el = document.querySelector('.fixed.inset-0')
   if (!(el instanceof HTMLElement)) throw new Error('no add-sheet backdrop')
+  return el
+}
+
+// The sheet's scroll container is the sibling below the search header, not the header itself.
+function searchList() {
+  const el = addSheet().querySelector('.overflow-y-auto')
+  if (!(el instanceof HTMLElement)) throw new Error('no search list')
   return el
 }
 
@@ -716,6 +737,39 @@ describe('TodayView — a failed quick-add is reported', () => {
     fireEvent.click(within(await waitFor(strip)).getByText('Greek Yogurt'))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to add food'))
+  })
+})
+
+describe('TodayView — keyboard occlusion', () => {
+  it('caps the add-food sheet with a dvh height, not a vh height', async () => {
+    render(<TodayView />)
+    fireEvent.click(await screen.findByRole('button', { name: /Add Food/ }))
+
+    const panel = addSheet().firstElementChild
+    if (!(panel instanceof HTMLElement)) throw new Error('no add-food panel')
+
+    expect(panel.className).toContain('max-h-[80dvh]')
+    expect(panel.className).not.toMatch(/max-h-\[\d+vh\]/)
+    expect(todayViewSource).not.toContain('80vh')
+  })
+
+  it('scrolls the search list to the top when the search field takes focus', async () => {
+    render(<TodayView />)
+    fireEvent.click(await screen.findByRole('button', { name: /Add Food/ }))
+
+    const input = screen.getByPlaceholderText('Search foods...')
+    const list = searchList()
+    // The field sits in the sheet header, outside the list, so the list must scroll, not the field.
+    Object.defineProperty(list, 'scrollTop', { value: 400, writable: true, configurable: true })
+
+    fireEvent.focus(input)
+
+    expect(list.scrollTop).toBe(0)
+  })
+
+  it('keeps the searchListRef reset that the focus handler must not replace', () => {
+    expect(todayViewSource).toContain('const searchListRef = useRef<HTMLDivElement>(null)')
+    expect(todayViewSource).toContain('searchListRef.current.scrollTop = 0')
   })
 })
 

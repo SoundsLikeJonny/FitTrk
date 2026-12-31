@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { calcEntryNutrition, calcTargets } from '@/lib/nutrition'
 import type { LibraryOwner } from '@/lib/library-owner'
 import type { PartnerState } from '@/lib/partner'
-import { cn, localDateStr } from '@/lib/utils'
+import { cn, localDateStr, scrollContainerToTop } from '@/lib/utils'
 import Link from 'next/link'
 import { MacroBar } from './macro-bar'
 
@@ -206,7 +206,7 @@ export function TodayView() {
         const n = calcEntryNutrition({ multiplier: e.multiplier ?? 1, amountG: e.amountG ?? null, food: e.food })
         return (
           <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => setDetailEntry(null)}>
-            <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80vh] overflow-y-auto p-4 pb-6 space-y-4" onClick={ev => ev.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
+            <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80dvh] overflow-y-auto p-4 pb-6 space-y-4" onClick={ev => ev.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
               <div className="flex items-center justify-between">
                 <h2 className="font-display font-bold text-lg truncate">{e.food?.name ?? 'Unknown'}</h2>
                 <button onClick={() => setDetailEntry(null)}><X className="w-5 h-5 text-muted-foreground" /></button>
@@ -236,7 +236,7 @@ export function TodayView() {
       })()}
       {showAdd && (
         <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={closeAddSheet}>
-          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
+          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[80dvh] flex flex-col" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
             {selectedFood ? (
               <div className="p-4 pb-6 space-y-4 overflow-y-auto">
                 <div className="flex items-center gap-2">
@@ -286,7 +286,7 @@ export function TodayView() {
               <>
                 <div className="p-4 border-b border-border flex items-center gap-2">
                   <Search className="w-4 h-4 text-muted-foreground" />
-                  <input autoFocus type="text" placeholder="Search foods..." value={search} onChange={e => setSearch(e.target.value)} className="flex-1 bg-transparent text-sm focus:outline-none" />
+                  <input autoFocus type="text" placeholder="Search foods..." value={search} onChange={e => setSearch(e.target.value)} onFocus={() => scrollContainerToTop(searchListRef.current)} className="flex-1 bg-transparent text-sm focus:outline-none" />
                   <button onClick={closeAddSheet}><X className="w-5 h-5 text-muted-foreground" /></button>
                 </div>
                 <div ref={searchListRef} className="overflow-y-auto flex-1 p-2 pb-32" style={{ WebkitOverflowScrolling: 'touch' }}>

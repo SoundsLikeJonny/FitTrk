@@ -519,31 +519,69 @@ library (PR #50) and `T32` for the mobile exercise library. This row keeps its o
 - **Node on `PATH`.** The row prefixes npm commands with
   `export PATH=/home/jonev/.local/node/bin:$PATH`.
 
+## Run 20261230-keyboard-occlusion
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/53, labels `Platform: Mobile And Web`, `Bug`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T34 | Keyboard occlusion on both surfaces: the web viewport export gains `interactive-widget=resizes-content` and `viewport-fit=cover`, the fixed add-food sheet and the search lists scroll the focused field into view, and the mobile screens gain `keyboardShouldPersistTaps` and `automaticallyAdjustKeyboardInsets` plus `android.softwareKeyboardLayoutMode` in `mobile/app.json`, and `mobile/app/tabs/settings.tsx` gains `keyboardShouldPersistTaps` on its `ScrollView` at `:261` because it did not carry the prop — both surfaces, one task, per rule 17 | - | done | [T34](.agents/specs/T34.md) |
+
+### Order
+
+One task, no wave. `T34` is a single task and it owns both surfaces, so no wave split is possible.
+It runs on one branch `fix/t30-keyboard-occlusion` and opens one PR to `main`. The owner merges.
+
+Renumbered from `T30` to `T34` on the merge of `main`: `main` landed `T30` for the mobile macro
+target line (PR #48) while this branch was open. This row keeps its own spec at
+`.agents/specs/T34.md`; the branch name and PR number are unchanged.
+
+### Evidence
+
+PR [#56](https://github.com/SoundsLikeJonny/FitTrk/pull/56), branch `fix/t30-keyboard-occlusion`,
+commit `c5f6c07`. Both surfaces, no `web-only` or `mobile-only` marker owed.
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | `Test Files 45 passed (45)`, `Tests 758 passed (758)`, exit 0 |
+| AC2 | `npx tsc --noEmit \| grep -v '^mobile/'` | exit 2, two pre-existing `app/api/scan-label/route.ts` TS2339 at `(20,27)` and `(22,32)`; that file is byte-identical to `main`. No new error |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs <touched files>` | exit 0, no output |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC5 | `npx playwright test e2e/viewport.spec.ts` | `1 passed`, exit 0 |
+
+Review passes: `review-1` `BLOCKING: no`, `review-2` `BLOCKING: yes` (rule 16 cadence, closed by
+pass 3), `review-3` `BLOCKING: no`. `rule-auditor-1` 0 violations. `security-reviewer` not
+triggered: the diff touches no auth, network, upload or secret path.
+
+Not verified: no rendered surface was opened; AC14 and AC15 need an Android and an iOS device and
+were not run; the `app.json` key does not reach a device until a new APK ships.
+
 ## Run 20261230-issue-52-suggested-foods
 
 Issue https://github.com/SoundsLikeJonny/FitTrk/issues/52, label `Platform: Mobile And Web`.
 
-Renumbered from `T31` to `T34` on rebase: `main` landed `T31` for the shared starter library
-(PR #50), plus `T32` and `T33`. This row keeps its own spec at `.agents/specs/T34.md`.
+Renumbered from `T31` to `T34` to `T35` on rebase: `main` landed `T31` for the shared starter
+library (PR #50), `T32`, `T33`, and then `T34` for keyboard occlusion (PR #56). This row keeps its
+own spec at `.agents/specs/T35.md`.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T34 | Suggested foods: `GET /api/foods/suggested` ranks the caller's most-logged foods, and a quick-add strip on the web Today page, the web Foods page, the mobile Today screen and the mobile Foods screen adds one with multiplier 1 | - | done | [T34](.agents/specs/T34.md) |
+| T35 | Suggested foods: `GET /api/foods/suggested` ranks the caller's most-logged foods, and a quick-add strip on the web Today page, the web Foods page, the mobile Today screen and the mobile Foods screen adds one with multiplier 1 | - | done | [T35](.agents/specs/T35.md) |
 
 ### Order
 
-- **One wave, one task.** `T34` has no dependency and no parallel peer. It runs alone.
-- **Serial inside the task.** `spec` writes `.agents/specs/T34.md`, `tdd` implements, then
+- **One wave, one task.** `T35` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T35.md`, `tdd` implements, then
   `testing` and `review` run in the same wave. A blocking finding starts a new `tdd` pass, capped
   at 5 iterations.
 - **Branch** `feat/t31-suggested-foods`, PR to `main`. The owner merges. No push to `main`.
 
 ### Build steps carried by this row
 
-- **Schema.** `T34` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+- **Schema.** `T35` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
   `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
   `vercel.json`.
-- **`openapi.json`.** `T34` adds the `/api/foods/suggested` path. It carries
+- **`openapi.json`.** `T35` adds the `/api/foods/suggested` path. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
   `mobile/src/api/generated/**` is written by orval and never hand-edited.
 - **Node on `PATH`.** Every npm command is prefixed with
@@ -554,7 +592,7 @@ Renumbered from `T31` to `T34` on rebase: `main` landed `T31` for the shared sta
 - **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
   test runner.
 - **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
-- **No rate limit.** `T34` adds no rate limit to `/api/foods/suggested`. The route is
+- **No rate limit.** `T35` adds no rate limit to `/api/foods/suggested`. The route is
   authenticated, reads only the caller's rows, and is capped at 2000 entries and 20 foods per
   request. A per-user limit is deferred until a caller shows the need.
 - **Commits.** Every commit uses
@@ -566,14 +604,14 @@ Renumbered from `T31` to `T34` on rebase: `main` landed `T31` for the shared sta
 
 Filled at close. No row is `done` until the acceptance command ran and the PR is open.
 
-`T34` is `done` on branch `feat/t31-suggested-foods`, PR
+`T35` is `done` on branch `feat/t31-suggested-foods`, PR
 [#57](https://github.com/SoundsLikeJonny/FitTrk/pull/57) open to `main`. The owner merges.
 
 - **Acceptance command.** `npx vitest run` gave `Test Files 49 passed (49)`, `Tests 925 passed
-  (925)`, 0 failed after the `main` merge. The three T34 files alone gave 124 passed.
+  (925)`, 0 failed after the first `main` merge. The three T35 files alone gave 124 passed.
 - **Build check.** `pass` in 52s on run
   [52889690482](https://github.com/SoundsLikeJonny/FitTrk/actions/runs/52889690482), after the
-  `synchronize` from the `main` merge. Vercel preview `pass`.
+  `synchronize` from the first `main` merge. Vercel preview `pass`.
 - **Types.** `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` gave only the two pre-existing
   `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors. `cd mobile && npx tsc --noEmit` exited
   0 with no output.

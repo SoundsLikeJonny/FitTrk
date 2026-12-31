@@ -188,6 +188,7 @@ export default function TodayScreen() {
         keyExtractor={(item) => item?.id ?? Math.random().toString()}
         renderItem={renderEntry}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
         }

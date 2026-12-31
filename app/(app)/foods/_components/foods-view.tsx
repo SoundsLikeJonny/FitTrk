@@ -1,8 +1,8 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, type FocusEvent } from 'react'
 import { Plus, Search, Pencil, Trash2, X, Save, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { cn, localDateStr } from '@/lib/utils'
+import { cn, localDateStr, scrollFocusedIntoView } from '@/lib/utils'
 import type { LibraryOwner } from '@/lib/library-owner'
 import { partnerRowsEditable } from '@/lib/partner'
 import type { PartnerState } from '@/lib/partner'
@@ -22,11 +22,11 @@ const foodToForm = (f: Food): FormState => ({
   carbG: String(f.carbG), proteinG: String(f.proteinG), typicalG: String(f.typicalG),
 })
 
-function Field({ label, value, onChange, type = 'number' }: { label: string; value: string; onChange: (v: string) => void; type?: string }) {
+function Field({ label, value, onChange, type = 'number', onFocus }: { label: string; value: string; onChange: (v: string) => void; type?: string; onFocus?: (e: FocusEvent<HTMLInputElement>) => void }) {
   return (
     <div>
       <label className="text-xs text-muted-foreground">{label}</label>
-      <input type={type} value={value} onChange={e => onChange(e.target.value)}
+      <input type={type} value={value} onChange={e => onChange(e.target.value)} onFocus={onFocus}
         className="w-full mt-1 rounded-xl border border-input bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
     </div>
   )
@@ -148,7 +148,7 @@ export function FoodsView() {
       <div className="flex gap-2 mb-4">
         <div className="flex-1 relative">
           <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search foods..."
+          <input value={search} onChange={e => setSearch(e.target.value)} onFocus={scrollFocusedIntoView} placeholder="Search foods..."
             className="w-full rounded-xl border border-input bg-background pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
         </div>
         <button onClick={openAdd} className="flex items-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium hover:bg-primary/90">
@@ -181,7 +181,7 @@ export function FoodsView() {
       </div>
       {open && (
         <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={close}>
-          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[85vh] overflow-y-auto p-4 pb-6 space-y-4" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
+          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[85dvh] overflow-y-auto p-4 pb-6 space-y-4" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
             <div className="flex items-center justify-between">
               <h2 className="font-display font-bold text-lg">{editing ? 'Edit Food' : 'Add Food'}</h2>
               <button onClick={close}><X className="w-5 h-5 text-muted-foreground" /></button>
@@ -205,16 +205,16 @@ export function FoodsView() {
                 </button>
               </div>
             )}
-            <Field label="Name" type="text" value={form.name} onChange={v => setForm(p => ({ ...p, name: v }))} />
+            <Field label="Name" type="text" value={form.name} onChange={v => setForm(p => ({ ...p, name: v }))} onFocus={scrollFocusedIntoView} />
             <div className="grid grid-cols-3 gap-3">
-              <Field label="Calories" value={form.cal} onChange={v => setForm(p => ({ ...p, cal: v }))} />
-              <Field label="Protein (g)" value={form.proteinG} onChange={v => setForm(p => ({ ...p, proteinG: v }))} />
-              <Field label="Fat (g)" value={form.fatG} onChange={v => setForm(p => ({ ...p, fatG: v }))} />
+              <Field label="Calories" value={form.cal} onChange={v => setForm(p => ({ ...p, cal: v }))} onFocus={scrollFocusedIntoView} />
+              <Field label="Protein (g)" value={form.proteinG} onChange={v => setForm(p => ({ ...p, proteinG: v }))} onFocus={scrollFocusedIntoView} />
+              <Field label="Fat (g)" value={form.fatG} onChange={v => setForm(p => ({ ...p, fatG: v }))} onFocus={scrollFocusedIntoView} />
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <Field label="Carbs (g)" value={form.carbG} onChange={v => setForm(p => ({ ...p, carbG: v }))} />
-              <Field label="Per (g)" value={form.amountG} onChange={v => setForm(p => ({ ...p, amountG: v }))} />
-              <Field label="Typical (g)" value={form.typicalG} onChange={v => setForm(p => ({ ...p, typicalG: v }))} />
+              <Field label="Carbs (g)" value={form.carbG} onChange={v => setForm(p => ({ ...p, carbG: v }))} onFocus={scrollFocusedIntoView} />
+              <Field label="Per (g)" value={form.amountG} onChange={v => setForm(p => ({ ...p, amountG: v }))} onFocus={scrollFocusedIntoView} />
+              <Field label="Typical (g)" value={form.typicalG} onChange={v => setForm(p => ({ ...p, typicalG: v }))} onFocus={scrollFocusedIntoView} />
             </div>
             <button onClick={() => save()} disabled={saving}
               className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2 disabled:opacity-50">
