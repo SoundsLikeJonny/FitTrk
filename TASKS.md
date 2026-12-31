@@ -626,3 +626,39 @@ Filled at close. No row is `done` until the acceptance command ran and the PR is
   caught it.
 - **Not verified.** No browser and no device were available, so no surface was opened. The five
   manual checks in the PR body stay manual.
+
+## Run 20261231-partner-daily-intake
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T36 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces, one task, per rule 17; no `web-only` or `mobile-only` marker owed | T2, T5, T18 | todo | [T36](.agents/specs/T36.md) |
+
+### Order
+
+- **One wave, one task.** `T36` has no parallel peer. It depends on `T2`, `T5` and `T18`, and all
+  three are `done`.
+- **Serial inside the task.** `spec` writes `.agents/specs/T36.md`, `tdd` implements, then
+  `testing`, `review`, `rule-auditor` and `security-reviewer` run in one wave. A blocking finding
+  starts a new `tdd` pass, capped at 5 iterations.
+- **Branch** `feat/t36-partner-daily-intake`, PR to `main`. The owner merges. No push to `main`.
+
+### Build steps carried by this row
+
+- **Schema.** `T36` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T36` adds the `/api/daily-log/partner` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts`, and `npx eslint -c eslint.ssr.config.mjs` on the touched
+  files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.

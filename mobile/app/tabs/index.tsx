@@ -8,6 +8,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useGetDailyLog, useDeleteFoodEntry, useGetSettings, useGetSuggestedFoods, useAddFoodEntry,
+  useGetPartner, useGetPartnerDailyLog,
 } from '@/src/api/generated/api';
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { FoodEntry } from '@/src/api/generated/schemas';
@@ -60,10 +61,19 @@ export default function TodayScreen() {
   const { data: dailyLog, isLoading, refetch, error: logError } = useGetDailyLog({ date: dateStr });
   const { data: settings, refetch: refetchSettings } = useGetSettings();
   const { data: suggested, refetch: refetchSuggested } = useGetSuggestedFoods();
+  const { data: partnership } = useGetPartner();
   const deleteMutation = useDeleteFoodEntry();
   const addEntryMutation = useAddFoodEntry();
   const [refreshing, setRefreshing] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [view, setView] = useState<'mine' | 'partner'>('mine');
+  const partnerAccepted = partnership?.partnership?.status === 'accepted';
+  // The partner day is read only while the partner segment is selected, so the caller's own day
+  // costs one query and never two.
+  const { data: partnerDay } = useGetPartnerDailyLog(
+    { date: dateStr },
+    { query: { enabled: partnerAccepted && view === 'partner' } },
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -83,6 +93,8 @@ export default function TodayScreen() {
   const totals = calcDayTotals(entries);
   const targets = calcTargets(settings);
   const suggestedFoods = suggested ?? [];
+  const partnerEntries = partnerDay?.entries ?? [];
+  const partnerTotals = calcDayTotals(partnerEntries);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -166,6 +178,31 @@ export default function TodayScreen() {
     );
   };
 
+  // A partner row is a plain View: no edit sheet, no delete control, no press target.
+  const renderPartnerEntry = ({ item }: { item: FoodEntry }) => {
+    const macros = calcEntryMacros(item);
+    const multiplier = item?.multiplier ?? 1;
+    const grams = Math.round(item?.amountG ?? item?.food?.typicalG ?? 0);
+    return (
+      <View style={styles.entryCard} testID={`partner-entry-${item.id}`}>
+        <View style={styles.entryContent}>
+          <View style={styles.entryNameRow}>
+            <Text style={styles.entryName} numberOfLines={1}>
+              {item?.food?.name ?? 'Unknown'}
+            </Text>
+            {item?.coopGroupId ? <CoopBadge accessibilityLabel="Shared" /> : null}
+          </View>
+          <Text style={styles.entryMacros}>
+            {macros.cal} cal · {macros.protein}p · {macros.carbs}c · {macros.fat}f
+          </Text>
+          <Text style={styles.entryMultiplier}>
+            {multiplier !== 1 ? `×${multiplier} · ` : ''}{grams}g
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
   if (isLoading && !dailyLog) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
@@ -184,9 +221,9 @@ export default function TodayScreen() {
       </View>
 
       <FlatList
-        data={entries}
+        data={view === 'partner' ? partnerEntries : entries}
         keyExtractor={(item) => item?.id ?? Math.random().toString()}
-        renderItem={renderEntry}
+        renderItem={view === 'partner' ? renderPartnerEntry : renderEntry}
         contentContainerStyle={styles.listContent}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -194,6 +231,42 @@ export default function TodayScreen() {
         }
         ListHeaderComponent={
           <>
+            {partnerAccepted && (
+              <View style={styles.segmentRow}>
+                {(['mine', 'partner'] as const).map((v) => (
+                  <Pressable
+                    key={v}
+                    style={[styles.segment, view === v && styles.segmentActive]}
+                    onPress={() => setView(v)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: view === v }}
+                    accessibilityLabel={v === 'mine' ? 'Mine' : 'Partner'}
+                  >
+                    <Text style={[styles.segmentText, view === v && styles.segmentTextActive]}>
+                      {v === 'mine' ? 'Mine' : 'Partner'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {view === 'partner' ? (
+              <View style={styles.summaryCard} testID="partner-totals">
+                <Text style={styles.partnerName}>{partnerDay?.partnerName ?? 'Partner'}</Text>
+                <View style={styles.macroRow}>
+                  {([
+                    ['cal', partnerTotals.cal, ''],
+                    ['protein', partnerTotals.protein, 'g'],
+                    ['carbs', partnerTotals.carbs, 'g'],
+                    ['fat', partnerTotals.fat, 'g'],
+                  ] as const).map(([label, value, unit]) => (
+                    <View key={label} style={styles.macroItem}>
+                      <Text style={styles.macroValue}>{value}{unit}</Text>
+                      <Text style={styles.macroLabel}>{label}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : (
             <View style={styles.summaryCard}>
               <View style={styles.calRow}>
                 <Text style={styles.calNumber}>{totals.cal}</Text>
@@ -278,6 +351,7 @@ export default function TodayScreen() {
                 })}
               </View>
             </View>
+            )}
             {suggestedFoods.length > 0 && (
               <View style={styles.suggestedStrip}>
                 <Text style={styles.suggestedTitle}>Suggested</Text>
@@ -308,7 +382,12 @@ export default function TodayScreen() {
           </>
         }
         ListEmptyComponent={
-          logError ? (
+          view === 'partner' ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="restaurant-outline" size={48} color={Colors.dark.mutedForeground} />
+              <Text style={styles.emptyTitle}>No food logged</Text>
+            </View>
+          ) : logError ? (
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyText}>Failed to load food log</Text>
               <Pressable style={styles.retryButton} onPress={() => refetch()}>
@@ -349,6 +428,25 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 28, fontFamily: Fonts.display, color: Colors.dark.foreground, letterSpacing: -0.5 },
   headerDate: { fontSize: 14, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginTop: 2 },
   listContent: { paddingHorizontal: Spacing.md, paddingBottom: 100 },
+  segmentRow: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+    backgroundColor: Colors.dark.muted,
+    borderRadius: Radius.md,
+    padding: Spacing.xs,
+    marginBottom: Spacing.md,
+  },
+  segment: { flex: 1, alignItems: 'center', paddingVertical: Spacing.sm, borderRadius: Radius.sm },
+  segmentActive: { backgroundColor: Colors.dark.card },
+  segmentText: { fontSize: 14, fontFamily: Fonts.bodyMedium, color: Colors.dark.mutedForeground },
+  segmentTextActive: { color: Colors.dark.foreground },
+  partnerName: {
+    fontSize: 12,
+    fontFamily: Fonts.bodySemiBold,
+    color: Colors.dark.mutedForeground,
+    letterSpacing: 0.5,
+    marginBottom: Spacing.sm,
+  },
   summaryCard: {
     backgroundColor: Colors.dark.card,
     borderRadius: Radius.lg,

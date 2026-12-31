@@ -40,6 +40,8 @@ import type {
   GetMobileAuthMe200,
   GetMobileAuthMe401,
   GetPartner200,
+  GetPartnerDailyLog200,
+  GetPartnerDailyLogParams,
   GetSuggestedFoods200Item,
   GetSuggestedFoodsParams,
   InvitePartner200,
@@ -693,6 +695,114 @@ export const useAddFoodEntry = <TError = ErrorType<Error>,
       > => {
       return useMutation(getAddFoodEntryMutationOptions(options), queryClient);
     }
+
+export const getGetPartnerDailyLogUrl = (params?: GetPartnerDailyLogParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/daily-log/partner?${stringifiedParams}` : `/api/daily-log/partner`
+}
+
+/**
+ * @summary Get the accepted partner's food log for a date
+ */
+export const getPartnerDailyLog = async (params?: GetPartnerDailyLogParams, options?: RequestInit): Promise<GetPartnerDailyLog200> => {
+
+  return customFetch<GetPartnerDailyLog200>(getGetPartnerDailyLogUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerDailyLogQueryKey = (params?: GetPartnerDailyLogParams,) => {
+    return [
+    `/api/daily-log/partner`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetPartnerDailyLogQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerDailyLog>>, TError = ErrorType<Error>>(params?: GetPartnerDailyLogParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerDailyLog>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerDailyLogQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerDailyLog>>> = ({ signal }) => getPartnerDailyLog(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerDailyLog>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerDailyLogQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerDailyLog>>>
+export type GetPartnerDailyLogQueryError = ErrorType<Error>
+
+
+export function useGetPartnerDailyLog<TData = Awaited<ReturnType<typeof getPartnerDailyLog>>, TError = ErrorType<Error>>(
+ params: undefined |  GetPartnerDailyLogParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerDailyLog>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerDailyLog>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerDailyLog>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerDailyLog<TData = Awaited<ReturnType<typeof getPartnerDailyLog>>, TError = ErrorType<Error>>(
+ params?: GetPartnerDailyLogParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerDailyLog>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerDailyLog>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerDailyLog>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerDailyLog<TData = Awaited<ReturnType<typeof getPartnerDailyLog>>, TError = ErrorType<Error>>(
+ params?: GetPartnerDailyLogParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerDailyLog>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the accepted partner's food log for a date
+ */
+
+export function useGetPartnerDailyLog<TData = Awaited<ReturnType<typeof getPartnerDailyLog>>, TError = ErrorType<Error>>(
+ params?: GetPartnerDailyLogParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerDailyLog>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerDailyLogQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 
 export const getUpdateFoodEntryUrl = (id: string,) => {
 

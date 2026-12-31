@@ -190,3 +190,42 @@ test('E5: finishing one side finishes the twin and badges the partner history ro
   await ctxA.close()
   await ctxB.close()
 })
+
+test('E6: a meal logged by one partner is read-only under the other partner toggle', async ({
+  browser,
+  request,
+}) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const food = await createFood(ctxA, `Partner Meal ${Date.now()}`)
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto('/today')
+  await pageA.getByRole('button', { name: 'Add Food' }).click()
+  await pageA.getByPlaceholder('Search foods...').fill(food.name)
+  await pageA.getByText(food.name, { exact: true }).click()
+  await pageA.getByRole('button', { name: 'Add to Log' }).click()
+  await expect(pageA.getByText(food.name)).toBeVisible()
+
+  const pageB = await ctxB.newPage()
+  await pageB.goto('/today')
+  await pageB.getByRole('button', { name: 'Partner', exact: true }).click()
+
+  await expect(pageB.getByText(food.name)).toBeVisible()
+  await expect(pageB.locator('[data-partner-totals]')).toBeVisible()
+  await expect(pageB.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+  await expect(pageB.getByRole('button', { name: /^Edit / })).toHaveCount(0)
+
+  await ctxA.close()
+  await ctxB.close()
+})

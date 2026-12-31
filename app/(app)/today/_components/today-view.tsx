@@ -21,6 +21,17 @@ interface Entry {
   id: string; foodId: string; multiplier: number; amountG: number | null; order: number; coopGroupId: string | null; food: FoodItem
 }
 
+type IntakeView = 'mine' | 'partner'
+
+const EMPTY_FOOD = { amountG: 100, cal: 0, fatG: 0, carbG: 0, proteinG: 0, typicalG: 100 }
+
+function sumTotals(list: Entry[]) {
+  return list.reduce((acc, e) => {
+    const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? EMPTY_FOOD })
+    return { cal: acc.cal + n.cal, fatG: acc.fatG + n.fatG, carbG: acc.carbG + n.carbG, proteinG: acc.proteinG + n.proteinG }
+  }, { cal: 0, fatG: 0, carbG: 0, proteinG: 0 })
+}
+
 export function TodayView() {
   const [date, setDate] = useState('')
 
@@ -40,6 +51,8 @@ export function TodayView() {
   const [editingEntry, setEditingEntry] = useState<Entry | null>(null)
   const [detailEntry, setDetailEntry] = useState<Entry | null>(null)
   const [partnership, setPartnership] = useState<PartnerState | null>(null)
+  const [view, setView] = useState<IntakeView>('mine')
+  const [partnerDay, setPartnerDay] = useState<{ partnerName: string | null; entries: Entry[] } | null>(null)
   const [coop, setCoop] = useState(false)
   const searchListRef = useRef<HTMLDivElement>(null)
 
@@ -68,6 +81,18 @@ export function TodayView() {
       .catch(() => { if (active) setPartnership(null) })
     return () => { active = false }
   }, [])
+
+  // One read per date while the partner segment is selected. A failed read leaves the partner card
+  // at zero rather than blanking the caller's own day.
+  useEffect(() => {
+    if (view !== 'partner' || partnership?.status !== 'accepted' || !date) return
+    let active = true
+    fetch(`/api/daily-log/partner?date=${date}`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => { if (active) setPartnerDay(data ?? null) })
+      .catch(() => { if (active) setPartnerDay(null) })
+    return () => { active = false }
+  }, [view, date, partnership?.status])
 
   const addEntry = async (food: FoodItem, mult = 1, amountG?: number, coop = false) => {
     const res = await fetch('/api/daily-log', {
@@ -133,10 +158,9 @@ export function TodayView() {
   }
 
   const entries = log?.entries ?? []
-  const totals = entries.reduce((acc, e) => {
-    const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? { amountG: 100, cal: 0, fatG: 0, carbG: 0, proteinG: 0, typicalG: 100 } })
-    return { cal: acc.cal + n.cal, fatG: acc.fatG + n.fatG, carbG: acc.carbG + n.carbG, proteinG: acc.proteinG + n.proteinG }
-  }, { cal: 0, fatG: 0, carbG: 0, proteinG: 0 })
+  const partnerEntries = partnerDay?.entries ?? []
+  const totals = sumTotals(entries)
+  const partnerTotals = sumTotals(partnerEntries)
 
   const targets = settings ? calcTargets(settings) : null
   const filteredFoods = foods?.filter(f => f?.name?.toLowerCase()?.includes(search?.toLowerCase() ?? '')) ?? []
@@ -157,7 +181,34 @@ export function TodayView() {
         </div>
         <button onClick={() => changeDate(1)} className="p-2 rounded-lg hover:bg-accent"><ChevronRight className="w-5 h-5" /></button>
       </div>
-      {targets && (
+      {partnership?.status === 'accepted' && (
+        <div role="group" aria-label="Intake view" className="flex gap-1 rounded-xl bg-muted p-1 mb-4">
+          {(['mine', 'partner'] as const).map(v => (
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              aria-pressed={view === v}
+              className={cn(
+                'flex-1 rounded-lg py-2 text-sm font-medium',
+                view === v ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {v === 'mine' ? 'Mine' : 'Partner'}
+            </button>
+          ))}
+        </div>
+      )}
+      {view === 'partner' ? (
+        <div data-partner-totals className="bg-card rounded-2xl p-4 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
+          <p className="text-xs font-medium text-muted-foreground mb-2">{partnerDay?.partnerName ?? 'Partner'}</p>
+          <div className="grid grid-cols-4 gap-2 text-center">
+            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.cal)}</p><p className="text-[10px] text-muted-foreground">cal</p></div>
+            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.proteinG)}g</p><p className="text-[10px] text-muted-foreground">protein</p></div>
+            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.carbG)}g</p><p className="text-[10px] text-muted-foreground">carbs</p></div>
+            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.fatG)}g</p><p className="text-[10px] text-muted-foreground">fat</p></div>
+          </div>
+        </div>
+      ) : targets && (
         <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
           <MacroBar value={totals.cal} target={targets.calorieMax} label="Calories" color="bg-primary" />
           <MacroBar value={totals.proteinG} target={targets.proteinTarget} label="Protein" unit="g" min={targets.proteinMin} color="bg-blue-500" />
@@ -179,23 +230,44 @@ export function TodayView() {
         </div>
       )}
       <div className="space-y-2 mb-4">
-        {entries.map(e => {
-          const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? { amountG: 100, cal: 0, fatG: 0, carbG: 0, proteinG: 0, typicalG: 100 } })
-          return (
-            <button key={e.id} onClick={() => setDetailEntry(e)} className="w-full text-left bg-card rounded-xl p-3 flex items-center justify-between" style={{ boxShadow: 'var(--shadow-sm)' }}>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
-                  {e.coopGroupId ? <CoopBadge /> : null}
+        {view === 'partner' ? (
+          partnerEntries.length === 0 ? (
+            <p className="text-center text-muted-foreground text-sm py-8">No food logged</p>
+          ) : (
+            partnerEntries.map(e => {
+              const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? EMPTY_FOOD })
+              return (
+                <div key={e.id} className="w-full bg-card rounded-xl p-3" style={{ boxShadow: 'var(--shadow-sm)' }}>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
+                    {e.coopGroupId ? <CoopBadge /> : null}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e?.amountG ?? e?.food?.typicalG ?? 0)}g · {Math.round(n.cal)} cal · {Math.round(n.proteinG)}g P
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e?.amountG ?? e?.food?.typicalG ?? 0)}g · {Math.round(n.cal)} cal · {Math.round(n.proteinG)}g P
-                </p>
-              </div>
-              <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
-            </button>
+              )
+            })
           )
-        })}
+        ) : (
+          entries.map(e => {
+            const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? EMPTY_FOOD })
+            return (
+              <button key={e.id} onClick={() => setDetailEntry(e)} className="w-full text-left bg-card rounded-xl p-3 flex items-center justify-between" style={{ boxShadow: 'var(--shadow-sm)' }}>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
+                    {e.coopGroupId ? <CoopBadge /> : null}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e?.amountG ?? e?.food?.typicalG ?? 0)}g · {Math.round(n.cal)} cal · {Math.round(n.proteinG)}g P
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+              </button>
+            )
+          })
+        )}
       </div>
       <div className="flex gap-2">
         <button onClick={() => setShowAdd(true)} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90"><Plus className="w-5 h-5" /> Add Food</button>

@@ -619,3 +619,86 @@ and the mobile Foods screen use `localDateStr()` for today.
 - A rank across the partnership. The window reads the caller's own entries only.
 - A hand edit to `mobile/src/api/generated/**`.
 - The `amountG` gap in `mobile/app/food-picker.tsx:52-57`. Recorded, not fixed.
+
+## Run 20261231-partner-daily-intake
+
+### 1. Request
+
+Jon wants a read-only view of his partner's daily intake on the Today page. `GET
+/api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day.
+Both Today surfaces gain a `Mine | Partner` toggle. The toggle switches the macro totals and the
+entry list. Rule 17 makes the two surfaces one deliverable, so one task, `T36`, covers both. Scope
+is confirmed, and this run does not re-open it.
+
+### 2. Current state
+
+- `app/api/daily-log/route.ts:8-28` holds the caller-scoped GET. It resolves the partner once at
+  `:15`, reads the day at `:16-19`, upserts the day at `:20-27`, and redacts at `:28`. No route
+  reads another user's day today.
+- `app/api/partner/route.ts:14-38` reads the caller's partnership row. It derives `partnerId` from
+  that row at `:19` and returns `partnerActiveSessionId` at `:38`. The partner id never comes from
+  the request.
+- `lib/ownership.ts` exports `acceptedPartnerId` at `:165`, `acceptedPartnerIdOrNull` at `:178` and
+  `redactForeignFoodOwners` at `:203`.
+- `prisma/schema.prisma:184-211` holds `FoodEntry` and `DailyLog`. `DailyLog` carries
+  `@@unique([userId, date])` at `:209`. `prisma/schema.prisma:247-267` holds `Partnership`.
+- `app/(app)/today/_components/today-view.tsx:42` holds the `partnership` state. The partner fetch
+  effect opens at `:63`, and its `.then`, `.catch` and cleanup sit at `:66-70`. The entry list
+  renders at `:182-196`, and the `CoopBadge` sits at `:189`.
+- `mobile/app/tabs/index.tsx:78-80` sits below the query hooks. The hooks are `useGetDailyLog` at
+  `:60`, `useGetSettings` at `:61`, `useGetSuggestedFoods` at `:62` and `useDeleteFoodEntry` at
+  `:63`. The entry list starts at `:79`, and the totals come from `calcDayTotals` at `:83`.
+- `mobile/src/api/generated/api.ts:1064` exports `useGetPartner`. The client holds no partner
+  daily-log hook.
+- `openapi.json` lists 26 paths. `:455` holds `/api/daily-log` and `:588` holds
+  `/api/daily-log/{id}`. No partner daily-log path exists.
+
+### 3. Approach
+
+A new route, `app/api/daily-log/partner/route.ts`, serves the read. Three reasons support a new
+route over a flag on `/api/daily-log`:
+
+1. **The existing hook shape stays.** `useGetDailyLog({ date })` keeps its signature, so no mobile
+   caller changes and no cached key shifts.
+2. **`app/api/daily-log/stats/` proves the static segment.** The App Router gives a static segment
+   precedence over `[id]`, so `/api/daily-log/partner` cannot match `/api/daily-log/[id]`.
+3. **The body stays small.** The partner read returns one day of entries and needs no upsert, so it
+   stays a separate handler.
+
+Rejected: a `?partner=true` flag on `GET /api/daily-log`. It widens a caller-scoped route that must
+not upsert the partner's day. Rejected: a client-side filter over `GET /api/daily-log`. It cannot
+read another user's day. Rejected: a second task for the mobile surface. Rule 17 makes one task
+cover both.
+
+### 4. Risks
+
+- **A read must not upsert the partner's day.** `GET /api/daily-log` upserts the caller's day at
+  `:20-27`. The partner route must use `findUnique` only, so a read never writes. Mitigation: the
+  spec requires a test that asserts no `upsert` call.
+- **The partner's log can hold a third user's food through an orphaned twin.**
+  `redactForeignFoodOwners` at `lib/ownership.ts:203` covers that case. Mitigation: the partner
+  route calls it with the resolved partner id.
+- **The partner id must come from `acceptedPartnerId` and never from the request.** Mitigation: the
+  route takes no partner id parameter, and a test sends one and asserts it is ignored.
+- **A revoked partnership returns an empty body.** Mitigation: `acceptedPartnerIdOrNull` returns
+  null, and the route returns an empty entry list with 200.
+- **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit`
+  plus a named manual check.
+- **Ambiguity — the line numbers in the request.** The request cites the upsert at
+  `app/api/daily-log/route.ts:18-25` and the mobile hooks at `mobile/app/tabs/index.tsx:78-80`.
+  Measured on `main`: the upsert is at `:20-27`, and the hooks are at `:60-63`. **Interpretation
+  chosen:** cite the measured lines and record the correction here. This is a correction, not a
+  scope change.
+- **Ambiguity — the toggle default.** The request does not name it. **Interpretation chosen:**
+  `Mine`, so the screen opens on the caller's own day.
+
+### 5. Out of scope
+
+- Any write path on the partner's day.
+- The partner's targets. The route returns no `UserSettings`, so no partner target math ships.
+- A combined `Both` view.
+- Any change to `prisma/schema.prisma`, `prisma generate` or `prisma db push`.
+- Any change to `vercel.json` or `--accept-data-loss`.
+- Any edit to the system-managed files listed in AGENTS.md.
+- A mobile test runner or a mobile CI job.
+- The History and Stats pages.

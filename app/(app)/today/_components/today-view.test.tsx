@@ -120,13 +120,41 @@ const accepted = {
   partnerCanWriteMyLibrary: true,
 }
 
+const partnerDay = {
+  partnerName: 'Wife',
+  entries: [
+    {
+      id: 'pe1',
+      foodId: 'pf1',
+      multiplier: 1,
+      amountG: 100,
+      order: 0,
+      coopGroupId: null,
+      food: {
+        id: 'pf1',
+        name: 'Partner Rice',
+        amountG: 100,
+        cal: 512,
+        fatG: 19,
+        carbG: 63,
+        proteinG: 27,
+        typicalG: 100,
+        presets: null,
+      },
+    },
+  ],
+}
+
 function dispatcher(
   partnership: unknown,
   log: typeof dailyLog = dailyLog,
   suggested: unknown = [],
+  partner: unknown = partnerDay,
 ) {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    // The partner branch comes first: the `/api/daily-log` prefix match would swallow it.
+    if (url.startsWith('/api/daily-log/partner')) return jsonResponse(partner)
     if (url.startsWith('/api/daily-log')) {
       // POST /api/daily-log answers with a single FoodEntry (app/api/daily-log/route.ts:96), not the
       // whole log, so the mock must not hand the component a log-shaped body for a write.
@@ -803,5 +831,146 @@ describe('TodayView — source', () => {
     expect(helper).toContain('setCoop(false)')
     // one definition plus four close controls: backdrop, header X, back chevron, list X
     expect(todayViewSource.match(/closeAddSheet/g) ?? []).toHaveLength(5)
+  })
+})
+
+const mobileTodaySource = readFileSync(
+  path.resolve(process.cwd(), 'mobile/app/tabs/index.tsx'),
+  'utf8',
+)
+
+function mockPartnerDay(partnership: unknown = accepted, partner: unknown = partnerDay) {
+  fetchMock.mockImplementation(dispatcher(partnership, dailyLog, [], partner))
+}
+
+function segment(name: 'Mine' | 'Partner') {
+  return screen.getByRole('button', { name })
+}
+
+function partnerDayCalls() {
+  return fetchMock.mock.calls.filter(([input]) =>
+    String(input).startsWith('/api/daily-log/partner'),
+  )
+}
+
+function partnerTotals() {
+  const el = document.querySelector('[data-partner-totals]')
+  if (!(el instanceof HTMLElement)) throw new Error('no partner totals card')
+  return el
+}
+
+describe('TodayView — Mine | Partner control', () => {
+  it('renders the Mine and Partner segments for an accepted partnership', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    expect(await screen.findByRole('button', { name: 'Mine' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(segment('Partner')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('renders no segment without a partnership', async () => {
+    mockPartner(null)
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(screen.queryByRole('button', { name: 'Partner' })).toBeNull()
+  })
+
+  it('renders no segment while the partnership is pending', async () => {
+    mockPartner({ ...accepted, status: 'pending' })
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(screen.queryByRole('button', { name: 'Partner' })).toBeNull()
+  })
+
+  it('renders no segment when the partnership is declined', async () => {
+    mockPartner({ ...accepted, status: 'declined' })
+    render(<TodayView />)
+
+    await screen.findByText('165/1730')
+    expect(screen.queryByRole('button', { name: 'Partner' })).toBeNull()
+  })
+
+  it('keeps the macro card on Mine', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    expect(await screen.findByRole('progressbar', { name: 'Calories' })).toBeInTheDocument()
+    expect(screen.getByText('165/1730')).toBeInTheDocument()
+  })
+
+  it('shows four plain numbers on Partner', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512')).toBeInTheDocument())
+    const totals = partnerTotals()
+    expect(within(totals).getByText('27g')).toBeInTheDocument()
+    expect(within(totals).getByText('63g')).toBeInTheDocument()
+    expect(within(totals).getByText('19g')).toBeInTheDocument()
+    expect(screen.queryAllByRole('progressbar')).toHaveLength(0)
+  })
+
+  it('shows no edit and no delete control on Partner', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+    await screen.findByText('Partner Rice')
+
+    expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
+  })
+
+  it('opens no detail sheet when a partner row is pressed', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+    fireEvent.click(await screen.findByText('Partner Rice'))
+
+    expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
+  })
+
+  it('fetches the partner day with the current date', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+
+    await waitFor(() => expect(partnerDayCalls()).toHaveLength(1))
+    const url = String(partnerDayCalls()[0][0])
+    expect(url).toMatch(/^\/api\/daily-log\/partner\?date=\d{4}-\d{2}-\d{2}$/)
+    expect(url).toBe(`/api/daily-log/partner?date=${url.slice(-10)}`)
+    expect(url.slice(-10)).toBe(String(logReads()[0][0]).slice(-10))
+  })
+
+  it('returns to Mine when the segment is pressed again', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+    await screen.findByText('Partner Rice')
+
+    fireEvent.click(segment('Mine'))
+
+    expect(segment('Mine')).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByText('Chicken')).toBeInTheDocument()
+    expect(screen.queryByText('Partner Rice')).toBeNull()
+    expect(screen.getByRole('progressbar', { name: 'Calories' })).toBeInTheDocument()
+  })
+
+  it('carries the control and the hook in the mobile source', () => {
+    expect(mobileTodaySource).toContain('useGetPartner')
+    expect(mobileTodaySource).toContain('useGetPartnerDailyLog')
+    expect(mobileTodaySource).toContain('Mine')
+    expect(mobileTodaySource).toContain('Partner')
   })
 })
