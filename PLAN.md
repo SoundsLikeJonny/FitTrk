@@ -856,3 +856,111 @@ Five decisions:
 - Any screen change on either surface.
 - Any other row in `TASKS.md`. No row changes status in this run.
 - Any change to `vercel.json` or the deploy command.
+
+## Run 20261231-011801-t41-partner-remove-cancel
+
+### 1. Request
+
+The owner has no way to remove an accepted partner. The owner has no way to cancel a pending
+outgoing invite. Add both functions to the web app and to the mobile app in one task. AGENTS.md
+rule 17 and section 2.2 make the two surfaces one deliverable. Scope is confirmed. This run does
+not re-open it.
+
+### 2. Current state
+
+- `prisma/schema.prisma:248-268` holds `Partnership`: `userAId`, `userBId`, `status`,
+  `canWriteAtoB`, `canWriteBtoA`, `invitedById`, `@@unique([userAId, userBId])` and two indexes.
+  No delete path exists.
+- `app/api/partner/route.ts` holds `GET` and `POST`. `GET` returns
+  `{ partnership, partnerActiveSessionId }` and returns `{ partnership: null }` when no row exists.
+  `POST` sends an invite. The file holds no `DELETE`.
+- `app/api/partner/accept/route.ts`, `app/api/partner/decline/route.ts` and
+  `app/api/partner/permissions/route.ts` each read `partnerId` from the body and scope the row
+  through `getPartnership`.
+- `lib/ownership.ts:136-148` holds `upsertPartnership`, the only sanctioned write path for a
+  `Partnership` row. `lib/ownership.ts:150-163` holds `getPartnership`, which returns null unless
+  the caller is one side of the pair. No delete helper exists.
+- `lib/partner.ts:11-23` holds `PartnerState`. `lib/partner.ts:25-43` holds `toPartnerState`.
+- `app/(app)/settings/_components/partner-section.tsx:118-124` renders the outgoing pending branch
+  as text and a `Pending` badge. `:145-171` renders the accepted branch as two switches. Neither
+  branch holds a control that removes the row.
+- `app/(app)/settings/_components/partner-section.test.tsx:74` asserts that an outgoing invite
+  renders no accept and no decline button.
+- `mobile/app/tabs/settings.tsx:524-530` renders the outgoing pending branch as text and a badge.
+  `:555-583` renders the accepted branch as two switches. Neither branch holds a remove control.
+- `openapi.json:858`, `:996`, `:1095` and `:1194` hold the four partner paths. No remove path
+  exists.
+- `mobile/src/api/generated/api.ts:1169`, `:1239` and `:1309` hold `useInvitePartner`,
+  `useAcceptPartnerInvite` and `useDeclinePartnerInvite`. No remove hook exists.
+- `e2e/coop.spec.ts:20` holds E1, which sends and accepts an invite.
+
+### 3. Approach
+
+One row, `T41`. A new route `POST /api/partner/remove` deletes one `Partnership` row. The route
+reads `partnerId` through `readRequiredString` and returns 400 when it is absent. It calls
+`getPartnership` and returns 404 through `notFound()` when the pair has no row. It returns 403 when
+the row is pending and the caller did not send the invite, because `decline` owns that case. It
+returns 409 when the row is declined, because there is nothing to remove. It deletes the row
+through a new `deletePartnership(userId, partnerId, status)` helper in `lib/ownership.ts`. That
+helper runs `canonicalPair` and deletes with `deleteMany` on `{ userAId, userBId, status }`, so the
+pair rule stays in one place and a row that changed status after the read is left alone. A delete
+that removes 0 rows answers 409. The route returns `{ partnership: null }`, which matches the `GET`
+no-partner shape.
+
+Both surfaces gain two controls. The accepted branch gains Remove. The outgoing pending branch
+gains Cancel. Each control asks for confirmation, then posts `{ partnerId }` to the new route, then
+reloads the partner read. The web calls `load()`. The mobile calls `refetchPartner()`.
+
+`openapi.json` gains the path with `200`, `400`, `401`, `403`, `404` and `409`. `npx orval`
+regenerates the mobile client, which adds `useRemovePartner`.
+
+Rejected: `DELETE /api/partner`, because the four partner routes already use `POST` with a
+`partnerId` body. Rejected: a `status: 'removed'` soft delete, because every read path would need a
+new filter and `acceptedPartnerId` would need a change. Rejected: two routes, because one row and
+one guard serve both controls.
+
+Flagged word: `partnership` is the domain noun in AGENTS.md section 7, and no approved STE word
+replaces it.
+
+### 4. Risks
+
+- **Blocker (a) — orval deletes a tracked file.** `mobile/orval.config.ts:13` sets `clean: true`,
+  so `npx orval` wipes `mobile/src/api/generated/` and does not regenerate
+  `mobile/src/api/generated/API_REFERENCE.md`. `T41` cannot fix it, because rule 5 makes
+  `mobile/orval.config.ts` read-only. Mitigation: run
+  `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after every orval run.
+- **Blocker (b) — git identity is unset.** `git config user.name` and `user.email` hold no value,
+  so `git commit` fails. Mitigation: every commit uses
+  `git -c user.name=... -c user.email=... commit`. Git config is not modified. The owner must name
+  the identity.
+- **Blocker (c) — node is not on `PATH`.** Mitigation: prefix every npm command with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **The delete is irreversible.** Mitigation: both controls ask for confirmation before the
+  request, and the route returns 404 on a second call.
+- **A co-op twin outlives the partnership.** `coopGroupId` and `coopSessionId` stay on the rows.
+  Mitigation: `GET /api/daily-log` already redacts a foreign food owner through
+  `redactForeignFoodOwner` at `lib/ownership.ts:193`. The row must keep that test green.
+- **An existing test asserts no control on an outgoing invite.**
+  `partner-section.test.tsx:74` must stay true for accept and decline. Mitigation: the row adds
+  Cancel and keeps that assertion.
+- **Ambiguity — the route method and path.** **Interpretation chosen:** `POST /api/partner/remove`,
+  as the request names it.
+- **Ambiguity — the response body.** **Interpretation chosen:** `{ partnership: null }`, matching
+  the `GET` no-partner shape, so both clients clear their state with one branch.
+- **Ambiguity — what happens to co-op rows.** **Interpretation chosen:** the `Partnership` row is
+  deleted and the co-op rows stay. No cascade runs.
+- **`mobile/` has no test runner.** Mitigation: `cd mobile && npx tsc --noEmit` plus a named manual
+  check.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+
+### 5. Out of scope
+
+- Any change to `prisma/schema.prisma`. The row deletes a row, not a column.
+- A `status: 'removed'` value or a soft delete.
+- Any change to `vercel.json` or `--accept-data-loss`.
+- Any edit to the system-managed files listed in AGENTS.md.
+- The `T39` fix. Rule 5 blocks it.
+- A mobile test runner or a mobile CI job.
+- Deleting co-op entries or co-op sessions.
+- Any other row in `TASKS.md`. No row changes status in this run.

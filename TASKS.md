@@ -876,3 +876,36 @@ Review passes, per rule 16 (260 changed lines, over the 200-line threshold):
 
 PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commits `1ca8290` and `c1a58d9`. The owner merges. Issue 69 stays open until the owner asks to close it.
 
+## Run 20261231-011801-t41-partner-remove-cancel
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T41 | Remove an accepted partner and cancel a pending outgoing invite on both surfaces: a new `POST /api/partner/remove` route deletes the `Partnership` row through a new `deletePartnership` helper in `lib/ownership.ts`, `app/(app)/settings/_components/partner-section.tsx` gains a Remove control in the accepted branch at `:188-197` and a Cancel control in the outgoing pending branch at `:242-251`, `mobile/app/tabs/settings.tsx` gains both controls at `:571-580` and `:632-641`, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | - | todo | [T41](.agents/specs/T41.md) |
+
+### Order
+
+- **One wave, one task.** `T41` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T41.md`. Then `tdd` adds the route, the
+  helper and both surfaces. Then `testing` and `review` run in the same wave. A blocking finding
+  starts a new `tdd` pass. The cap is 5 iterations.
+- **Branch** `feat/t41-partner-remove-cancel`, PR to `main`. The owner merges. Do not push to
+  `main`.
+
+### Build steps carried by this row
+
+- **No schema change.** `T41` does not touch `prisma/schema.prisma`. It does not run
+  `prisma generate` and does not run `prisma db push`.
+- **`openapi.json`.** `T41` adds the `/api/partner/remove` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  Then it runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md`. The `clean: true` flag
+  at `mobile/orval.config.ts:13` deletes that tracked file. `mobile/src/api/generated/**` is
+  written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
+  modified. Git identity is unset, so a plain `git commit` fails.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the manual check, because `mobile/`
+  has no test runner. Open Settings, remove the partner, and make sure the invite form returns.
+- **One task per branch and PR.** `T41` opens one PR and stops. It does not push to `main`.

@@ -11,7 +11,7 @@ import {
   getGetPartnerQueryKey,
   useGetSettings, useUpdateSettings, useGetMobileAuthMe,
   useGetPartner, useInvitePartner, useAcceptPartnerInvite,
-  useDeclinePartnerInvite, useUpdatePartnerPermissions,
+  useDeclinePartnerInvite, useUpdatePartnerPermissions, useRemovePartner,
 } from '@/src/api/generated/api';
 import { getErrorMessage } from '@/src/api/customFetch';
 import { useAuth } from '@/src/contexts/AuthContext';
@@ -46,6 +46,7 @@ export default function SettingsScreen() {
   const acceptMutation = useAcceptPartnerInvite();
   const declineMutation = useDeclinePartnerInvite();
   const permissionsMutation = useUpdatePartnerPermissions();
+  const removeMutation = useRemovePartner();
   // `refetch()` resolves after a failed refetch, so the post-mutation refetch cannot be told
   // apart from a genuine failed read by its rejection. This flag marks the one refetch that
   // follows a successful mutation, and that refetch must not add a second alert.
@@ -257,6 +258,45 @@ export default function SettingsScreen() {
     } finally {
       setPartnerBusy(false);
     }
+  };
+
+  // The row is deleted, not soft-deleted, so the cache is written with the null state the invite
+  // form reads. `applyPartnerState` takes a non-null PartnerState and cannot carry this response.
+  const handleRemovePartner = (kind: 'remove' | 'cancel') => {
+    if (!partnership) return;
+    const partnerId = partnership.partnerId;
+    const title = kind === 'remove' ? 'Remove partner?' : 'Cancel this invite?';
+    const message = kind === 'remove'
+      ? 'This ends the partnership for both of you. Shared entries stay in your logs.'
+      : 'This withdraws the invite. You can send a new one afterwards.';
+    const confirm = async () => {
+      setPartnerBusy(true);
+      try {
+        await removeMutation.mutateAsync({ data: { partnerId } });
+        queryClient.setQueryData(partnerQueryKey, { partnership: null, partnerActiveSessionId: null });
+        suppressLoadAlert.current = true;
+        const result = await refetchPartner();
+        if (!result.isError) suppressLoadAlert.current = false;
+        showAlert(kind === 'remove' ? 'Partner removed' : 'Request cancelled');
+      } catch (e) {
+        showAlert('Error', getErrorMessage(e, kind === 'remove' ? 'Failed to remove partner' : 'Failed to cancel request'));
+      } finally {
+        setPartnerBusy(false);
+      }
+    };
+    if (Platform.OS === 'web') {
+      // Alert.alert renders no buttons on web, so the confirm falls back to the browser dialog.
+      if (window.confirm(`${title}\n\n${message}`)) void confirm();
+      return;
+    }
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: kind === 'remove' ? 'Remove' : 'Cancel invite',
+        style: 'destructive',
+        onPress: () => { void confirm(); },
+      },
+    ]);
   };
 
   const handlePartnerCanWrite = async (value: boolean) => {
@@ -522,11 +562,22 @@ export default function SettingsScreen() {
             ) : !partnership ? (
               inviteForm
             ) : partnership.status === 'pending' && partnership.direction === 'outgoing' ? (
-              <View style={styles.partnerRow}>
-                <Text style={styles.partnerMuted}>{`Invite sent to ${partnerLabel}`}</Text>
-                <View style={styles.partnerBadge}>
-                  <Text style={styles.partnerBadgeText}>Pending</Text>
+              <View>
+                <View style={styles.partnerRow}>
+                  <Text style={styles.partnerMuted}>{`Invite sent to ${partnerLabel}`}</Text>
+                  <View style={styles.partnerBadge}>
+                    <Text style={styles.partnerBadgeText}>Pending</Text>
+                  </View>
                 </View>
+                <Pressable
+                  style={[styles.partnerSecondaryButton, styles.partnerRemoveButton, partnerBusy && styles.disabledButton]}
+                  onPress={() => handleRemovePartner('cancel')}
+                  disabled={partnerBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel request"
+                >
+                  <Text style={styles.partnerSecondaryText}>Cancel request</Text>
+                </Pressable>
               </View>
             ) : partnership.status === 'pending' ? (
               <View>
@@ -579,6 +630,15 @@ export default function SettingsScreen() {
                     accessibilityLabel={`${partnerLabel} can edit your library`}
                   />
                 </View>
+                <Pressable
+                  style={[styles.signOutButton, styles.partnerRemoveButton, partnerBusy && styles.disabledButton]}
+                  onPress={() => handleRemovePartner('remove')}
+                  disabled={partnerBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove partner"
+                >
+                  <Text style={styles.signOutText}>Remove partner</Text>
+                </Pressable>
               </View>
             ) : (
               <View>
@@ -732,6 +792,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   partnerSecondaryText: { fontSize: 14, fontFamily: Fonts.bodySemiBold, color: Colors.dark.foreground },
+  partnerRemoveButton: { marginTop: Spacing.sm },
   partnerInviteRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   partnerEmailInput: { flex: 1, backgroundColor: Colors.dark.card },
   saveButton: {
