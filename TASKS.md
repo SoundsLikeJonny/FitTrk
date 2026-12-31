@@ -771,6 +771,7 @@ Issue: none. Follow-up from `T37` and PR #66.
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
 | T38 | Add the `413`, `415` and `429` responses to `openapi.json` for `POST /api/scan-label` and regenerate the mobile client, because the contract lists only `200`, `400`, `401` and `500` (`openapi.json:2282`) while the route now returns `413` for a body over 8 MB or a part over 8 MB, `415` for a part type outside JPEG, PNG, WebP, HEIC and HEIF, and `429` with `Retry-After` for a user over 30 scans in a 60-minute window (`app/api/scan-label/route.ts`) — `web-only`, the contract and the generated client are server-side and no screen changes | T37 | todo | `.agents/specs/T38.md` |
+| T39 | Dependabot alert 139: root `package.json` gains `overrides.mysql2` pinned to `3.27.0` so `prisma@7.10.1` stops resolving `mysql2@3.24.4` (GHSA-f763-mv98-7rv9, high), `package-lock.json` is regenerated, and `prisma` / `@prisma/client` stay at 7.10.1 — `web-only`, the root npm tree is the only tree that carries `mysql2`; `mobile/` uses committed Yarn 4 and `yarn npm audit` reports no vulnerability there | - | done | [T39](.agents/specs/T39.md) |
 
 ### Order
 
@@ -779,6 +780,25 @@ Issue: none. Follow-up from `T37` and PR #66.
 - **Branch** `docs/t38-contract`, PR to `main`. The owner merges.
 - **Serial inside the task.** `spec` writes the spec, `tdd` edits the contract and regenerates the
   client, then `review` and `rule-auditor` run in the same wave.
+
+### Order
+
+- **One wave, one task.** `T39` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T39.md`, `tdd` implements, then `testing`
+  and `review` run in the same wave. A blocking finding starts a new `tdd` pass, capped at 5
+  iterations.
+- **Branch** `fix/dependabot-139-mysql2`, PR to `main`. The owner merges. No push to `main`.
+- **Schema.** `T39` does not change `prisma/schema.prisma`. It runs `npx prisma generate` and
+  `npx prisma validate` only. It never runs `prisma db push`.
+- **`openapi.json`.** `T39` does not change it. It does not run `npx orval`.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Acceptance command.** `npm ls mysql2` shows `3.27.0` as an override, `npx prisma validate`
+  exits 0, and `npx vitest run` gives 50 files / 955 tests passing.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified. The owner has approved that identity.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
 
 ### Build steps carried by this row
 
@@ -807,3 +827,32 @@ Issue: none. Follow-up from `T37` and PR #66.
 | AC4 | `cd mobile && npx tsc --noEmit` | pending |
 | AC5 | `python3 -c "import json;json.load(open('openapi.json'))"` | pending |
 | AC6 | `git diff --stat -- prisma/` | pending |
+
+### Evidence
+
+Filled at close. No row is `done` until the acceptance command ran and the PR is open.
+
+`T39` is `done` on branch `fix/dependabot-139-mysql2`, PR
+[#71](https://github.com/SoundsLikeJonny/FitTrk/pull/71) open to `main`. The owner merges.
+
+- **Acceptance command.** `npm ls mysql2` exited 0 and printed `mysql2@3.27.0 overridden` under
+  `prisma@7.10.1`. `npx prisma validate` exited 0 and printed
+  `The schema at prisma/schema.prisma is valid`. `npx vitest run` exited 0 and printed
+  `Test Files 52 passed (52)` and `Tests 988 passed (988)`. The count is 52 files / 988 tests, not
+  the 955 that AGENTS.md section 11 records. T32 added two test files after that section was
+  written, so the baseline is stale.
+- **Other gates.** `npx prisma generate` exited 0 and printed `Generated Prisma Client (v7.10.1)`.
+  `npm audit --json` reported 15 vulnerabilities with `mysql2` absent, down from 16.
+  `git diff --stat main...HEAD` printed 2 files, 8 insertions and 19 deletions.
+- **Types.** `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` printed only the two pre-existing
+  `app/api/scan-label/route.ts(20,27)` and `(22,32)` errors.
+- **Lint.** `npx eslint -c eslint.ssr.config.mjs .` printed `0 errors, 6 warnings` with exit 0. No
+  `.ts` or `.tsx` file changed, so no per-file lint target exists.
+- **Review passes.** `review` pass 1 found 0 Critical, 0 High and 3 Low. `security-reviewer` found
+  0 Critical, 0 High, 0 Medium and 2 Low, and recorded the change safe to ship. `rule-auditor`
+  found 1 violation, rule 17 / section 2.2, because `TASKS.md` was unstaged at `f178a29`. This close
+  commit stages `TASKS.md` and closes that violation.
+- **Fix loops.** None. No blocking finding existed, so no `tdd` fix pass ran.
+- **Not verified.** No browser and no device were opened, so no surface was opened. The E2E suite
+  did not run. No root `yarn install` ran, so the `resolutions` gap stays open. No Prisma Studio run
+  against a MySQL database, so the `prisma@7.10.1` / `mysql2@3.27.0` pair stays untested upstream.
