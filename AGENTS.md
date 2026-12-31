@@ -84,6 +84,14 @@ Two surfaces, one backend:
     incomplete. When a surface genuinely cannot carry the feature, the task records the reason
     and the surface it skips in its `TASKS.md` row, and `review` checks that reason. See
     section 2.2.
+18. **Every request goes to the orchestrator first.** The steering agent does not answer or
+    implement a user request itself. It restates the request and hands it to the `orchestrator`
+    subagent (`.agents/agents/orchestrator.md`) before any other step. The orchestrator owns the
+    request end to end: it plans, orders the work, and returns a dispatch plan that names the
+    subagent, the slot and the full prompt for each step. The steering agent executes those
+    dispatches and hands the results back. A subagent has no `task` tool in this harness, so the
+    orchestrator cannot call `task` itself; its dispatch plan is how it spawns. No request is
+    exempt, including a question, a docs edit or a one-line fix.
 
 ### 2.1 Task plan (binding)
 
