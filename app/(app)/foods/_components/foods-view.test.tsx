@@ -312,11 +312,11 @@ describe('FoodsView — a quick-add refreshes the strip', () => {
     render(<FoodsView />)
 
     const el = await waitFor(strip)
-    expect(within(el).getByText('5x · 170g')).toBeInTheDocument()
+    expect(within(el).getByText('5× · 170g')).toBeInTheDocument()
 
     fireEvent.click(within(el).getByText('Greek Yogurt'))
 
-    await waitFor(() => expect(within(strip()).getByText('6x · 170g')).toBeInTheDocument())
+    await waitFor(() => expect(within(strip()).getByText('6× · 170g')).toBeInTheDocument())
     expect(suggestedCalls).toBe(2)
   })
 })

@@ -23,60 +23,65 @@ export async function GET(request: NextRequest) {
   const params = new URL(request.url).searchParams
   const limit = clampLimit(params.get('limit'))
   const days = clampDays(params.get('days'))
-  const partnerId = await acceptedPartnerIdOrNull(session.user.id)
-  const entries = await prisma.foodEntry.findMany({
-    where: {
-      dailyLog: { userId: session.user.id, date: { gte: suggestedWindowStart(new Date(), days) } },
-    },
-    select: { foodId: true, dailyLog: { select: { date: true } }, food: { select: { name: true } } },
-    take: SUGGESTED_ENTRY_SCAN_CAP,
-    orderBy: [{ dailyLog: { date: 'desc' } }, { id: 'asc' }],
-  })
-
-  // The name rides on the entry read because it is the third ranking key, and the slice to `limit`
-  // must happen after every key is known.
-  const counts = new Map<string, { name: string; count: number; lastLoggedAt: string }>()
-  for (const row of entries) {
-    const key = dateKey(row.dailyLog.date)
-    const seen = counts.get(row.foodId)
-    if (!seen) {
-      counts.set(row.foodId, { name: row.food.name, count: 1, lastLoggedAt: key })
-      continue
-    }
-    seen.count += 1
-    if (key > seen.lastLoggedAt) seen.lastLoggedAt = key
-  }
-
-  const ranked = rankSuggested(
-    Array.from(counts, ([foodId, standing]): SuggestedCandidate => ({
-      foodId,
-      name: standing.name,
-      count: standing.count,
-      lastLoggedAt: standing.lastLoggedAt,
-    })),
-    limit
-  )
-
-  const foods = await prisma.food.findMany({
-    where: { id: { in: ranked.map((row) => row.foodId) }, ...usableBy(session.user.id, partnerId) },
-    take: limit,
-  })
-  const byId = new Map(foods.map((row) => [row.id, row]))
-
-  // A food the caller may no longer read is dropped and not replaced: a backfill would read more
-  // rows than the ranking names.
-  const suggested = ranked.flatMap((row) => {
-    const food = byId.get(row.foodId)
-    if (!food) return []
-    return [
-      {
-        ...food,
-        owner: libraryOwner(food, session.user.id),
-        count: row.count,
-        lastLoggedAt: row.lastLoggedAt,
+  try {
+    const partnerId = await acceptedPartnerIdOrNull(session.user.id)
+    const entries = await prisma.foodEntry.findMany({
+      where: {
+        dailyLog: { userId: session.user.id, date: { gte: suggestedWindowStart(new Date(), days) } },
       },
-    ]
-  })
+      select: { foodId: true, dailyLog: { select: { date: true } }, food: { select: { name: true } } },
+      take: SUGGESTED_ENTRY_SCAN_CAP,
+      orderBy: [{ dailyLog: { date: 'desc' } }, { id: 'asc' }],
+    })
 
-  return NextResponse.json(suggested)
+    // The name rides on the entry read because it is the third ranking key, and the slice to `limit`
+    // must happen after every key is known.
+    const counts = new Map<string, { name: string; count: number; lastLoggedAt: string }>()
+    for (const row of entries) {
+      const key = dateKey(row.dailyLog.date)
+      const seen = counts.get(row.foodId)
+      if (!seen) {
+        counts.set(row.foodId, { name: row.food.name, count: 1, lastLoggedAt: key })
+        continue
+      }
+      seen.count += 1
+      if (key > seen.lastLoggedAt) seen.lastLoggedAt = key
+    }
+
+    const ranked = rankSuggested(
+      Array.from(counts, ([foodId, standing]): SuggestedCandidate => ({
+        foodId,
+        name: standing.name,
+        count: standing.count,
+        lastLoggedAt: standing.lastLoggedAt,
+      })),
+      limit
+    )
+
+    const foods = await prisma.food.findMany({
+      where: { id: { in: ranked.map((row) => row.foodId) }, ...usableBy(session.user.id, partnerId) },
+      take: limit,
+    })
+    const byId = new Map(foods.map((row) => [row.id, row]))
+
+    // A food the caller may no longer read is dropped and not replaced: a backfill would read more
+    // rows than the ranking names.
+    const suggested = ranked.flatMap((row) => {
+      const food = byId.get(row.foodId)
+      if (!food) return []
+      return [
+        {
+          ...food,
+          owner: libraryOwner(food, session.user.id),
+          count: row.count,
+          lastLoggedAt: row.lastLoggedAt,
+        },
+      ]
+    })
+
+    return NextResponse.json(suggested, { headers: { 'Cache-Control': 'private, no-store' } })
+  } catch {
+    // The body is fixed: a driver message would carry a host, a port or a row.
+    return NextResponse.json({ error: 'Unavailable' }, { status: 503 })
+  }
 }

@@ -139,7 +139,7 @@ export function FoodsView() {
             {suggested.map(f => (
               <button key={f.id} onClick={() => quickAdd(f.id)} className="shrink-0 rounded-xl bg-card border border-border px-3 py-2 text-left hover:bg-accent" style={{ boxShadow: 'var(--shadow-sm)' }}>
                 <p className="text-sm font-medium truncate max-w-[9rem]">{f.name}</p>
-                <p className="text-[10px] text-muted-foreground">{f.count}x · {Math.round(f.typicalG)}g</p>
+                <p className="text-[10px] text-muted-foreground">{f.count}× · {Math.round(f.typicalG)}g</p>
               </button>
             ))}
           </div>

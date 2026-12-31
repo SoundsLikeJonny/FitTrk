@@ -59,7 +59,7 @@ export default function TodayScreen() {
   const dateStr = todayStr();
   const { data: dailyLog, isLoading, refetch, error: logError } = useGetDailyLog({ date: dateStr });
   const { data: settings, refetch: refetchSettings } = useGetSettings();
-  const { data: suggested } = useGetSuggestedFoods();
+  const { data: suggested, refetch: refetchSuggested } = useGetSuggestedFoods();
   const deleteMutation = useDeleteFoodEntry();
   const addEntryMutation = useAddFoodEntry();
   const [refreshing, setRefreshing] = useState(false);
@@ -71,7 +71,9 @@ export default function TodayScreen() {
       // Settings are refetched too: a sex change made on the Settings tab must reach this card
       // on focus rather than waiting for the tab to remount.
       refetchSettings();
-    }, [refetch, refetchSettings]),
+      // The suggested counts move after a quick-add on any surface, so the strip is refreshed too.
+      refetchSuggested();
+    }, [refetch, refetchSettings, refetchSuggested]),
   );
 
   const entries = dailyLog?.entries ?? [];
@@ -114,7 +116,10 @@ export default function TodayScreen() {
     addEntryMutation.mutate(
       { data: { date: dateStr, foodId, multiplier: 1 } },
       {
-        onSuccess: () => refetch(),
+        onSuccess: () => {
+          refetch();
+          refetchSuggested();
+        },
         onError: (e) => {
           if (Platform.OS === 'web') alert(getErrorMessage(e));
           else Alert.alert('Error', getErrorMessage(e));

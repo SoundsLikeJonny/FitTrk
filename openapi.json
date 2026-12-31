@@ -209,6 +209,11 @@
                       {
                         "type": "object",
                         "properties": {
+                          "owner": {
+                            "type": "string",
+                            "enum": ["starter", "mine", "partner"],
+                            "description": "Library the food belongs to, from libraryOwner()"
+                          },
                           "count": {
                             "type": "number",
                             "description": "FoodEntry rows for this food inside the window"
@@ -219,6 +224,7 @@
                           }
                         },
                         "required": [
+                          "owner",
                           "count",
                           "lastLoggedAt"
                         ]

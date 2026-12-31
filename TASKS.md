@@ -444,3 +444,49 @@ Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/45. Branch: `fix/t28-mob
 Acceptance: `npx vitest run` green with the new test, `cd mobile && npx tsc --noEmit` clean,
 `npx tsc --noEmit` shows only the pre-existing `scan-label` error, SSR eslint exit 0 on the touched
 files, a PR open to `main`, and a comment on issue #45 with the evidence and the PR link.
+
+## Run 20261230-issue-52-suggested-foods
+
+Issue https://github.com/SoundsLikeJonny/FitTrk/issues/52, label `Platform: Mobile And Web`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T31 | Suggested foods: `GET /api/foods/suggested` ranks the caller's most-logged foods, and a quick-add strip on the web Today page, the web Foods page, the mobile Today screen and the mobile Foods screen adds one with multiplier 1 | - | todo | [T31](.agents/specs/T31.md) |
+
+### Order
+
+- **One wave, one task.** `T31` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T31.md`, `tdd` implements, then
+  `testing` and `review` run in the same wave. A blocking finding starts a new `tdd` pass, capped
+  at 5 iterations.
+- **Branch** `feat/t31-suggested-foods`, PR to `main`. The owner merges. No push to `main`.
+
+### Build steps carried by this row
+
+- **Schema.** `T31` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T31` adds the `/api/foods/suggested` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new error
+  beyond `app/api/scan-label/route.ts`, and `npx eslint -c eslint.ssr.config.mjs` on the touched
+  files.
+- **Mobile checks.** `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
+- **No rate limit.** `T31` adds no rate limit to `/api/foods/suggested`. The route is
+  authenticated, reads only the caller's rows, and is capped at 2000 entries and 20 foods per
+  request. A per-user limit is deferred until a caller shows the need.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified.
+- **One task per branch and PR.** The row does not push to `main`. It opens a PR and stops.
+
+### Evidence
+
+Filled at close. No row is `done` until the acceptance command ran and the PR is open.
+
+`T31` is `todo`. No branch exists, no PR is open, and no check has run.

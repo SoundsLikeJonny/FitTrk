@@ -423,6 +423,59 @@ describe('GET /api/foods/suggested — element shape', () => {
   })
 })
 
+describe('GET /api/foods/suggested — a rejected read', () => {
+  it('answers 503 with a fixed body when the entry read rejects', async () => {
+    signedIn()
+    findManyEntry.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:5432'))
+
+    const res = await GET(request())
+
+    expect(res.status).toBe(503)
+    await expect(res.json()).resolves.toEqual({ error: 'Unavailable' })
+  })
+
+  it('answers 503 with a fixed body when the food read rejects', async () => {
+    signedIn()
+    stubEntries([entry('f1', '2026-12-20')])
+    findManyFood.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:5432'))
+
+    const res = await GET(request())
+
+    expect(res.status).toBe(503)
+    await expect(res.json()).resolves.toEqual({ error: 'Unavailable' })
+  })
+})
+
+describe('GET /api/foods/suggested — cache', () => {
+  it('marks the 200 response private and no-store', async () => {
+    signedIn()
+    stubEntries([entry('f1', '2026-12-20')])
+    stubFoods([food({ id: 'f1', name: 'Oats' })])
+
+    const res = await GET(request())
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+  })
+})
+
+describe('GET /api/foods/suggested — openapi contract', () => {
+  it('carries owner on the 200 item schema', () => {
+    const doc = JSON.parse(readFileSync(path.resolve(process.cwd(), 'openapi.json'), 'utf8'))
+    const items =
+      doc.paths['/api/foods/suggested'].get.responses['200'].content['application/json'].schema
+        .items
+    const extra = items.allOf[1]
+
+    expect(extra.properties.owner).toEqual({
+      type: 'string',
+      enum: ['starter', 'mine', 'partner'],
+      description: 'Library the food belongs to, from libraryOwner()',
+    })
+    expect(extra.required).toContain('owner')
+  })
+})
+
 describe('GET /api/foods/suggested — no writes', () => {
   it('writes no row', async () => {
     signedIn()
