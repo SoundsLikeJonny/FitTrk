@@ -489,7 +489,7 @@ files, a PR open to `main`, and a comment on issue #45 with the evidence and the
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T29 | Mobile in-app update check: `mobile/src/utils/appUpdate.ts` picks the highest `build-<n>` release from `GET /repos/SoundsLikeJonny/FitTrk/releases`, compares it with the build number baked in at build time through `EXPO_PUBLIC_APP_BUILD`, and `mobile/app/tabs/settings.tsx` shows an update row that opens the APK asset URL in the browser — `mobile-only`, the web app deploys on merge and has no APK to update (AGENTS.md section 9) | - | done | [T29](.agents/specs/T29.md) |
+| T33 | Mobile in-app update check: `mobile/src/utils/appUpdate.ts` picks the highest `build-<n>` release from `GET /repos/SoundsLikeJonny/FitTrk/releases`, compares it with the build number baked in at build time through `EXPO_PUBLIC_APP_BUILD`, and `mobile/app/tabs/settings.tsx` shows an update row that opens the APK asset URL in the browser — `mobile-only`, the web app deploys on merge and has no APK to update (AGENTS.md section 9) | - | done | [T33](.agents/specs/T33.md) |
 
 **Evidence.** PR [#55](https://github.com/SoundsLikeJonny/FitTrk/pull/55), branch
 `feat/t29-mobile-auto-update`, commit `9fac231`. Acceptance command run 2026-12-30:
@@ -502,14 +502,19 @@ attached, so no mobile screen state is verified.
 
 ### Order
 
-One task, no wave. `T29` has no dependency and no parallel peer. It runs alone.
+One task, no wave. `T33` has no dependency and no parallel peer. It runs alone.
+
+Renumbered from `T29` to `T33` on rebase: `main` landed `T29` for the mobile active-workout
+banner tap (PR #49), `T30` for the mobile macro target line (PR #48), `T31` for the shared starter
+library (PR #50) and `T32` for the mobile exercise library. This row keeps its own spec at
+`.agents/specs/T33.md`.
 
 ### Build steps carried by this row
 
-- **Schema.** `T29` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+- **Schema.** `T33` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
   `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
   `vercel.json`.
-- **`openapi.json`.** `T29` does not change it. It does not run `npx orval`.
+- **`openapi.json`.** `T33` does not change it. It does not run `npx orval`.
   `mobile/src/api/generated/**` stays untouched.
 - **Node on `PATH`.** The row prefixes npm commands with
   `export PATH=/home/jonev/.local/node/bin:$PATH`.

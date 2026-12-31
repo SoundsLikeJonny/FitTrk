@@ -460,7 +460,7 @@ Rejected: a 409 on the starter-row guard instead of allowing the write. It keeps
 - A mobile test runner, a mobile CI job, or a new Playwright suite.
 - Reworking the pre-existing lint baseline or the `mobile/` type noise.
 
-## Phase 21 — T29 mobile in-app update check
+## Phase 21 — T33 mobile in-app update check
 
 ### 1. Request
 
@@ -488,7 +488,7 @@ this run does not re-open it.
 
 ### 3. Approach
 
-One row, `T29`. `mobile/src/utils/appUpdate.ts` exports a pure `pickLatestBuild(releases)` and a
+One row, `T33`. `mobile/src/utils/appUpdate.ts` exports a pure `pickLatestBuild(releases)` and a
 `checkForUpdate()` that fetches the releases list. The pure function parses each `tag_name` against
 `^build-(\d+)$`. It returns the highest number with its APK asset URL. `checkForUpdate()` compares
 that number with `Number(process.env.EXPO_PUBLIC_APP_BUILD)`.
