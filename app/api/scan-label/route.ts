@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
+import { checkScanRateLimit } from '@/lib/scan-rate-limit'
 
 const LABEL_PROMPT = `Analyze this nutrition label image. Extract the following information and respond in JSON format only:\n{\n  "name": "Product name if visible, otherwise describe the product",\n  "servingSizeG": serving size in grams (number),\n  "cal": calories per serving (number),\n  "fatG": total fat in grams per serving (number),\n  "carbG": total carbohydrates in grams per serving (number),\n  "proteinG": protein in grams per serving (number),\n  "typicalG": typical eaten amount in grams (same as serving size unless you can infer otherwise) (number)\n}\nRespond with raw JSON only. Do not include code blocks, markdown, or any other formatting.`
 
@@ -23,6 +24,16 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // Signup is open and every scan spends provider credit, so the quota runs before the body is
+    // buffered. A rejected body still spends one count.
+    const limit = await checkScanRateLimit(session.user.id)
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: limit.message },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } },
+      )
+    }
+
     // The body is buffered by formData() before any part size is known, so the declared length is
     // the only bound that runs before the first copy.
     const contentLength = Number(request.headers.get('content-length') ?? '')

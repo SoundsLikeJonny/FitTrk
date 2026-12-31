@@ -307,6 +307,28 @@ describe('scanErrorMessage', () => {
     expect(scanErrorMessage(500, { error: 42 })).toBe('The scan failed. Try again.')
   })
 
+  it('shows the error field of a 429 body from the scan rate limit', () => {
+    expect(scanErrorMessage(429, { error: 'Too many label scans. Try again in 12 minutes.' })).toBe(
+      'Too many label scans. Try again in 12 minutes.',
+    )
+  })
+
+  it('shows the error field of a 429 body that arrives as a JSON string', () => {
+    expect(scanErrorMessage(429, '{"error":"Too many label scans. Try again in 12 minutes."}')).toBe(
+      'Too many label scans. Try again in 12 minutes.',
+    )
+  })
+
+  it('carries the 429 message with no stack frame and no absolute path', () => {
+    const messages = [
+      scanErrorMessage(429, { error: 'Too many label scans. Try again in 12 minutes.' }),
+      scanErrorMessage(429, '{"error":"Too many label scans. Try again in 12 minutes."}'),
+    ]
+
+    expect(messages.filter((message) => message.includes(STACK_FRAME))).toEqual([])
+    expect(messages.filter((message) => message.includes('/home/'))).toEqual([])
+  })
+
   it('maps a status of 0 to the network line', () => {
     expect(scanErrorMessage(0)).toBe('Could not reach the server. Check your connection and try again.')
   })

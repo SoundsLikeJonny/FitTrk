@@ -714,6 +714,56 @@ reach a device until a new APK ships.
 - **Web.** `app/scan/_components/scan-view.tsx` is unchanged and its existing behaviour still holds.
   `T36` is `mobile-only`, so the web surface carries a regression check only.
 
+## Run 20261230-233509-t37-scan-rate-limit
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T37 | Per-user rate limit on `POST /api/scan-label`, keyed on `session.user.id`: a new additive `ScanRateLimit` model (`@@unique([userId, windowStart])`, cascade on user delete) counts attempts in a fixed 60-minute window, `lib/scan-rate-limit.ts` increments it in one `upsert` with `count: { increment: 1 }` and decides on the returned count, and `app/api/scan-label/route.ts` returns `429` with `Retry-After` and `{ error }` after `auth()` and the `ABACUSAI_API_KEY` check but before the `Content-Length` 413 and `formData()`, because signup is open at `app/api/signup/route.ts:8` and every scan spends `ABACUSAI_API_KEY` credit. Quota 30 per window. A fresh window prunes rows older than two windows, so no cron is needed. `web-only` for the code: the limit is server-side and no screen changes. Parity is behavioural and already carried: `app/scan/_components/scan-view.tsx:114` toasts `data.error` and `mobile/src/utils/scan.ts:176` `scanErrorMessage` returns the body `error`, both pinned by a new 429 test. `openapi.json` and `mobile/src/api/generated/**` are untouched; the 429 contract entry is a T38 dependency, and T38 is absent from `main` and must be added by its own task | - | done | `.agents/specs/T37.md` |
+
+### Order
+
+- **One wave, serial.** `T37` runs alone. No other row is unblocked in this run.
+- **Branch** `feat/t37-scan-rate-limit`, PR to `main`. The owner merges. No push to `main`.
+- **`T38` runs in a separate session.** This run does not add its row.
+
+### Build steps carried by this row
+
+- **Schema.** The change is additive: one new model, no column change and no drop. `prisma db push`
+  runs without `--accept-data-loss`. That flag never goes back into `vercel.json`.
+- **`openapi.json`.** This row does not touch it. It does not touch `mobile/src/api/generated/**`.
+  Orval does not run.
+- **Node on `PATH`.** Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web checks.** `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile check.** `cd mobile && npx tsc --noEmit`.
+- **Database.** `prisma db push` runs only against the throwaway cluster from `npm run test:db`, at
+  `postgresql://postgres:postgres@localhost:55432/fittrk_test`.
+- **Commits.** Every commit uses
+  `git -c user.name='Jon Evans' -c user.email='jonnythejet@gmail.com' commit ...`. Git config is not
+  modified.
+
+### Evidence
+
+Filled at close. No row is `done` until the acceptance command ran and the PR is open.
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | pass: 54 files / 1097 tests |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | pass: only the two pre-existing `FormData.get` errors |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs <touched files>` | pass: exit 0 |
+| AC4 | `cd mobile && npx tsc --noEmit` | pass: exit 0 |
+| AC5 | the new 429 test | pass: `lib/scan.mobile.test.ts` and `app/api/scan-label/route.test.ts` |
+| AC6 | `git diff --stat -- openapi.json mobile/src/api/generated` | pass: empty |
+| AC7 | `git diff --stat -- vercel.json` | pass: empty, and `grep -c accept-data-loss vercel.json` is 0 |
+| AC8 | `npx prisma validate` | pass: schema valid |
+| AC9 | emitted SQL with Prisma query logging against `npm run test:db` | pass: one `INSERT ... ON CONFLICT ... DO UPDATE ... RETURNING` |
+
+PR https://github.com/SoundsLikeJonny/FitTrk/pull/68, `Build check` pending at close. The 429
+contract entry stays absent from `openapi.json` until `T38` (PR #67). No rendered surface was
+opened, so the 429 message on web and mobile rests on the two existing code paths plus the new
+tests.
+
 ## Run 20261230-233509-t38-contract
 
 Issue: none. Follow-up from `T37` and PR #66.

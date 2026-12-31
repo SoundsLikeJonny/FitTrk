@@ -777,3 +777,82 @@ only. Rejected: a second row for the web front-photo work. `T27` shipped it. Rej
 - The web scan screen at `app/scan/_components/scan-view.tsx`. It ships.
 - A mobile test runner or a mobile CI job.
 - Any other row in `TASKS.md`. No row changes status in this run.
+
+## Run 20261230-233509-t37-scan-rate-limit
+
+### 1. Request
+
+Add one queue row, `T37`, for a per-user rate limit on `POST /api/scan-label`. The limit is keyed on
+`session.user.id` and counts attempts in a fixed 60-minute window. This run writes `TASKS.md` and
+`PLAN.md` only. It writes no spec, no test and no product code. The scope is confirmed and this run
+does not re-open it.
+
+### 2. Current state
+
+- `app/api/scan-label/route.ts:17` calls `auth()` and returns 401 at `:18`. The key check sits at
+  `:20` and returns 500 at `:22`. The `Content-Length` check sits at `:28` and returns 413 at `:30`.
+  `formData()` runs at `:33`. The provider call at `:71` sends `ABACUSAI_API_KEY` and spends credit.
+- `app/api/signup/route.ts:8` opens `POST` with no `auth()` call, so any caller can create an
+  account and then scan.
+- `prisma/schema.prisma:10` is the `User` model. It holds no rate-limit relation. The file holds no
+  `ScanRateLimit` model.
+- `app/scan/_components/scan-view.tsx:114` toasts `data?.error` when the response is not ok.
+- `mobile/src/utils/scan.ts:176` exports `scanErrorMessage`, which returns the body `error` field.
+- `lib/scan-rate-limit.ts` does not exist. `lib/` holds `scan.mobile.test.ts` and no rate-limit
+  module.
+- `TASKS.md` holds no `T37` row and no `T38` row. The last row is `T36` at `TASKS.md:650`.
+
+### 3. Approach
+
+One row, `T37`, with `depends on` `-`, status `todo` and spec `.agents/specs/T37.md`. The row is
+`web-only` for the code, because the limit is server-side and no screen changes. Parity is
+behavioural and both surfaces already carry it.
+
+Five decisions:
+
+1. **A Postgres model, not an in-memory `Map`.** A `Map` loses its counts on every cold start and on
+   every one of the two deployments. A `ScanRateLimit` row survives both. Rejected: an in-memory
+   `Map`, because it does not hold a count across instances.
+2. **A fixed 60-minute window and quota 30.** A fixed window needs one row per user per hour and one
+   `@@unique([userId, windowStart])` key. A sliding window needs a row per attempt and a wider read.
+   Rejected: a sliding window, because it costs more rows for the same protection.
+3. **The check runs before `formData()`.** The route returns 429 after `auth()` and the
+   `ABACUSAI_API_KEY` check, and before the `Content-Length` 413 at `:30` and `formData()` at `:33`.
+   A limited caller then spends no body copy and no provider credit. Rejected: a check after
+   `formData()`, because the body is already buffered at that point.
+4. **The prune runs on `count === 1`.** The first attempt in a fresh window deletes rows older than
+   two windows. That keeps the table small with no cron and no scheduled job. Rejected: a cron,
+   because the free hosting tier carries no scheduler here.
+5. **One `upsert` with `count: { increment: 1 }`.** The increment and the read are one statement, so
+   two parallel scans cannot both read the same count. The decision uses the returned count.
+   Rejected: a `findUnique` then an `update`, because that pair races.
+
+### 4. Risks
+
+- **The `User` model needs a back-relation.** A cascade delete needs a relation field on `User` at
+  `prisma/schema.prisma:10`. Mitigation: the row names the cascade, and the change is additive.
+- **`prisma db push` runs on every deploy.** A wrong relation can fail the build. Mitigation: the
+  change adds one model and one relation field, drops no column, and needs no
+  `--accept-data-loss`.
+- **The 429 body is a new response shape.** `openapi.json` does not carry it yet. Mitigation: both
+  clients already read `error` from the body, and the row pins that with a new 429 test. The
+  contract entry is a `T38` dependency.
+- **`T38` is absent from `main`.** Mitigation: this run does not add its row, and the row text
+  records the dependency.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+- **Ambiguity — the quota and the window length.** The request names neither. **Interpretation
+  chosen:** quota 30 per fixed 60-minute window, recorded in the row. A different quota changes one
+  constant in `lib/scan-rate-limit.ts` and no other file.
+- **Ambiguity — the `web-only` marker.** The row changes no screen, so rule 17 needs a recorded
+  reason. **Interpretation chosen:** `web-only` for the code, with the behavioural parity sentence
+  in the same row.
+
+### 5. Out of scope
+
+- The `T38` row. This run does not add it.
+- `openapi.json` and orval.
+- `mobile/src/api/generated/**`.
+- Any screen change on either surface.
+- Any other row in `TASKS.md`. No row changes status in this run.
+- Any change to `vercel.json` or the deploy command.
