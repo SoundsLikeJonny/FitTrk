@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable,
-  ActivityIndicator, Modal, KeyboardAvoidingView, Platform, Switch,
+  ActivityIndicator, Modal, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { TextInput } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +11,19 @@ import { useListFoods, useAddFoodEntry, useGetPartner } from '@/src/api/generate
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { Food } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
+
+type Recipient = 'me' | 'both' | 'partner';
+
+// A switch cannot express three states, so the recipient is a radio group. `me` omits the coop key
+// entirely, which is the shape the route already treats as a single-user entry.
+const recipientOptions = (partnerName: string | null) => [
+  { value: 'me' as const, label: 'Just me' },
+  { value: 'both' as const, label: 'Both' },
+  { value: 'partner' as const, label: partnerName ? `${partnerName} only` : 'Partner only' },
+];
+
+const recipientBody = (recipient: Recipient): { coop?: true; coopFor?: 'partner' } =>
+  recipient === 'me' ? {} : recipient === 'both' ? { coop: true } : { coop: true, coopFor: 'partner' };
 
 export default function FoodPickerScreen() {
   const router = useRouter();
@@ -23,12 +36,12 @@ export default function FoodPickerScreen() {
 
   const [selectedFood, setSelectedFood] = useState<Food | null>(null);
   const [multiplier, setMultiplier] = useState('1');
-  const [coop, setCoop] = useState(false);
+  const [recipient, setRecipient] = useState<Recipient>('me');
   const [adding, setAdding] = useState(false);
 
   const closeSheet = () => {
     setSelectedFood(null);
-    setCoop(false);
+    setRecipient('me');
   };
 
   const previewMacros = useMemo(() => {
@@ -53,12 +66,12 @@ export default function FoodPickerScreen() {
           foodId: selectedFood.id,
           multiplier: parseFloat(multiplier) || 1,
           date: dateStr,
-          ...(coop ? { coop: true } : {}),
+          ...recipientBody(recipient),
         },
       });
       setSelectedFood(null);
       setMultiplier('1');
-      setCoop(false);
+      setRecipient('me');
       router.back();
     } catch (e) {
       alert(getErrorMessage(e, 'Failed to add food'));
@@ -73,7 +86,7 @@ export default function FoodPickerScreen() {
       onPress={() => {
         setSelectedFood(item);
         setMultiplier('1');
-        setCoop(false);
+        setRecipient('me');
       }}
     >
       <View style={styles.foodInfo}>
@@ -174,16 +187,32 @@ export default function FoodPickerScreen() {
               />
 
               {canShare && (
-                <View style={styles.coopRow}>
-                  <Text style={styles.coopLabel}>Share with partner</Text>
-                  <Switch
-                    value={coop}
-                    onValueChange={setCoop}
-                    accessibilityLabel="Share with partner"
-                    trackColor={{ false: Colors.dark.muted, true: Colors.primary }}
-                    thumbColor={Colors.dark.foreground}
-                    ios_backgroundColor={Colors.dark.muted}
-                  />
+                <View style={styles.recipientGroup} accessibilityRole="radiogroup">
+                  <Text style={styles.recipientLabel}>Who is this for?</Text>
+                  <View style={styles.recipientRow}>
+                    {recipientOptions(partnership?.partnerName ?? null).map((option) => {
+                      const checked = recipient === option.value;
+                      return (
+                        <Pressable
+                          key={option.value}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked }}
+                          accessibilityLabel={option.label}
+                          onPress={() => setRecipient(option.value)}
+                          style={[styles.recipientOption, checked && styles.recipientOptionSelected]}
+                        >
+                          <Text
+                            style={[
+                              styles.recipientOptionText,
+                              checked && styles.recipientOptionTextSelected,
+                            ]}
+                          >
+                            {option.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 </View>
               )}
 
@@ -282,13 +311,31 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 20, fontFamily: Fonts.heading, color: Colors.dark.foreground },
   modalServing: { fontSize: 14, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginTop: 4, marginBottom: Spacing.md },
   multiplierInput: { backgroundColor: Colors.dark.card, marginBottom: Spacing.md },
-  coopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.md,
+  recipientGroup: { marginBottom: Spacing.md },
+  recipientLabel: {
+    fontSize: 12,
+    fontFamily: Fonts.body,
+    color: Colors.dark.mutedForeground,
+    marginBottom: Spacing.xs,
   },
-  coopLabel: { fontSize: 14, fontFamily: Fonts.body, color: Colors.dark.foreground },
+  recipientRow: { flexDirection: 'row', gap: Spacing.xs },
+  recipientOption: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.xs,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.dark.muted,
+    minHeight: 44,
+  },
+  recipientOptionSelected: { backgroundColor: Colors.primary },
+  recipientOptionText: {
+    fontSize: 12,
+    fontFamily: Fonts.bodyMedium,
+    color: Colors.dark.foreground,
+  },
+  recipientOptionTextSelected: { color: Colors.dark.background },
   previewRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: Spacing.lg },
   previewItem: { alignItems: 'center' },
   previewValue: { fontSize: 20, fontFamily: Fonts.monoBold },

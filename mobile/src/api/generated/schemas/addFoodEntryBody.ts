@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { AddFoodEntryBodyCoopFor } from './addFoodEntryBodyCoopFor';
 
 export type AddFoodEntryBody = {
   date?: string;
@@ -8,4 +9,5 @@ export type AddFoodEntryBody = {
   amountG?: number | null;
   coop?: boolean;
   coopGroupId?: string;
+  coopFor?: AddFoodEntryBodyCoopFor;
 };
