@@ -770,7 +770,8 @@ Issue: none. Follow-up from `T37` and PR #66.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T38 | Add the `413`, `415` and `429` responses to `openapi.json` for `POST /api/scan-label` and regenerate the mobile client, because the contract lists only `200`, `400`, `401` and `500` (`openapi.json:2282`) while the route now returns `413` for a body over 8 MB or a part over 8 MB, `415` for a part type outside JPEG, PNG, WebP, HEIC and HEIF, and `429` with `Retry-After` for a user over 30 scans in a 60-minute window (`app/api/scan-label/route.ts`) — `web-only`, the contract and the generated client are server-side and no screen changes | T37 | todo | `.agents/specs/T38.md` |
+| T38 | Add the `413`, `415` and `429` responses to `openapi.json` for `POST /api/scan-label` and regenerate the mobile client, because the contract lists only `200`, `400`, `401` and `500` (`openapi.json:2282`) while the route now returns `413` for a body over 8 MB or a part over 8 MB, `415` for a part type outside JPEG, PNG, WebP, HEIC and HEIF, and `429` with `Retry-After` for a user over 30 scans in a 60-minute window (`app/api/scan-label/route.ts`) — `web-only`, no screen or control changes; the contract and the generated client carry no user-visible state | T37 | done | `.agents/specs/T38.md` |
+| T39 | Stop `npx orval` from deleting the tracked `mobile/src/api/generated/API_REFERENCE.md`, because `clean: true` (`mobile/orval.config.ts:13`) wipes the output directory on every run and orval does not regenerate that file | - | todo | - |
 
 ### Order
 
@@ -801,12 +802,17 @@ Issue: none. Follow-up from `T37` and PR #66.
 
 | AC | command | result |
 | --- | --- | --- |
-| AC1 | `npx vitest run` | pending |
-| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | pending |
-| AC3 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | pending |
-| AC4 | `cd mobile && npx tsc --noEmit` | pending |
-| AC5 | `python3 -c "import json;json.load(open('openapi.json'))"` | pending |
-| AC6 | `git diff --stat -- prisma/` | pending |
+| AC1 | `npx vitest run` | `Test Files 55 passed (55)`, `Tests 1116 passed (1116)`, exit 0 |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | six errors, all pre-existing: two `app/api/scan-label/route.ts` TS2339 `FormData.get` at `(45,27)` and `(47,32)`, moved by T37; four `scanRateLimit` TS2339 in `lib/scan-rate-limit.ts` and `lib/scan-rate-limit.test.ts` from a stale generated Prisma client that constraint 7 forbids this task to regenerate. No new error |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs lib/openapi.contract.test.ts mobile/src/api/generated/api.ts` | exit 0, no output |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC5 | `python3 -c "import json;json.load(open('openapi.json'))"` | exit 0, no output |
+| AC6 | `git diff --stat -- prisma/` | empty, exit 0 |
+
+PR https://github.com/SoundsLikeJonny/FitTrk/pull/70. Fix-loop iterations: 4. Two non-blocking
+findings were recorded and not fixed: the requirement-2 guard test cannot fail on its own input
+(`lib/openapi.contract.test.ts:5`), and the headers invariant matches any key named `headers` at any
+depth (`lib/openapi.contract.test.ts:121`).
 
 ## Run 20261231-issue-69-suggested-foods-position
 
@@ -817,12 +823,12 @@ button.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T39 | Move the "suggested" foods strip below the added foods list and above the Add Food control on both Today surfaces: `app/(app)/today/_components/today-view.tsx` moves the strip from lines 168-180 to after the entry list at line 199, and `mobile/app/tabs/index.tsx` moves the strip from `ListHeaderComponent` at lines 281-307 into a new `ListFooterComponent` on the `FlatList` at line 186, above the Add Food FAB at lines 328-334 — both surfaces, one task, per rule 17. The Foods page on both surfaces is out of scope: it has no macro progress bars and no Add Food button, so issue 69 does not describe it | T35 | done | [T39](.agents/specs/T39.md) |
+| T40 | Move the "suggested" foods strip below the added foods list and above the Add Food control on both Today surfaces: `app/(app)/today/_components/today-view.tsx` moves the strip from lines 168-180 to after the entry list at line 199, and `mobile/app/tabs/index.tsx` moves the strip from `ListHeaderComponent` at lines 281-307 into a new `ListFooterComponent` on the `FlatList` at line 186, above the Add Food FAB at lines 328-334 — both surfaces, one task, per rule 17. The Foods page on both surfaces is out of scope: it has no macro progress bars and no Add Food button, so issue 69 does not describe it | T35 | done | [T40](.agents/specs/T40.md) |
 
 ### Order
 
-- **One wave, one task.** `T39` has no parallel peer. `T39` depends on `T35` because the strip and
-  the `GET /api/foods/suggested` route come from `T35`. Do not start `T39` before `T35` is `done`.
+- **One wave, one task.** `T40` has no parallel peer. `T40` depends on `T35` because the strip and
+  the `GET /api/foods/suggested` route come from `T35`. Do not start `T40` before `T35` is `done`.
 - **Serial inside the task.** `spec` writes the spec. Then `tdd` moves the strip on both surfaces.
   Then `testing` and `review` run in the same wave. A blocking finding starts a new `tdd` pass. The
   cap is 5 iterations.
@@ -831,9 +837,9 @@ button.
 
 ### Build steps carried by this row
 
-- **No schema change.** `T39` does not touch `prisma/schema.prisma`. It does not run
+- **No schema change.** `T40` does not touch `prisma/schema.prisma`. It does not run
   `prisma generate` and does not run `prisma db push`.
-- **No contract change.** `T39` does not change `openapi.json`. It does not run orval.
+- **No contract change.** `T40` does not change `openapi.json`. It does not run orval.
 - **Node on `PATH`.** Every npm command prefixes
   `export PATH=/home/jonev/.local/node/bin:$PATH`.
 - **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
@@ -842,7 +848,7 @@ button.
   has no test runner. Open the Today tab and make sure that the strip shows below the entry list
   and above the Add Food FAB.
 - **Commits.** Use `git -c user.name=... -c user.email=... commit`. Do not modify the git config.
-- **One task per branch and PR.** `T39` opens one PR and stops. It does not push to `main`.
+- **One task per branch and PR.** `T40` opens one PR and stops. It does not push to `main`.
 
 ### Evidence
 
@@ -869,3 +875,4 @@ Review passes, per rule 16 (260 changed lines, over the 200-line threshold):
 `rule-auditor`: 2 blocking at audit time, both closed by this section and by review pass 2. Fix loops: 1 of 5.
 
 PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commit `1ca8290`. The owner merges. Issue 69 stays open until the owner asks to close it.
+
