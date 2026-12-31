@@ -647,7 +647,7 @@ No branch and no PR exist. `T35` is taken and `done`, so the next free id is `T3
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T36 | Mobile food scan screen: `mobile/app/scan.tsx` captures a label photo and an optional front photo with `expo-image-picker` (`~17.0.10`). It posts both parts to `POST /api/scan-label` through `customFetchStream`, because Hermes has no `ReadableStream`. It stages the result in an editable form before `useCreateFood`. This row is `mobile-only`. The web scan screen already ships at `app/scan/_components/scan-view.tsx`, and issue #51 carries the `Platform: Mobile Only` label. This row supersedes the T27 `web-only` marker for the scan feature. `mobile/MOBILE_PLAN.md:168` recorded food scanning as out of scope, and issue #51 reopens that scope | - | todo | `.agents/specs/T36.md` |
+| T36 | Mobile food scan screen: `mobile/app/scan.tsx` captures a label photo and an optional front photo with `expo-image-picker` (`~17.0.10`). It posts both parts to `POST /api/scan-label` through `customFetchStream`, because Hermes has no `ReadableStream`. It stages the result in an editable form before `useCreateFood`. This row is `mobile-only`. The web scan screen already ships at `app/scan/_components/scan-view.tsx`, and issue #51 carries the `Platform: Mobile Only` label. This row supersedes the T27 `web-only` marker for the scan feature. `mobile/MOBILE_PLAN.md:168` recorded food scanning as out of scope, and issue #51 reopens that scope | - | done | `.agents/specs/T36.md` |
 
 ### Order
 
@@ -655,6 +655,31 @@ No branch and no PR exist. `T35` is taken and `done`, so the next free id is `T3
 - **Wave 2 — serial:** `T36` runs after `T32` is `done`. Both rows edit `mobile/app/_layout.tsx` and
   `mobile/app.json`, so the two rows never run in parallel.
 - **Branch** `feat/t36-mobile-scan`, PR to `main`. The owner merges. No push to `main`.
+
+### Evidence
+
+PR [#65](https://github.com/SoundsLikeJonny/FitTrk/pull/65), branch `feat/t36-mobile-label-scan`,
+commits `493b253`, `0429dcb`, `c1d67e8`. `mobile-only`, reason recorded in the row above.
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC2 | `npx tsc --noEmit \| grep -v '^mobile/'` | exit 2, two pre-existing `app/api/scan-label/route.ts` TS2339 at `(20,27)` and `(22,32)`; that file is unchanged by this diff |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs <4 touched files>` | exit 0, no output |
+| AC4 | `npx vitest run` | `Test Files 53 passed (53)`, `Tests 1044 passed (1044)`, exit 0 |
+| AC7 | `npx vitest run lib/scan.mobile.test.ts` | 56 passed |
+| AC18 | `node -e "...j.expo.plugins"` | `expo-router`, `expo-web-browser`, one `expo-image-picker` entry with both permission strings |
+| AC20 | `git diff --stat -- mobile/app/_layout.tsx` | empty |
+| AC21 | `git diff --stat -- app/scan/_components/scan-view.tsx app/api/scan-label/route.ts openapi.json mobile/src/api/generated` | empty |
+
+Review: one pass, `BLOCKING: yes` with 3 Medium, all fixed in `0429dcb`. `rule-auditor` 3 blocking
+on the first pass, all from `TASKS.md` and the spec being staged but not committed, fixed in
+`c1d67e8`. `security-reviewer` 0 Critical, 0 High; one Medium pre-existing outside the diff at
+`app/api/scan-label/route.ts:25` and `:35` (no upload size cap).
+
+Not verified: no rendered surface was opened; AC5 needs a device; `mobile/` has no test runner, so
+the screen has no RED/GREEN cycle; multipart on device is unconfirmed; the `app.json` plugin does not
+reach a device until a new APK ships.
 
 ### Build steps carried by this row
 
