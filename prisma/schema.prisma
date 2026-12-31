@@ -24,6 +24,7 @@ model User {
   dailyLogs        DailyLog[]
   weightLogs       WeightLog[]
   settings         UserSettings?
+  scanRateLimits   ScanRateLimit[]
 
   partnershipsAsA Partnership[] @relation("PartnershipUserA")
   partnershipsAsB Partnership[] @relation("PartnershipUserB")
@@ -264,4 +265,17 @@ model Partnership {
   // the spec asks for an index on each side explicitly and the table is tiny.
   @@index([userAId])
   @@index([userBId])
+}
+
+// One row per user per fixed 60-minute window. lib/scan-rate-limit.ts increments `count` in one
+// upsert, so two parallel scans cannot read the same value.
+model ScanRateLimit {
+  id          String   @id @default(cuid())
+  userId      String
+  windowStart DateTime
+  count       Int      @default(0)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, windowStart])
+  @@index([windowStart])
 }
