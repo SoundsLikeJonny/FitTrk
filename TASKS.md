@@ -682,7 +682,7 @@ merges. Both surfaces ship, so no `web-only` or `mobile-only` marker is owed.
 | AC5 | `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval` | regenerated `mobile/src/api/generated/**`; `grep -c useGetPartnerDailyLog mobile/src/api/generated/api.ts` prints `4` |
 | AC8 | `npx playwright test e2e/coop.spec.ts` | not run: `npm run dev` fails with `TurbopackInternalError: Too many open files (os error 24)`, so Playwright cannot start the web server |
 | AC10 | `grep -nE 'web-only\|mobile-only' TASKS.md \| grep T36` | no match |
-| Build check | PR #74 `Build check` | not observed |
+| Build check | PR #74 `Build check` | skipped, not pending: `web-ci.yml` sets `paths-ignore: mobile/**` on `pull_request`, and this diff touches `mobile/app/tabs/index.tsx` and `mobile/src/api/generated/**`, so GitHub ran no workflow. `gh run list --branch feat/t36-partner-daily-intake` is empty. The only checks are Vercel `pass` and Vercel Preview Comments `pass` |
 
 The five touched source files in AC3 are `app/api/daily-log/partner/route.ts`,
 `app/api/daily-log/partner/route.test.ts`, `app/(app)/today/_components/today-view.tsx`,
@@ -694,6 +694,7 @@ violations, `security-reviewer` 1 with 0 Critical, 0 High and 0 Medium, and 2 Lo
 Fix loops: 2.
 
 Not verified: manual check M1 (web Today) and manual check M2 (mobile Today) did not run. The coop
-E2E did not run. The PR `Build check` result is not observed.
+E2E did not run. The PR `Build check` did not run either: `paths-ignore: mobile/**` skips it for
+this diff, so the web build was never exercised by CI on this branch.
 
 No rendered surface was opened. No browser and no device were opened.
