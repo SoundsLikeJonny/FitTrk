@@ -548,6 +548,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "No accepted partner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -582,6 +592,14 @@
                   },
                   "coopGroupId": {
                     "type": "string"
+                  },
+                  "coopFor": {
+                    "type": "string",
+                    "enum": [
+                      "both",
+                      "partner"
+                    ],
+                    "default": "both"
                   }
                 },
                 "required": [

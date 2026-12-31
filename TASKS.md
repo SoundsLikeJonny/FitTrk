@@ -995,3 +995,54 @@ non-atomic read-then-delete) was closed by the status-guarded `deleteMany`.
 
 PR: [#73](https://github.com/SoundsLikeJonny/FitTrk/pull/73) to `main`, commit `1128217`. The owner
 merges.
+
+## Run 20261231-135600-t43-partner-only-meal
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T43 | Partner-only co-op meal on both surfaces: `POST /api/daily-log` reads `coopFor` and, when `coop === true` and `coopFor === 'partner'`, writes one `FoodEntry` into the accepted partner's `DailyLog` and no row for the caller, answering `409 { error: 'No accepted partner' }` when no partner exists; `app/(app)/today/_components/today-view.tsx` and `mobile/app/food-picker.tsx` replace the `Switch` with a three-way `Just me` / `Both` / `<partnerName> only` radio control, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T5, T6, T21 | done | [T43](.agents/specs/T43.md) |
+
+Gates, run on `feat/t43-partner-only-meal` at the final commit:
+
+| gate | command | result |
+| --- | --- | --- |
+| G1 | `npx vitest run app/api/daily-log/route.test.ts` | 63 passed |
+| G2 | `npx vitest run 'app/(app)/today/_components/today-view.test.tsx'` | 49 passed |
+| G3 | `npx vitest run` | 56 files, 1199 tests passed |
+| G4 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` |
+| G5 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | exit 0 |
+| G6 | `cd mobile && npx tsc --noEmit` | exit 0 |
+| G7 | `python3 -c "import json;json.load(open('openapi.json'))"` | exit 0 |
+| G8 | `git diff --stat -- prisma/ vercel.json` | empty |
+| G9 | `git diff -U0` on the two product UI files, grepped for `#[0-9a-fA-F]{3,8}` and `rgba?(` | no match |
+| G10 | `npx playwright test e2e/coop.spec.ts --workers=1` | 7 passed |
+| M1, M2, M3 | manual mobile checks | not run: no device or emulator was reachable |
+
+G10 needs its conditions recorded. It passes 7/7 only against a freshly started dev server with a
+reset database. Turbopack panics with `Too many open files (os error 24)` in this shell, so the
+suite ran against `next dev --webpack` with `WATCHPACK_POLLING=true`. A `next-server` left on port
+3000 from an earlier run makes `E1` and `E2` fail against a reset database.
+
+Review passes, per rule 16 (1734 changed lines, over the 200-line threshold):
+
+| pass | blocking | non-blocking | outcome |
+| --- | --- | --- | --- |
+| 1 (initial) | 3 | 5 | the stale `Share with partner` locator, the P2002 500 on both partner upserts and the E7 request race were closed with RED tests; the Medium parity pin and the Low tabindex, empty-document and `coopFor` table findings were closed too |
+| 2 (re-review) | 1 | 5 | the roving tabindex had made two of three radios keyboard-unreachable; closed with an arrow-key handler and a RED test, plus the caller-day upsert, the parity key check and the `data-entry-list` selector |
+| 3 (final) | 0 | 1 | the Low unredacted food owner on the partner-only pre-check and P2002 re-read was closed with two RED tests |
+
+The cadence calls for 9 passes at 1734 changed lines. 3 were run. The shortfall is recorded here
+rather than claimed as met.
+
+`rule-auditor`: 3 violations at audit time (rule 6, rule 16, rule 17), all closed by the fix pass.
+`security-reviewer`: 10 of 10 attack paths traced, no Critical, High or Medium finding, 1 Low (the
+unredacted food owner), closed with two RED tests. Fix loops: 3 of 5.
+
+Out of scope, recorded not fixed: the caller cannot edit or delete a partner-only entry. The row
+lives in the partner's `DailyLog`, and `PUT` and `DELETE /api/daily-log/[id]` scope on
+`{ dailyLog: { userId: session.user.id } }`, so the caller has no handle on it. The partner owns the
+row and removes it. A caller-side undo needs a cross-user write path and a `createdById` column, and
+it is a separate task (D6).
+
+PR: [#75](https://github.com/SoundsLikeJonny/FitTrk/pull/75) to `main`, commit `229fa9c`. Acceptance
+command `npx vitest run`, 56 files / 1199 tests passed. The owner merges.

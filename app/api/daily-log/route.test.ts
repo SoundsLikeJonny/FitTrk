@@ -167,6 +167,21 @@ describe('POST /api/daily-log — single-user path', () => {
       update: {},
     })
   })
+
+  it('re-reads the caller day when its upsert loses the P2002 race', async () => {
+    signedIn()
+    findFirstFood.mockResolvedValue({ id: 'f2' } as never)
+    upsertLog.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+    findUniqueLog.mockResolvedValue({ id: 'l9' } as never)
+
+    const res = await POST(jsonRequest({ date: DATE, foodId: 'f2' }))
+
+    expect(res.status).toBe(200)
+    expect(findUniqueLog).toHaveBeenCalledWith({
+      where: { userId_date: { userId: CALLER, date: DAY } },
+    })
+    expect(createPayloads()[0].dailyLogId).toBe('l9')
+  })
 })
 
 describe('POST /api/daily-log — coop truthiness', () => {
@@ -296,6 +311,25 @@ describe('POST /api/daily-log — co-op twin', () => {
     expect(caller.order).toBe(3)
     expect(twin.order).toBe(7)
   })
+
+  it('re-reads the partner day when its upsert loses the P2002 race', async () => {
+    upsertLog.mockReset()
+    upsertLog
+      .mockResolvedValueOnce({ id: 'l1' } as never)
+      .mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+    findUniqueLog.mockResolvedValue({ id: 'l2' } as never)
+
+    const res = await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true }))
+
+    expect(res.status).toBe(200)
+    expect(findUniqueLog).toHaveBeenCalledWith({
+      where: { userId_date: { userId: PARTNER, date: DAY } },
+    })
+    const [caller, twin] = createPayloads()
+    expect(caller.dailyLogId).toBe('l1')
+    expect(twin.dailyLogId).toBe('l2')
+    expect(transaction).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('POST /api/daily-log — idempotency', () => {
@@ -361,6 +395,302 @@ describe('POST /api/daily-log — no accepted partner', () => {
     expect(createEntry).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ coopGroupId: null }) })
     )
+    expect(transaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/daily-log — partner-only', () => {
+  beforeEach(() => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstFood.mockResolvedValue({ id: 'f2' } as never)
+    // Distinct day ids per owner, so a caller-day write cannot pass as a partner-day write.
+    upsertLog.mockReset()
+    upsertLog.mockImplementation((async (args: {
+      where: { userId_date: { userId: string } }
+    }) => ({
+      id: args.where.userId_date.userId === PARTNER ? 'l2' : 'l1',
+    })) as never)
+  })
+
+  it('writes one entry into the partner day and none into the caller day', async () => {
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' })
+    )
+
+    expect(res.status).toBe(200)
+    expect(createEntry).toHaveBeenCalledTimes(1)
+    expect(createPayloads()[0].dailyLogId).toBe('l2')
+    expect(upsertLog).toHaveBeenCalledTimes(1)
+    expect(upsertLog).toHaveBeenCalledWith({
+      where: { userId_date: { userId: PARTNER, date: DAY } },
+      create: { userId: PARTNER, date: DAY },
+      update: {},
+    })
+  })
+
+  it('returns 409 with No accepted partner and writes nothing when coopFor is partner and no partner exists', async () => {
+    findFirstPartnership.mockResolvedValue(null)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' })
+    )
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: 'No accepted partner' })
+    expect(createEntry).not.toHaveBeenCalled()
+    expect(upsertLog).not.toHaveBeenCalled()
+    expect(transaction).not.toHaveBeenCalled()
+  })
+
+  it('does not fall back to a single-user entry when coopFor is partner and no partner exists', async () => {
+    findFirstPartnership.mockResolvedValue(null)
+
+    await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+
+    expect(createPayloads()).toHaveLength(0)
+  })
+
+  it('runs the 409 after the food lookup and before any dailyLog upsert', async () => {
+    findFirstPartnership.mockResolvedValue(null)
+
+    await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+
+    expect(findFirstFood).toHaveBeenCalledTimes(1)
+    expect(findFirstFood.mock.invocationCallOrder[0]).toBeLessThan(
+      upsertLog.mock.invocationCallOrder[0] ?? Number.MAX_SAFE_INTEGER
+    )
+    expect(upsertLog).not.toHaveBeenCalled()
+  })
+
+  it('honours a supplied coopGroupId and mints a UUID when it is absent', async () => {
+    await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+    expect(createEntry).toHaveBeenCalledTimes(1)
+    expect(createPayloads()[0].coopGroupId).toBe('g1')
+    expect(createPayloads()[0].dailyLogId).toBe('l2')
+
+    createEntry.mockClear()
+    await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+    expect(createEntry).toHaveBeenCalledTimes(1)
+    expect(createPayloads()[0].coopGroupId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(createPayloads()[0].dailyLogId).toBe('l2')
+  })
+
+  it('returns the existing partner entry from the pre-check without writing', async () => {
+    const existing = { id: 'fe9', coopGroupId: 'g1', food: FOOD }
+    findFirstEntry.mockResolvedValue(existing as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toEqual(existing)
+    expect(findFirstEntry).toHaveBeenCalledWith({
+      where: { dailyLogId: 'l2', coopGroupId: 'g1' },
+      include: { food: true },
+    })
+    expect(createEntry).not.toHaveBeenCalled()
+  })
+
+  it('redacts a food owner the caller cannot read on the pre-check row', async () => {
+    // The caller supplies coopGroupId, so the pre-check can name a group that already sits on the
+    // partner day under a third user's food. The response must not carry that owner id.
+    const existing = { id: 'fe9', coopGroupId: 'g1', food: { ...FOOD, userId: 'u3' } }
+    findFirstEntry.mockResolvedValue(existing as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.food.userId).toBeNull()
+    expect(body.food.name).toBe('Oats')
+    expect(body.coopGroupId).toBe('g1')
+  })
+
+  it('redacts a food owner the caller cannot read on the P2002 re-read row', async () => {
+    const existing = { id: 'fe9', coopGroupId: 'g1', food: { ...FOOD, userId: 'u3' } }
+    findFirstEntry.mockResolvedValueOnce(null).mockResolvedValueOnce(existing as never)
+    createEntry.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.food.userId).toBeNull()
+    expect(body.food.name).toBe('Oats')
+  })
+
+  it('keeps the accepted partner food owner intact on the pre-check row', async () => {
+    const existing = { id: 'fe9', coopGroupId: 'g1', food: { ...FOOD, userId: PARTNER } }
+    findFirstEntry.mockResolvedValue(existing as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    const body = await res.json()
+    expect(body.food.userId).toBe(PARTNER)
+  })
+
+  it('re-reads the partner pair after a P2002 and returns that row', async () => {
+    const existing = { id: 'fe9', coopGroupId: 'g1', food: FOOD }
+    findFirstEntry.mockResolvedValueOnce(null).mockResolvedValueOnce(existing as never)
+    createEntry.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toEqual(existing)
+    expect(findFirstEntry).toHaveBeenLastCalledWith({
+      where: { dailyLogId: 'l2', coopGroupId: 'g1' },
+      include: { food: true },
+    })
+  })
+
+  it('404s when the partner pair has no row left to re-read', async () => {
+    findFirstEntry.mockResolvedValue(null)
+    createEntry.mockRejectedValue(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    expect(res.status).toBe(404)
+    await expect(res.json()).resolves.toEqual({ error: 'Not found' })
+  })
+
+  it('numbers the partner row by the partner day length', async () => {
+    countEntries.mockReset()
+    countEntries.mockImplementation((async (args: {
+      where: { dailyLogId: string }
+    }) => (args.where.dailyLogId === 'l2' ? 4 : 1)) as never)
+
+    await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+
+    expect(countEntries).toHaveBeenCalledWith({ where: { dailyLogId: 'l2' } })
+    expect(createEntry).toHaveBeenCalledTimes(1)
+    expect(createPayloads()[0].order).toBe(4)
+  })
+
+  it('calls no transaction on the partner-only path', async () => {
+    await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+
+    expect(transaction).not.toHaveBeenCalled()
+  })
+
+  it('re-reads the partner day when its upsert loses the P2002 race', async () => {
+    upsertLog.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+    findUniqueLog.mockResolvedValue({ id: 'l2' } as never)
+
+    const res = await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+
+    expect(res.status).toBe(200)
+    expect(findUniqueLog).toHaveBeenCalledWith({
+      where: { userId_date: { userId: PARTNER, date: DAY } },
+    })
+    expect(createEntry).toHaveBeenCalledTimes(1)
+    expect(createPayloads()[0].dailyLogId).toBe('l2')
+  })
+
+  it('rethrows a partner day failure that is not a P2002', async () => {
+    upsertLog.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'P1001' }) as never)
+
+    await expect(
+      POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+    ).rejects.toThrow('boom')
+    expect(findUniqueLog).not.toHaveBeenCalled()
+  })
+
+  it('rethrows the P2002 when the partner day cannot be re-read', async () => {
+    upsertLog.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'P2002' }) as never)
+    findUniqueLog.mockResolvedValue(null)
+
+    await expect(
+      POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' }))
+    ).rejects.toThrow('dup')
+    expect(createEntry).not.toHaveBeenCalled()
+  })
+
+  it('writes the partner row even when both write flags are false', async () => {
+    findFirstPartnership.mockResolvedValue(
+      partnership({ canWriteAtoB: false, canWriteBtoA: false })
+    )
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner' })
+    )
+
+    expect(res.status).toBe(200)
+    expect(createEntry).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns 200 with the partner entry, its food and its coopGroupId', async () => {
+    createEntry.mockImplementation((async () => ({
+      id: 'fe9',
+      coopGroupId: 'g1',
+      food: FOOD,
+    })) as never)
+
+    const res = await POST(
+      jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor: 'partner', coopGroupId: 'g1' })
+    )
+
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toMatchObject({
+      id: 'fe9',
+      coopGroupId: 'g1',
+      food: { id: 'f2' },
+    })
+    expect(createEntry).toHaveBeenCalledTimes(1)
+    expect(createEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ include: { food: true } })
+    )
+    expect(createPayloads()[0].dailyLogId).toBe('l2')
+  })
+})
+
+describe('POST /api/daily-log — coopFor fallbacks', () => {
+  beforeEach(() => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstFood.mockResolvedValue({ id: 'f2' } as never)
+  })
+
+  it.each([
+    ['the string "me"', 'me'],
+    ['the string "BOTH"', 'BOTH'],
+    ['the string "Partner"', 'Partner'],
+    ['the boolean true', true],
+    ['null', null],
+    ['the number 1', 1],
+    ['the empty string', ''],
+  ])('treats coopFor %s as both', async (_label, coopFor) => {
+    const res = await POST(jsonRequest({ date: DATE, foodId: 'f2', coop: true, coopFor }))
+
+    expect(res.status).toBe(200)
+    expect(transaction).toHaveBeenCalledTimes(1)
+    expect(createEntry).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['absent', undefined],
+    ['false', false],
+  ])('treats coopFor partner with coop %s as a plain single-user entry', async (_label, coop) => {
+    const res = await POST(jsonRequest({ date: DATE, foodId: 'f2', coop, coopFor: 'partner' }))
+
+    expect(res.status).toBe(200)
+    expect(createEntry).toHaveBeenCalledTimes(1)
+    expect(createPayloads()[0].coopGroupId).toBeNull()
+    expect(createPayloads()[0].dailyLogId).toBe('l1')
     expect(transaction).not.toHaveBeenCalled()
   })
 })
@@ -557,6 +887,17 @@ describe('openapi.json /api/daily-log', () => {
 
     expect(body.properties.coop).toEqual({ type: 'boolean', default: false })
     expect(body.properties.coopGroupId).toEqual({ type: 'string' })
+    expect(body.required).toEqual(['foodId'])
+  })
+
+  it('documents coopFor as an enum with a both default', () => {
+    const body = postBody()
+
+    expect(body.properties.coopFor).toEqual({
+      type: 'string',
+      enum: ['both', 'partner'],
+      default: 'both',
+    })
     expect(body.required).toEqual(['foodId'])
   })
 
