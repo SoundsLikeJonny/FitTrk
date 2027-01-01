@@ -192,8 +192,8 @@ describe('document-wide invariants', () => {
     expect(offenders).toEqual([])
   })
 
-  it('holds 28 path keys', () => {
-    expect(Object.keys(doc.paths)).toHaveLength(28)
+  it('holds 29 path keys', () => {
+    expect(Object.keys(doc.paths)).toHaveLength(29)
   })
 
   it('holds a headers key only on the 429 entry of /api/scan-label', () => {

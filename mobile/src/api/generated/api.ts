@@ -1410,6 +1410,78 @@ export function useGetPartnerDailyLog<TData = Awaited<ReturnType<typeof getPartn
 
 
 
+export const getDeletePartnerDailyLogEntryUrl = (id: string,) => {
+
+
+
+
+  return `/api/daily-log/partner/${id}`
+}
+
+/**
+ * @summary Remove one entry from the accepted partner's food log
+ */
+export const deletePartnerDailyLogEntry = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Success> => {
+
+  return customFetch<Success>(getDeletePartnerDailyLogEntryUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePartnerDailyLogEntryMutationKey = () => ['deletePartnerDailyLogEntry'] as const;
+
+export const getDeletePartnerDailyLogEntryMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>, TError,DeletePartnerDailyLogEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>, TError,DeletePartnerDailyLogEntryMutationVariables, TContext> => {
+
+const mutationKey = getDeletePartnerDailyLogEntryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>, DeletePartnerDailyLogEntryMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deletePartnerDailyLogEntry(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePartnerDailyLogEntryMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>>
+
+    export type DeletePartnerDailyLogEntryMutationError = ErrorType<Error>
+    export type DeletePartnerDailyLogEntryMutationVariables = {id: string}
+
+    /** @summary Remove one entry from the accepted partner's food log */
+export const useDeletePartnerDailyLogEntry = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>, TError,DeletePartnerDailyLogEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>,
+        TError,
+        DeletePartnerDailyLogEntryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePartnerDailyLogEntryMutationOptions(options), queryClient);
+    }
+
 export const getUpdateFoodEntryUrl = (id: string,) => {
 
 

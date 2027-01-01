@@ -718,7 +718,7 @@ reach a device until a new APK ships.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T44 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T45](.agents/specs/T45.md) |
+| T44 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T44](.agents/specs/T44.md) |
 
 ### Order
 
@@ -1072,7 +1072,7 @@ merges.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T45 | Partner set attribution and a shared rest timer on the live co-op session, on both surfaces: `SetLog.createdByUserId` separates the caller's own sets from the partner's mirrored sets in `GET /api/sessions/[id]` and both session screens label each set by its owner, and `WorkoutSession.restStartedAt` plus `WorkoutSession.restDurationSec` carry the rest timer so both partners see one countdown — web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx`, one task, per rule 17. The three columns are additive and nullable, so `prisma db push` accepts them without `--accept-data-loss`. The codegen step runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after `npx orval`, because `clean: true` at `mobile/orval.config.ts:13` deletes that tracked file and `T39` is still `todo` | T7, T13, T13b, T14, T15 | todo | [T45](.agents/specs/T45.md) |
+| T45 | Partner set attribution and a shared rest timer on the live co-op session, on both surfaces: `SetLog.createdByUserId` separates the caller's own sets from the partner's mirrored sets in `GET /api/sessions/[id]` and both session screens label each set by its owner, and `WorkoutSession.restStartedAt` plus `WorkoutSession.restDurationSec` carry the rest timer so both partners see one countdown — web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx`, one task, per rule 17. The three columns are additive and nullable, so `prisma db push` accepts them without `--accept-data-loss`. The codegen step runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after `npx orval`, because `clean: true` at `mobile/orval.config.ts:13` deletes that tracked file and `T39` is still `todo` | T7, T13, T13b, T14, T15 | done | [T45](.agents/specs/T45.md) |
 
 ### Order
 
@@ -1122,6 +1122,12 @@ merges.
 | G6 | `npx prisma db push` against `localhost:55432/fittrk_test` | in sync, no `--accept-data-loss` |
 | G7 | `npx playwright test e2e/coop.spec.ts --workers=1` | 6 passed, 1 failed; the new `E8` panel test passed, `E2` failed on a strict-mode locator and fails the same way on `origin/main` full suite (5 passed, 1 failed) |
 | M1 | manual mobile check | not run: no device or emulator was reachable |
+
+T45 is `done`. PR [#76](https://github.com/SoundsLikeJonny/FitTrk/pull/76) merged it to `main` at
+`846479d`, from branch `feat/t43-coop-live-partner-sets`. The three nullable columns are in
+`prisma/schema.prisma`: `WorkoutSession.restStartedAt` at `:132`, `WorkoutSession.restDurationSec`
+at `:133`, and `SetLog.createdByUserId` at `:159`. No PR is open for T45.
+
 ## Run 20261231-134852-coop-live-partner-sets
 
 | id | title | depends on | status | spec |
@@ -1172,3 +1178,53 @@ it is a separate task (D6).
 
 PR: [#75](https://github.com/SoundsLikeJonny/FitTrk/pull/75) to `main`, commit `229fa9c`. Acceptance
 command `npx vitest run`, 56 files / 1199 tests passed. The owner merges.
+
+## Run 20261231-t46-partner-entry-remove
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T46 | Remove a partner's food entry from the Partner view on Today, on both surfaces: a new `DELETE /api/daily-log/partner/[id]` route at `app/api/daily-log/partner/[id]/route.ts` deletes the accepted partner's `FoodEntry` row only and leaves a co-op twin in the caller's own log, `app/(app)/today/_components/today-view.tsx` and `mobile/app/tabs/index.tsx` gain a Remove control on a partner row, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T42, T43, T44 | todo | [T46](.agents/specs/T46.md) |
+
+### Order
+
+- **One wave, one task.** `T46` has no parallel peer. It depends on `T42`, `T43` and `T44`, and all
+  three are `done`.
+- **Serial inside the task.** `spec` writes `.agents/specs/T46.md`. Then `tdd` implements the route,
+  the contract and both surfaces. Then `testing`, `review`, `rule-auditor` and `security-reviewer`
+  run in one wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
+- **Branch** `feat/t46-partner-entry-remove`, PR to `main`. The owner authorized the merge of this
+  PR. Do not push to `main`.
+
+### Build steps carried by this row
+
+- **Route rule.** `DELETE /api/daily-log/partner/[id]` deletes the partner's `FoodEntry` row only.
+  A co-op twin in the caller's own log stays.
+- **Schema.** `T46` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T46` adds the `/api/daily-log/partner/{id}` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  Then it runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md`. The `clean: true` flag
+  at `mobile/orval.config.ts:13` deletes that tracked file. `mobile/src/api/generated/**` is
+  written by orval and never hand-edited.
+- **Contract test.** `lib/openapi.contract.test.ts:195` moves from 28 to 29 path keys.
+- **E2E.** `e2e/coop.spec.ts` `E8` at `:313` asserts no Remove button on a partner row. `T46`
+  changes `E8` and adds `E10`.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
+  modified. Git identity is unset, so a plain `git commit` fails.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the manual check, because `mobile/`
+  has no test runner. Open the Today tab, switch to Partner, and remove one partner entry.
+- **One task per branch and PR.** `T46` opens one PR and stops. It does not push to `main`.
+
+### Acceptance
+
+- **Web.** On `/today`, the Partner view shows a Remove control on each partner entry. Removing one
+  deletes the partner's `FoodEntry` row and the row leaves the list. A co-op twin in the caller's
+  own log stays.
+- **Mobile.** On the Today tab, the Partner view shows a Remove control on each partner entry.
+  Removing one deletes the partner's `FoodEntry` row and the row leaves the list. A co-op twin in
+  the caller's own log stays.
