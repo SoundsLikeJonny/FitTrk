@@ -1199,6 +1199,7 @@ command `npx vitest run`, 56 files / 1199 tests passed. The owner merges.
 | schema | `git diff --stat -- prisma/` | empty |
 | review | `review-3` | 1 blocking (mobile row order) closed in `tdd-6` |
 | security | `security-reviewer-1` | no findings; `maintenance` disclosure closed in `tdd-6` |
+| PR | [#79](https://github.com/SoundsLikeJonny/FitTrk/pull/79) to `main` | merged as `894f908` |
 
 Not run: manual checks AC10 and AC11. No dev server and no emulator were opened, so neither card was
 seen rendered. The cards are proven by tests, `tsc` and source text only.
