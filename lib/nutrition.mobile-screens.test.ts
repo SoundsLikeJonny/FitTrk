@@ -79,3 +79,74 @@ describe('Settings screen sex control', () => {
     expect(settingsScreen).not.toContain('calcTargets')
   })
 })
+
+describe('Today screen partner macro bars', () => {
+  it('renders both cards through the one summary renderer', () => {
+    // Two call sites: the mine card and the partner card. A second copy of the row markup would
+    // let the two cards drift apart.
+    expect(todayScreen.match(/<MacroSummary/g) ?? []).toHaveLength(2)
+    expect(todayScreen).toContain('function MacroSummary(')
+  })
+
+  it('feeds the partner summary the partner totals and the partner own targets', () => {
+    expect(todayScreen).toContain('totals={partnerTotals}')
+    expect(todayScreen).toContain('targets={partnerTargets}')
+    expect(todayScreen).toContain('totals={totals}')
+    expect(todayScreen).toContain('targets={targets}')
+  })
+
+  it('reads the partner targets from the partner day payload', () => {
+    expect(todayScreen).toContain('partnerDay?.targets ?? null')
+  })
+
+  it('keeps the plain number row for a partner with no targets', () => {
+    const partnerCard =
+      todayScreen.match(/testID="partner-totals"[\s\S]*?<\/View>\n\s*\) : \(/)?.[0] ?? ''
+    expect(partnerCard).toContain('partnerTargets ? (')
+    expect(partnerCard).toContain('<MacroSummary')
+    expect(partnerCard).toContain('styles.macroItem')
+  })
+
+  it('keeps the partner card testID and the partner name heading', () => {
+    expect(todayScreen).toContain('testID="partner-totals"')
+    expect(todayScreen).toContain("partnerDay?.partnerName ?? 'Partner'")
+  })
+})
+
+const todayView = readFileSync(
+  new URL('../app/(app)/today/_components/today-view.tsx', import.meta.url),
+  'utf8',
+)
+const macroTypes = readFileSync(new URL('../mobile/src/types/index.ts', import.meta.url), 'utf8')
+
+// The web partner card draws its four rows in this order. The labels carry a unit suffix that the
+// mobile MACROS labels do not, so both sides are reduced to the bare macro name before comparing.
+function webPartnerRowOrder(): string[] {
+  const card = todayView.match(/data-partner-totals[\s\S]*?\) : targets && \(/)?.[0] ?? ''
+  return [...card.matchAll(/label="([^"]+)"/g)].map((m) => (m[1] ?? '').replace(/ \(g\)( min)?$/, ''))
+}
+
+// The mobile renderer maps this explicit order array, so the array is the mobile row order.
+function mobilePartnerRowOrder(): string[] {
+  const order = todayScreen.match(/const MACRO_ROW_ORDER = \[([^\]]*)\] as const/)?.[1] ?? ''
+  const labels: Record<string, string> = { protein: 'Protein', fat: 'Fat', carbs: 'Carbs' }
+  return [...order.matchAll(/'([a-z]+)'/g)].map((m) => labels[m[1] ?? ''] ?? '')
+}
+
+describe('Today screen partner macro row order', () => {
+  it('draws the four rows in the web order: Calories, Protein, Fat, Carbs', () => {
+    expect(webPartnerRowOrder()).toEqual(['Calories', 'Protein', 'Fat', 'Carbs'])
+    expect(mobilePartnerRowOrder()).toEqual(['Protein', 'Fat', 'Carbs'])
+  })
+
+  it('maps the explicit order array instead of the MACROS list', () => {
+    expect(todayScreen).toContain('MACRO_ROW_ORDER.map(')
+    expect(todayScreen).not.toContain('MACROS.filter(isMacroTarget).map(')
+  })
+
+  it('keeps MACROS in its own order, which is not the row order', () => {
+    // EditEntrySheet maps all four MACROS entries, so reordering MACROS to fix the card would move
+    // that sheet's rows instead. The card order lives in MACRO_ROW_ORDER.
+    expect(macroTypes).toMatch(/'carbs'[\s\S]*'fat'/)
+  })
+})

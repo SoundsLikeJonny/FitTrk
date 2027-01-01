@@ -1180,3 +1180,29 @@ it is a separate task (D6).
 
 PR: [#75](https://github.com/SoundsLikeJonny/FitTrk/pull/75) to `main`, commit `229fa9c`. Acceptance
 command `npx vitest run`, 56 files / 1199 tests passed. The owner merges.
+
+## Run 20261231-120000-partner-today-bars
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T46 | Partner progress bars on Today, both surfaces: `GET /api/daily-log/partner` gains a nullable `targets` read through a new `partnerTargetsFor` helper in `lib/ownership.ts` that re-checks `status === 'accepted'` and keys `userSettings` on the partner id, and the existing Partner card in `app/(app)/today/_components/today-view.tsx` and `mobile/app/tabs/index.tsx` draws the same four `MacroBar` rows as the Mine card against those targets, with `openapi.json` and the regenerated mobile client in the same PR — both surfaces, one task, per rule 17. `maintenance` is dropped from the partner projection because it inverts to the partner's body weight | T44 | done | [T46](.agents/specs/T46.md) |
+
+### Evidence
+
+| gate | command | result |
+| --- | --- | --- |
+| unit + integration | `npx vitest run` | 59 files / 1353 tests passed, exit 0 |
+| web types | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` |
+| mobile types | `cd mobile && npx tsc --noEmit` | exit 0 |
+| SSR lint | `npx eslint -c eslint.ssr.config.mjs <touched files>` | exit 0 |
+| contract | `python3 -c "import json;json.load(open('openapi.json'))"` | exit 0 |
+| schema | `git diff --stat -- prisma/` | empty |
+| review | `review-3` | 1 blocking (mobile row order) closed in `tdd-6` |
+| security | `security-reviewer-1` | no findings; `maintenance` disclosure closed in `tdd-6` |
+
+Not run: manual checks AC10 and AC11. No dev server and no emulator were opened, so neither card was
+seen rendered. The cards are proven by tests, `tsc` and source text only.
+
+Note: an earlier attempt on this branch built a duplicate `GET /api/partner/daily-log` route because
+the branch started from `1d7bf09`, before T44 shipped the Mine/Partner toggle. That attempt was
+abandoned and the branch was reset to `origin/main` at `9fdeafa`.

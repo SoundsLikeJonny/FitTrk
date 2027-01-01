@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import type { Partnership } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import type { LibraryOwner } from '@/lib/library-owner'
+import { calcTargets } from '@/lib/nutrition'
 
 // Foods and exercises are either shared starter rows (userId null, isCustom false), readable and
 // usable by everyone, or private rows owned by one user. Matches the GET /api/foods and
@@ -264,4 +265,36 @@ export async function canWritePartnerLibrary(callerId: string, ownerId: string):
   const row = await getPartnership(callerId, ownerId)
   if (!row || row.status !== 'accepted') return false
   return canWriteOnRow(row, callerId)
+}
+
+/**
+ * The partner's own macro targets, or null when the partnership grants no read or the partner has
+ * no settings row. AGENTS.md rule 2: the settings read is keyed on the partner id that the
+ * partnership row names, never on an id from the request, and the accepted status is re-checked
+ * here rather than trusted from the caller. The caller's own targets are never a fallback: a bar
+ * drawn against another person's weight, sex and mode is wrong for the partner it describes.
+ *
+ * `maintenance` is dropped from the projection. It is weightLb * calMultiplier * sexFactor, so at
+ * the default multiplier the caller could divide it back out to the partner's body weight. Neither
+ * card reads it.
+ */
+export type PartnerTargets = Omit<ReturnType<typeof calcTargets>, 'maintenance'>
+
+export async function partnerTargetsFor(
+  callerId: string,
+  partnerId: string
+): Promise<PartnerTargets | null> {
+  if (callerId === partnerId) return null
+  const row = await getPartnership(callerId, partnerId)
+  if (!row || row.status !== 'accepted') return null
+  const settings = await prisma.userSettings.findUnique({ where: { userId: partnerId } })
+  if (!settings) return null
+  const targets = calcTargets(settings)
+  return {
+    calorieMax: targets.calorieMax,
+    proteinTarget: targets.proteinTarget,
+    proteinMin: targets.proteinMin,
+    fatMin: targets.fatMin,
+    carbTarget: targets.carbTarget,
+  }
 }

@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
-import { acceptedPartnerId, redactForeignFoodOwners } from '@/lib/ownership'
+import { acceptedPartnerId, partnerTargetsFor, redactForeignFoodOwners } from '@/lib/ownership'
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -26,16 +26,19 @@ export async function GET(request: NextRequest) {
   // The partner id comes from the partnership row, never from the request: a `partnerId` query
   // param would be an IDOR. No accepted partnership means no partner day to read.
   const partnerId = await acceptedPartnerId(session.user.id)
-  if (!partnerId) return NextResponse.json({ partnerName: null, entries: [] })
+  if (!partnerId) return NextResponse.json({ partnerName: null, entries: [], targets: null })
   // A read only: the caller's own day is upserted on demand, but a partner's day must never be
   // created by someone else's request.
-  const [partner, log] = await Promise.all([
+  const [partner, log, targets] = await Promise.all([
     prisma.user.findUnique({ where: { id: partnerId }, select: { name: true } }),
     prisma.dailyLog.findUnique({
       where: { userId_date: { userId: partnerId, date } },
       include: { entries: { include: { food: true }, orderBy: { order: 'asc' } } },
     }),
+    // The partner's own targets, so a bar describes the partner rather than the caller. Null when
+    // the partner has no settings row, which the card renders as plain numbers.
+    partnerTargetsFor(session.user.id, partnerId),
   ])
   const entries = log ? redactForeignFoodOwners(log, session.user.id, partnerId).entries : []
-  return NextResponse.json({ partnerName: partner?.name ?? null, entries })
+  return NextResponse.json({ partnerName: partner?.name ?? null, entries, targets })
 }

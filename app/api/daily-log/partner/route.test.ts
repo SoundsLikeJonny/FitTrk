@@ -6,19 +6,22 @@ import type { Partnership } from '@prisma/client'
 vi.mock('@/auth', () => ({ auth: vi.fn() }))
 vi.mock('@/lib/db', () => ({
   prisma: {
-    partnership: { findFirst: vi.fn() },
+    partnership: { findFirst: vi.fn(), findUnique: vi.fn() },
     dailyLog: { findUnique: vi.fn(), upsert: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
     foodEntry: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), upsert: vi.fn() },
     user: { findUnique: vi.fn() },
+    userSettings: { findUnique: vi.fn() },
   },
 }))
 
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
+import { calcTargets } from '@/lib/nutrition'
 import { GET } from './route'
 
 const authMock = vi.mocked(auth)
 const findFirstPartnership = vi.mocked(prisma.partnership.findFirst)
+const findUniquePartnership = vi.mocked(prisma.partnership.findUnique)
 const findUniqueLog = vi.mocked(prisma.dailyLog.findUnique)
 const upsertLog = vi.mocked(prisma.dailyLog.upsert)
 const createLog = vi.mocked(prisma.dailyLog.create)
@@ -29,6 +32,7 @@ const updateEntry = vi.mocked(prisma.foodEntry.update)
 const deleteEntry = vi.mocked(prisma.foodEntry.delete)
 const upsertEntry = vi.mocked(prisma.foodEntry.upsert)
 const findUniqueUser = vi.mocked(prisma.user.findUnique)
+const findUniqueSettings = vi.mocked(prisma.userSettings.findUnique)
 
 const CALLER = 'u1'
 const PARTNER = 'u2'
@@ -59,6 +63,17 @@ function getRequest(query = `?date=${DATE}`): NextRequest {
 
 function signedIn(id: string | undefined = CALLER) {
   authMock.mockResolvedValue({ user: id ? { id } : {} } as never)
+}
+
+// The partner targets projection: calcTargets minus maintenance, which the route must not ship.
+function withoutMaintenance(targets: ReturnType<typeof calcTargets>) {
+  return {
+    calorieMax: targets.calorieMax,
+    proteinTarget: targets.proteinTarget,
+    proteinMin: targets.proteinMin,
+    fatMin: targets.fatMin,
+    carbTarget: targets.carbTarget,
+  }
 }
 
 function food(owner: string | null) {
@@ -93,9 +108,18 @@ function entry(owner: string | null) {
 beforeEach(() => {
   vi.clearAllMocks()
   findFirstPartnership.mockResolvedValue(null)
+  findUniquePartnership.mockResolvedValue(null)
   findUniqueLog.mockResolvedValue(null)
   findUniqueUser.mockResolvedValue({ name: 'Wife' } as never)
+  findUniqueSettings.mockResolvedValue(null)
 })
+
+// The route resolves the partner through acceptedPartnerId (findFirst) and the targets helper
+// re-checks the same pair through getPartnership (findUnique), so both mocks carry the row.
+function partnershipRow(status: 'accepted' | 'pending' | 'declined' = 'accepted') {
+  findFirstPartnership.mockResolvedValue(partnership({ status }))
+  findUniquePartnership.mockResolvedValue(partnership({ status }))
+}
 
 afterEach(() => {
   vi.useRealTimers()
@@ -122,23 +146,24 @@ describe('GET /api/daily-log/partner — no accepted partnership', () => {
     const res = await GET(getRequest())
 
     expect(res.status).toBe(200)
-    await expect(res.json()).resolves.toEqual({ partnerName: null, entries: [] })
+    await expect(res.json()).resolves.toEqual({ partnerName: null, entries: [], targets: null })
     expect(findUniqueUser).not.toHaveBeenCalled()
     expect(findUniqueLog).not.toHaveBeenCalled()
+    expect(findUniqueSettings).not.toHaveBeenCalled()
   })
 })
 
 describe('GET /api/daily-log/partner — the partner day', () => {
   beforeEach(() => {
     signedIn()
-    findFirstPartnership.mockResolvedValue(partnership())
+    partnershipRow()
   })
 
   it('returns an empty entry list for a missing day', async () => {
     const res = await GET(getRequest())
 
     expect(res.status).toBe(200)
-    await expect(res.json()).resolves.toEqual({ partnerName: 'Wife', entries: [] })
+    await expect(res.json()).resolves.toEqual({ partnerName: 'Wife', entries: [], targets: null })
     expect(upsertLog).not.toHaveBeenCalled()
   })
 
@@ -161,12 +186,12 @@ describe('GET /api/daily-log/partner — the partner day', () => {
     })
   })
 
-  it('carries exactly partnerName and entries', async () => {
+  it('carries exactly partnerName, entries and targets', async () => {
     findUniqueLog.mockResolvedValue({ id: 'l2', userId: PARTNER, date: DAY, entries: [] } as never)
 
     const res = await GET(getRequest())
 
-    expect(Object.keys(await res.json()).sort()).toEqual(['entries', 'partnerName'])
+    expect(Object.keys(await res.json()).sort()).toEqual(['entries', 'partnerName', 'targets'])
   })
 
   it('ignores a partnerId query param', async () => {
@@ -198,10 +223,116 @@ describe('GET /api/daily-log/partner — the partner day', () => {
   })
 })
 
+describe('GET /api/daily-log/partner — the partner targets', () => {
+  const partnerSettings = {
+    id: 's2',
+    userId: PARTNER,
+    weightLb: 140,
+    mode: 'bulk',
+    cutDeficit: 250,
+    bulkSurplus: 300,
+    calMultiplier: 12,
+    proteinMultiplier: 1,
+    proteinMinMultiplier: 0.7,
+    fatMinMultiplier: 0.3,
+    sex: 'female',
+  }
+
+  beforeEach(() => {
+    signedIn()
+    partnershipRow()
+  })
+
+  it('projects the partner own settings through calcTargets', async () => {
+    findUniqueSettings.mockResolvedValue(partnerSettings as never)
+
+    const res = await GET(getRequest())
+
+    expect((await res.json()).targets).toEqual(withoutMaintenance(calcTargets(partnerSettings)))
+  })
+
+  it('carries no maintenance key, which would invert to the partner weight', async () => {
+    // maintenance = weightLb * calMultiplier * sexFactor, so at the default multiplier the caller
+    // could divide it back out to the partner's body weight. Neither card reads it.
+    findUniqueSettings.mockResolvedValue(partnerSettings as never)
+
+    const body = await (await GET(getRequest())).json()
+
+    expect(body.targets).not.toHaveProperty('maintenance')
+    expect(Object.keys(body.targets).sort()).toEqual([
+      'calorieMax',
+      'carbTarget',
+      'fatMin',
+      'proteinMin',
+      'proteinTarget',
+    ])
+  })
+
+  it('reads the settings row keyed on the partner id, never the caller id', async () => {
+    findUniqueSettings.mockResolvedValue(partnerSettings as never)
+
+    await GET(getRequest())
+
+    expect(findUniqueSettings).toHaveBeenCalledTimes(1)
+    expect(findUniqueSettings).toHaveBeenCalledWith({ where: { userId: PARTNER } })
+  })
+
+  it('returns null targets when the partner has no settings row', async () => {
+    findUniqueSettings.mockResolvedValue(null)
+
+    const res = await GET(getRequest())
+
+    expect((await res.json()).targets).toBeNull()
+  })
+
+  it('returns null targets while the partnership is pending and reads no settings', async () => {
+    partnershipRow('pending')
+    findUniqueSettings.mockResolvedValue(partnerSettings as never)
+
+    const res = await GET(getRequest())
+
+    expect((await res.json()).targets).toBeNull()
+    expect(findUniqueSettings).not.toHaveBeenCalled()
+  })
+
+  it('returns null targets when the partnership is declined and reads no settings', async () => {
+    partnershipRow('declined')
+    findUniqueSettings.mockResolvedValue(partnerSettings as never)
+
+    const res = await GET(getRequest())
+
+    expect((await res.json()).targets).toBeNull()
+    expect(findUniqueSettings).not.toHaveBeenCalled()
+  })
+
+  it('returns null targets when the partnership is revoked and reads no settings', async () => {
+    // Revoked means the row is gone, so both partnership lookups find nothing.
+    findFirstPartnership.mockResolvedValue(null)
+    findUniquePartnership.mockResolvedValue(null)
+    findUniqueSettings.mockResolvedValue(partnerSettings as never)
+
+    const res = await GET(getRequest())
+
+    expect((await res.json()).targets).toBeNull()
+    expect(findUniqueSettings).not.toHaveBeenCalled()
+  })
+
+  it('keeps partnerName and entries alongside the targets', async () => {
+    findUniqueLog.mockResolvedValue({ id: 'l2', entries: [entry(PARTNER)] } as never)
+    findUniqueSettings.mockResolvedValue(partnerSettings as never)
+
+    const body = await (await GET(getRequest())).json()
+
+    expect(body.partnerName).toBe('Wife')
+    expect(body.entries).toHaveLength(1)
+    expect(body.targets.calorieMax).toBeCloseTo(1812, 6)
+  })
+})
+
 describe('GET /api/daily-log/partner — redaction', () => {
   beforeEach(() => {
     signedIn()
-    findFirstPartnership.mockResolvedValue(partnership())
+    partnershipRow()
   })
 
   it("redacts a third user's food owner", async () => {
@@ -229,7 +360,7 @@ describe('GET /api/daily-log/partner — redaction', () => {
 describe('GET /api/daily-log/partner — the date param', () => {
   beforeEach(() => {
     signedIn()
-    findFirstPartnership.mockResolvedValue(partnership())
+    partnershipRow()
   })
 
   it('defaults the date to today in UTC', async () => {
@@ -257,7 +388,7 @@ describe('GET /api/daily-log/partner — the date param', () => {
 describe('GET /api/daily-log/partner — an invalid date', () => {
   beforeEach(() => {
     signedIn()
-    findFirstPartnership.mockResolvedValue(partnership())
+    partnershipRow()
   })
 
   it('returns 400 for a malformed date and queries nothing', async () => {
