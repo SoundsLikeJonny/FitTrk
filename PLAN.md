@@ -1009,11 +1009,11 @@ replaces it.
 
 ### 4. Risks
 
-- **Blocker (a) — orval deletes a tracked file.** `mobile/orval.config.ts:13` sets `clean: true`,
+- **Blocker (a) — orval deletes a generated file.** `mobile/orval.config.ts:13` sets `clean: true`,
   so `npx orval` wipes `mobile/src/api/generated/` and does not regenerate
   `mobile/src/api/generated/API_REFERENCE.md`. `T41` cannot fix it, because rule 5 makes
-  `mobile/orval.config.ts` read-only. Mitigation: run
-  `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after every orval run.
+  `mobile/orval.config.ts` read-only. `T39` retired that file and `.gitignore:51` ignores it, so
+  the deletion removes no tracked file and no restore step is necessary.
 - **Blocker (b) — git identity is unset.** `git config user.name` and `user.email` hold no value,
   so `git commit` fails. Mitigation: every commit uses
   `git -c user.name=... -c user.email=... commit`. Git config is not modified. The owner must name
@@ -1071,8 +1071,9 @@ state. Scope is confirmed, and this run does not re-open it.
   `app/session/[id]/_components/session-view.tsx:14-15` and at
   `mobile/app/session/[id]/index.tsx:52-53`. No rest column exists in
   `prisma/schema.prisma:120-141`.
-- `mobile/src/api/generated/API_REFERENCE.md` is tracked and `mobile/orval.config.ts:13` sets
-  `clean: true`, so `npx orval` deletes it. `T39` is `todo` and records this.
+- `mobile/orval.config.ts:13` sets `clean: true`, so `npx orval` wipes
+  `mobile/src/api/generated/`. `T39` retired `mobile/src/api/generated/API_REFERENCE.md` and
+  `.gitignore:51` ignores it.
 
 ### 3. Approach
 
@@ -1100,10 +1101,10 @@ a separate table. Two nullable columns on the session row need no join and no ne
 - **`prisma db push` runs on every deploy.** Mitigation: all three columns are nullable and no
   column is dropped, so the push succeeds without `--accept-data-loss`. That flag never goes back
   into `vercel.json`.
-- **`npx orval` deletes a tracked file.** `mobile/orval.config.ts:13` sets `clean: true`, so the run
-  deletes `mobile/src/api/generated/API_REFERENCE.md`. Mitigation: the row runs
-  `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after orval. `T39` is still `todo` and
-  owns the permanent fix.
+- **`npx orval` deletes a generated file.** `mobile/orval.config.ts:13` sets `clean: true`, so the
+  run deletes `mobile/src/api/generated/API_REFERENCE.md`. `T39` retired that file and
+  `.gitignore:51` ignores it, so the deletion removes no tracked file and no restore step is
+  necessary.
 - **Two partners can start a rest timer at the same moment.** Mitigation: the last write wins on one
   session row, and the spec states that rule.
 - **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit` plus
@@ -1159,8 +1160,8 @@ stage the result in `app/scan/_components/scan-review-form.tsx` and accept it th
 - `mobile/app/scan.tsx` exists. `mobile/app/_layout.tsx` renders a bare `Stack` with no `Screen`
   entries, so expo-router picks up a new route file without a registration.
   `mobile/src/api/customFetch.ts:145` exports `customFetchStream`, the XHR-based transport.
-- `mobile/orval.config.ts:13` sets `clean: true`. `mobile/src/api/generated/API_REFERENCE.md`
-  exists and `T39` records it as tracked.
+- `mobile/orval.config.ts:13` sets `clean: true`. `T39` retired
+  `mobile/src/api/generated/API_REFERENCE.md` and `.gitignore:51` ignores it.
 - `lib/food-approximation.ts` does not exist. `app/describe/` does not exist.
 
 ### Approach
@@ -1196,8 +1197,8 @@ decisions:
   same change.
 - **Orval deletes `mobile/src/api/generated/API_REFERENCE.md`.** `mobile/orval.config.ts:13` sets
   `clean: true`, so `npx orval` wipes the output directory and does not regenerate that file.
-  Mitigation: the row runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after every
-  orval run and records that in the PR. `T39` stays `todo`.
+  `T39` retired that file and `.gitignore:51` ignores it, so the deletion removes no tracked file
+  and no restore step is necessary.
 - **The request cites two wrong line numbers.** The model id sits at
   `app/api/scan-label/route.ts:85`, not `:103`. The review form sits at
   `app/scan/_components/scan-view.tsx:233-269`, not `:196-231`. Mitigation: the row cites the
