@@ -1360,3 +1360,52 @@ T46 for the partner progress bars:
 | AC18 | mobile Today tab through `expo start --web` | Remove confirms on web, the row leaves the partner list, the caller twin stays; the device `Alert.alert` path was not run (no emulator) |
 
 Review wave: `review` 0 blocking, `rule-auditor` 0 violations, `security-reviewer` 0 Critical/High/Medium and 1 Low (a revoke race between `acceptedPartnerId` and `deleteMany`, the same pattern as `DELETE /api/daily-log/[id]`).
+
+## Run 20261231-190320-today-add-food-visible
+
+Issue: none. Run report: `.agents/runs/20261231-190320-today-add-food-visible/run.md`.
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T49 | Web Today Add Food control stays reachable and uncovered on a phone browser: `app/(app)/layout.tsx:10` reserves `pb-20` (80px) for the fixed bottom nav, but `components/bottom-nav.tsx:19` is `fixed bottom-0` with `h-16` (64px), `border-t` (1px) and `.safe-area-bottom` (`app/globals.css:90-92`), so the nav is 99px tall on a notched iPhone and covers the bottom 19px of the Add Food button at `app/(app)/today/_components/today-view.tsx:325` at maximum scroll; the app layout bottom padding must clear the nav height plus `env(safe-area-inset-bottom)`, and the Add Food control must be reachable by scrolling and must not be covered by the nav — `web-only` for the code, because the mobile Today screen already pins its Add Food FAB above the tab bar at `mobile/app/tabs/index.tsx:452-458` (`styles.fab` at `:602-617`, `listContent` `paddingBottom: 100` at `:476`) and has no defect | - | done | [T49](.agents/specs/T49.md) |
+
+### Evidence
+
+| gate | command | result |
+| --- | --- | --- |
+| unit + integration | `npx vitest run` | 60 files / 1365 tests passed, exit 0 |
+| web types | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` |
+| SSR lint | `npx eslint -c eslint.ssr.config.mjs <touched files>` | exit 0 |
+| E2E | `npx playwright test e2e/today-add-food.spec.ts` | 2 passed (A1, A2) |
+| review | `review-1` | no blocking findings (4 low, non-blocking) |
+| PR | [#83](https://github.com/SoundsLikeJonny/FitTrk/pull/83) to `main` | open |
+
+Not run: a real phone browser. The geometry is measured in Chromium at 390x664 with a 34px
+bottom inset set through the `--safe-bottom` token.
+
+### Order
+
+- **One wave, one task.** `T49` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T49.md`. Then `tdd` fixes the layout
+  bottom padding and the Today Add Food control. Then `testing` and `review` run in the same wave.
+  A blocking finding starts a new `tdd` pass. The cap is 5 iterations.
+- **Branch** `fix/t47-today-add-food-visible`, PR to `main`. The owner merges. Do not push to
+  `main`.
+
+### Build steps carried by this row
+
+- **No schema change.** `T49` does not touch `prisma/schema.prisma`. It does not run
+  `prisma generate` and does not run `prisma db push`.
+- **No contract change.** `T49` does not change `openapi.json`. It does not run orval.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** `T49` is `web-only`, so `mobile/` must not change. Run
+  `cd mobile && npx tsc --noEmit` only if a mobile file changes.
+- **Rendered surface.** A phone-browser check at the iPhone 13 profile (390x664) with a 34px bottom
+  inset must show the Add Food button above the nav at maximum scroll. The row states that no
+  surface was opened unless someone opened it.
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
+  modified.
+- **One task per branch and PR.** `T49` opens one PR and stops. It does not push to `main`.
