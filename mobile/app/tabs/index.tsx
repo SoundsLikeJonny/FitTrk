@@ -122,16 +122,7 @@ export default function TodayScreen() {
     setRefreshing(false);
   };
 
-  const handleDelete = (id: string) => {
-    const doDelete = () => {
-      deleteMutation.mutate(
-        { id },
-        { onSuccess: () => refetch(), onError: (e) => {
-          if (Platform.OS === 'web') alert(getErrorMessage(e));
-          else Alert.alert('Error', getErrorMessage(e));
-        }},
-      );
-    };
+  const confirmDelete = (doDelete: () => void) => {
     if (Platform.OS === 'web') {
       if (confirm('Remove this entry?')) doDelete();
     } else {
@@ -142,9 +133,21 @@ export default function TodayScreen() {
     }
   };
 
+  const handleDelete = (id: string) => {
+    confirmDelete(() => {
+      deleteMutation.mutate(
+        { id },
+        { onSuccess: () => refetch(), onError: (e) => {
+          if (Platform.OS === 'web') alert(getErrorMessage(e));
+          else Alert.alert('Error', getErrorMessage(e));
+        }},
+      );
+    });
+  };
+
   // Removes the partner's row only: the caller's own co-op twin is a separate row and stays.
   const handlePartnerDelete = (id: string) => {
-    const doDelete = () => {
+    confirmDelete(() => {
       deletePartnerMutation.mutate(
         { id },
         { onSuccess: () => refetchPartnerDay(), onError: (e) => {
@@ -152,15 +155,7 @@ export default function TodayScreen() {
           else Alert.alert('Error', getErrorMessage(e));
         }},
       );
-    };
-    if (Platform.OS === 'web') {
-      if (confirm('Remove this entry?')) doDelete();
-    } else {
-      Alert.alert('Remove Entry', 'Remove this food entry?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Remove', style: 'destructive', onPress: doDelete },
-      ]);
-    }
+    });
   };
 
   // A quick-add sends no amountG and no coop key: the entry takes the food's typical amount and

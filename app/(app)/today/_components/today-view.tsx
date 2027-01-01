@@ -204,13 +204,17 @@ export function TodayView() {
 
   // Removes the partner's row only. The caller's own co-op twin is a separate row and stays.
   const deletePartnerEntry = async (id: string) => {
-    const res = await fetch(`/api/daily-log/partner/${id}`, { method: 'DELETE' })
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      toast.error(data?.error ?? 'Failed to remove entry')
-      return
+    try {
+      const res = await fetch(`/api/daily-log/partner/${id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        toast.error(data?.error ?? 'Failed to remove entry')
+        return
+      }
+      fetchPartnerDay()
+    } catch {
+      toast.error('Failed to remove entry')
     }
-    fetchPartnerDay()
   }
 
   const changeDate = (days: number) => {

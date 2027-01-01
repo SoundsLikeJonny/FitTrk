@@ -310,7 +310,7 @@ test('E7: a partner-only meal lands on the partner day and not on the caller day
   await ctxB.close()
 })
 
-test('E8: a meal logged by one partner is read-only under the other partner toggle', async ({
+test('E8: a meal logged by one partner shows a Remove control and no Edit control under the other partner toggle', async ({
   browser,
   request,
 }) => {

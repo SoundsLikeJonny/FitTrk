@@ -1380,6 +1380,27 @@ describe('TodayView — removing a partner entry', () => {
     expect(screen.getByText('Partner Rice')).toBeInTheDocument()
   })
 
+  it('reports the error when the delete request rejects', async () => {
+    vi.mocked(toast.error).mockClear()
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/daily-log/partner/') && init?.method === 'DELETE') {
+        throw new TypeError('Failed to fetch')
+      }
+      return dispatcher(accepted)(input, init)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to remove entry'))
+    expect(screen.getByText('Partner Rice')).toBeInTheDocument()
+  })
+
   it('cancels without a request', async () => {
     mockPartnerDay()
     render(<TodayView />)
@@ -1416,5 +1437,22 @@ describe('TodayView — removing a partner entry', () => {
     expect(mobileTodaySource).toContain('trash-outline')
     expect(mobileTodaySource).toContain('refetchPartnerDay()')
     expect(mobileTodaySource).toContain("style: 'destructive'")
+  })
+
+  it('shares one confirm helper between the own-entry and partner deletes', () => {
+    const helper = mobileTodaySource.match(
+      /const confirmDelete = \(doDelete: \(\) => void\) => \{[\s\S]*?\n  \};/,
+    )?.[0] ?? ''
+    expect(helper).toContain("Platform.OS === 'web'")
+    expect(helper).toContain("confirm('Remove this entry?')")
+    expect(helper).toContain("style: 'destructive'")
+    expect(mobileTodaySource.match(/Remove this food entry\?/g)).toHaveLength(1)
+
+    const handleDelete =
+      mobileTodaySource.match(/const handleDelete = \(id: string\) => \{[\s\S]*?\n  \};/)?.[0] ?? ''
+    const handlePartnerDelete =
+      mobileTodaySource.match(/const handlePartnerDelete = \(id: string\) => \{[\s\S]*?\n  \};/)?.[0] ?? ''
+    expect(handleDelete).toContain('confirmDelete(')
+    expect(handlePartnerDelete).toContain('confirmDelete(')
   })
 })

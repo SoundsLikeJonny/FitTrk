@@ -718,7 +718,7 @@ reach a device until a new APK ships.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T44 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T44](.agents/specs/T44.md) |
+| T44 | Partner daily intake on Today: `GET /api/daily-log/partner?date=` returns the accepted partner's `FoodEntry` rows for one local day, read-only and redacted, and both Today surfaces gain a `Mine \| Partner` toggle that switches the macro totals and the entry list — both surfaces ship; no single-surface marker owed | T2, T5, T18 | done | [T45](.agents/specs/T45.md) |
 
 ### Order
 
@@ -1072,7 +1072,7 @@ merges.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T45 | Partner set attribution and a shared rest timer on the live co-op session, on both surfaces: `SetLog.createdByUserId` separates the caller's own sets from the partner's mirrored sets in `GET /api/sessions/[id]` and both session screens label each set by its owner, and `WorkoutSession.restStartedAt` plus `WorkoutSession.restDurationSec` carry the rest timer so both partners see one countdown — web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx`, one task, per rule 17. The three columns are additive and nullable, so `prisma db push` accepts them without `--accept-data-loss`. The codegen step runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after `npx orval`, because `clean: true` at `mobile/orval.config.ts:13` deletes that tracked file and `T39` is still `todo` | T7, T13, T13b, T14, T15 | done | [T45](.agents/specs/T45.md) |
+| T45 | Partner set attribution and a shared rest timer on the live co-op session, on both surfaces: `SetLog.createdByUserId` separates the caller's own sets from the partner's mirrored sets in `GET /api/sessions/[id]` and both session screens label each set by its owner, and `WorkoutSession.restStartedAt` plus `WorkoutSession.restDurationSec` carry the rest timer so both partners see one countdown — web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx`, one task, per rule 17. The three columns are additive and nullable, so `prisma db push` accepts them without `--accept-data-loss`. The codegen step runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after `npx orval`, because `clean: true` at `mobile/orval.config.ts:13` deletes that tracked file and `T39` is still `todo` | T7, T13, T13b, T14, T15 | todo | [T45](.agents/specs/T45.md) |
 
 ### Order
 
@@ -1122,12 +1122,6 @@ merges.
 | G6 | `npx prisma db push` against `localhost:55432/fittrk_test` | in sync, no `--accept-data-loss` |
 | G7 | `npx playwright test e2e/coop.spec.ts --workers=1` | 6 passed, 1 failed; the new `E8` panel test passed, `E2` failed on a strict-mode locator and fails the same way on `origin/main` full suite (5 passed, 1 failed) |
 | M1 | manual mobile check | not run: no device or emulator was reachable |
-
-T45 is `done`. PR [#76](https://github.com/SoundsLikeJonny/FitTrk/pull/76) merged it to `main` at
-`846479d`, from branch `feat/t43-coop-live-partner-sets`. The three nullable columns are in
-`prisma/schema.prisma`: `WorkoutSession.restStartedAt` at `:132`, `WorkoutSession.restDurationSec`
-at `:133`, and `SetLog.createdByUserId` at `:159`. No PR is open for T45.
-
 ## Run 20261231-134852-coop-live-partner-sets
 
 | id | title | depends on | status | spec |
@@ -1192,8 +1186,8 @@ command `npx vitest run`, 56 files / 1199 tests passed. The owner merges.
 - **Serial inside the task.** `spec` writes `.agents/specs/T46.md`. Then `tdd` implements the route,
   the contract and both surfaces. Then `testing`, `review`, `rule-auditor` and `security-reviewer`
   run in one wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
-- **Branch** `feat/t46-partner-entry-remove`, PR to `main`. The owner authorized the merge of this
-  PR. Do not push to `main`.
+- **Branch** `feat/t46-partner-entry-remove`, PR to `main`. The owner reviews and merges. Do not
+  push to `main`.
 
 ### Build steps carried by this row
 
