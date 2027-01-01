@@ -1296,3 +1296,113 @@ A fixed value does not track the 34px inset. Rejected: a mobile row.
 - Any edit to the system-managed files listed in AGENTS.md.
 - A spec, a test, or product code. This run writes `TASKS.md` and `PLAN.md` only.
 - Any other row in `TASKS.md`. No row changes status in this run.
+
+## Phase 26 — T50 and T51 co-op start and mark-off
+
+### 1. Request
+
+Two rows. `T50` starts a co-op workout directly from either surface, so the caller does not wait
+for the partner to start first. `T51` marks the partner's sets off from one screen on both
+surfaces. Both rows ship both surfaces, per rule 17. `T50` runs before `T51`, because both rows
+edit `openapi.json`. Scope is confirmed, and this run does not re-open it. This run writes the
+queue rows and this phase only. It writes no spec and no product code.
+
+### 2. Current state
+
+- `app/api/sessions/route.ts:44-45` reads `{ templateId, name, sessionId }`. A body that carries
+  `sessionId` joins an accepted partner's active session. The join path creates the caller's twin
+  row and copies the partner's sets at `:82-119`. No `coop` field exists, so the caller cannot
+  start a co-op session while the partner has no open session.
+- The template path expands the planned `te.sets` into `setLogsData` at `:141-162`. It creates one
+  `WorkoutSession` at `:166-177` with `coopSessionId: null` and writes no twin.
+- `app/api/sessions/[id]/sets/route.ts` PUT reads `{ setId, weight, reps, completed, rpe }`. It
+  returns 400 `{ error: 'setId required' }` when `setId` is absent. It scopes the set through
+  `{ id: setId, sessionId: id, session: { userId: session.user.id } }`, so the caller cannot write
+  a set in the partner's session row.
+- `openapi.json:2209` holds `/api/sessions`. The POST body carries `templateId`, `name` and
+  `sessionId`. The responses are `200` and `401` only. `openapi.json:2547` holds
+  `/api/sessions/{id}/sets`. The PUT body requires `setId` at `:2691`.
+- `app/(app)/workouts/_components/workouts-view.tsx:46-47` posts `{ templateId }`. The template
+  play button sits at `:131`, the Start Empty Workout button at `:147`, and the detail sheet Start
+  button at `:242`. No control selects a co-op start.
+- `mobile/app/workout/[id]/index.tsx:29-34` starts a session with
+  `{ templateId: id, name: workout?.name }`. The Start button sits at `:127`. No control selects a
+  co-op start. `mobile/app/tabs/workouts.tsx` holds the join control at `:110` and no
+  empty-workout start.
+- `app/session/[id]/_components/session-view.tsx:326-327` reads `session.partner.setLogs`. The
+  partner panel renders at `:377-393`, and each partner set row is read-only.
+  `mobile/app/session/[id]/index.tsx:106-107` reads the same data. The partner panel renders at
+  `:267-290`, and each partner set row is read-only.
+- `app/api/sessions/[id]/route.ts:21-28` includes `exercise` on each partner set, so the exercise
+  name is already in the read payload.
+
+### 3. Approach
+
+Two rows, `T50` then `T51`. Both rows name both surfaces and carry a web check and a mobile check,
+per rule 17.
+
+`T50` adds a `coop` boolean to the `POST /api/sessions` body. When `coop` is true, the route
+resolves the partner through `acceptedPartnerId` and creates two `WorkoutSession` rows in one
+transaction. The template's planned sets expand into both rows. Each pair is linked by `coopSetId`
+in both directions. `createdByUserId` is the caller on both rows. The route returns
+`409 { error: 'No accepted partner' }` when no accepted partnership exists. It returns
+`409 { error: 'Your partner already has an active workout' }` when the partner has an open
+session. Both surfaces gain a `Just me` / `With <partnerName>` control. On web the control governs
+the template play button, the detail sheet Start button and Start Empty Workout. On mobile the
+control sits above the Start button.
+
+`T51` extends `PUT /api/sessions/[id]/sets` with `partnerSetId` as an alternative to `setId`. The
+route resolves the twin session through `coopSessionId` and `acceptedPartnerId`. It updates the
+partner's set with `{ id: partnerSetId, sessionId: twinSessionId }`. It mirrors the write to the
+caller's own `coopSetId` row in one transaction. Both partner panels group the partner's sets by
+exercise with the exercise name. Each partner set row becomes a toggle that writes `completed`. A
+partner-set toggle starts no rest timer on either side.
+
+Rejected: a second route for the co-op start. `POST /api/sessions` already owns the twin creation
+and the 409 contract. Rejected: a `coop` flag on the join path. The join path needs a partner
+session id, and the new start path needs none. Rejected: a new route for the partner-set write.
+`PUT /api/sessions/[id]/sets` already owns the mirror transaction. Rejected: a cross-user read of
+the partner's session. It breaks the `session.user.id` scope rule in AGENTS.md rule 2.
+
+### 4. Risks
+
+- **Both rows edit `openapi.json`.** Mitigation: the Order section runs `T50` first, then `T51`.
+  The two rows never run in parallel.
+- **`npx orval` deletes a tracked file.** `mobile/orval.config.ts:13` sets `clean: true`.
+  Mitigation: each row runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after
+  orval. `T39` is still `todo` and owns the permanent fix.
+- **A co-op start can orphan a twin.** A second tap while the first POST is in flight can create a
+  second pair. Mitigation: both surfaces guard the control with an in-flight flag, as
+  `workouts-view.tsx:59` and `mobile/app/tabs/workouts.tsx:107` already do for the join control.
+- **A partner-set toggle writes into the partner's session row.** A wrong scope can reach a third
+  user's set. Mitigation: the route resolves the twin through `acceptedPartnerId` and scopes the
+  update on `{ id: partnerSetId, sessionId: twinSessionId }`. A test sends a foreign set id and
+  asserts 404.
+- **The web `Start Empty Workout` has no mobile counterpart.** Mitigation: the `T50` row records
+  the web-only path and the reason, per AGENTS.md section 2.2. `mobile/app/tabs/workouts.tsx` has
+  no empty-workout start.
+- **`mobile/` has no test runner.** Mitigation: each row records `cd mobile && npx tsc --noEmit`
+  plus a named manual check.
+- **A rendered surface stays unverified without a human.** Mitigation: each row states that no
+  surface was opened unless someone opened it.
+- **Ambiguity — the control label and its visibility.** The request names the two labels `Just me`
+  and `With <partnerName>`. **Interpretation chosen:** the control renders those two labels, and it
+  shows only when `GET /api/partner` returns `status: 'accepted'`. A caller with no accepted
+  partner sees no control.
+- **Ambiguity — the rest timer on a partner-set toggle.** The request says a partner-set toggle
+  starts no rest timer on either side. **Interpretation chosen:** the toggle writes `completed`
+  only. It writes no `restStartedAt` and no `restDurationSec`.
+- **Ambiguity — the exercise name in the partner panel.** The request names the exercise name.
+  **Interpretation chosen:** the panel reads `setLog.exercise.name`, which the read payload
+  already carries at `app/api/sessions/[id]/route.ts:21-28`.
+
+### 5. Out of scope
+
+- Any change to `prisma/schema.prisma`. Both rows state "No schema change".
+- Any change to `vercel.json` or `--accept-data-loss`.
+- Any edit to the system-managed files listed in AGENTS.md.
+- A mobile test runner or a mobile CI job.
+- The `T39` fix for `clean: true` in `mobile/orval.config.ts`. Each row restores the file by hand.
+- A mobile empty-workout start. The `T50` row records the web-only path and the reason.
+- A cross-user read of the partner's `WorkoutSession` row or `SetLog` rows.
+- Any other row in `TASKS.md`. No row changes status in this run.

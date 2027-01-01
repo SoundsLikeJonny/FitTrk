@@ -41,6 +41,9 @@ function stubFetch(
     if (url === '/api/exercises') return jsonResponse([])
     if (url === '/api/partner') return jsonResponse(partner)
     if (url === '/api/sessions') return jsonResponse(sessions.body, sessions.status)
+    if (url.startsWith('/api/workouts/')) {
+      return jsonResponse({ id: TEMPLATE.id, name: TEMPLATE.name, exercises: [] })
+    }
     throw new Error(`unexpected fetch ${url}`)
   })
 }
@@ -188,5 +191,158 @@ describe('WorkoutsView join control', () => {
 
     expect(await screen.findByText('Legs')).toBeInTheDocument()
     expect(screen.queryByText("Join partner's workout")).toBeNull()
+  })
+})
+
+describe('WorkoutsView co-op start control', () => {
+  const acceptedPartner = { partnership: accepted(), partnerActiveSessionId: null }
+
+  /** The template card holds the detail button, the play button and the delete button, in order. */
+  function playButton() {
+    const card = screen.getByText('Legs').closest('div') as HTMLElement
+    return card.querySelectorAll('button')[1]
+  }
+
+  function sessionPosts() {
+    return fetchMock.mock.calls
+      .filter(([url]) => url === '/api/sessions')
+      .map(([, init]) => (init as { body?: string } | undefined)?.body)
+  }
+
+  async function selectPartner() {
+    fireEvent.click(await screen.findByText('With Wife'))
+  }
+
+  it('renders both options when the partnership is accepted', async () => {
+    stubFetch(acceptedPartner)
+
+    render(<WorkoutsView />)
+
+    expect(await screen.findByText('Just me')).toBeInTheDocument()
+    expect(screen.getByText('With Wife')).toBeInTheDocument()
+  })
+
+  it('renders neither option when the partnership is pending', async () => {
+    stubFetch({ partnership: accepted({ status: 'pending' }), partnerActiveSessionId: null })
+
+    render(<WorkoutsView />)
+
+    await screen.findByText('Legs')
+    expect(screen.queryByText('Just me')).toBeNull()
+    expect(screen.queryByText('With Wife')).toBeNull()
+  })
+
+  it('renders neither option when there is no partnership', async () => {
+    stubFetch({ partnership: null, partnerActiveSessionId: null })
+
+    render(<WorkoutsView />)
+
+    await screen.findByText('Legs')
+    expect(screen.queryByText('Just me')).toBeNull()
+    expect(screen.queryByText('With Wife')).toBeNull()
+  })
+
+  it('renders a radiogroup of two radios with Just me checked', async () => {
+    stubFetch(acceptedPartner)
+
+    render(<WorkoutsView />)
+
+    await screen.findByText('Just me')
+    expect(screen.getByRole('radiogroup')).toBeInTheDocument()
+    const radios = screen.getAllByRole('radio')
+    expect(radios).toHaveLength(2)
+    expect(radios[0]).toHaveAttribute('aria-checked', 'true')
+    expect(radios[1]).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('moves the checked radio on ArrowRight', async () => {
+    stubFetch(acceptedPartner)
+
+    render(<WorkoutsView />)
+
+    await screen.findByText('Just me')
+    fireEvent.keyDown(screen.getByRole('radiogroup'), { key: 'ArrowRight' })
+
+    const radios = screen.getAllByRole('radio')
+    expect(radios[0]).toHaveAttribute('aria-checked', 'false')
+    expect(radios[1]).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('posts no coop key from the play button under Just me', async () => {
+    stubFetch(acceptedPartner)
+
+    render(<WorkoutsView />)
+
+    await screen.findByText('Just me')
+    fireEvent.click(playButton())
+
+    await waitFor(() => expect(sessionPosts()).toEqual([JSON.stringify({ templateId: 't1' })]))
+  })
+
+  it('posts coop true from the play button under the partner option', async () => {
+    stubFetch(acceptedPartner)
+
+    render(<WorkoutsView />)
+
+    await selectPartner()
+    fireEvent.click(playButton())
+
+    await waitFor(() =>
+      expect(sessionPosts()).toEqual([JSON.stringify({ templateId: 't1', coop: true })])
+    )
+  })
+
+  it('posts coop true from the detail sheet Start Workout button', async () => {
+    stubFetch(acceptedPartner)
+
+    render(<WorkoutsView />)
+
+    await selectPartner()
+    fireEvent.click(screen.getByText('Legs'))
+    fireEvent.click(await screen.findByText('Start Workout'))
+
+    await waitFor(() =>
+      expect(sessionPosts()).toEqual([JSON.stringify({ templateId: 't1', coop: true })])
+    )
+  })
+
+  it('posts coop true from Start Empty Workout', async () => {
+    stubFetch(acceptedPartner)
+
+    render(<WorkoutsView />)
+
+    await selectPartner()
+    fireEvent.click(screen.getByText('Start Empty Workout'))
+
+    await waitFor(() =>
+      expect(sessionPosts()).toEqual([JSON.stringify({ name: 'Quick Workout', coop: true })])
+    )
+  })
+
+  it('toasts the server error on a 409 with no session id and does not navigate', async () => {
+    stubFetch(acceptedPartner, { status: 409, body: { error: 'No accepted partner' } })
+
+    render(<WorkoutsView />)
+
+    await selectPartner()
+    fireEvent.click(screen.getByText('Start Empty Workout'))
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('No accepted partner'))
+    expect(pushMock).not.toHaveBeenCalled()
+  })
+
+  it('pushes the caller own session on a 409 that names it', async () => {
+    stubFetch(acceptedPartner, {
+      status: 409,
+      body: { error: 'You already have an active workout', sessionId: 's9', name: 'Legs' },
+    })
+
+    render(<WorkoutsView />)
+
+    await selectPartner()
+    fireEvent.click(screen.getByText('Start Empty Workout'))
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/session/s9'))
+    expect(toastError).toHaveBeenCalledWith('You already have an active workout')
   })
 })

@@ -2347,6 +2347,26 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2369,6 +2389,9 @@
                   },
                   "sessionId": {
                     "type": "string"
+                  },
+                  "coop": {
+                    "type": "boolean"
                   }
                 }
               }

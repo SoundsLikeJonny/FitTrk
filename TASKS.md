@@ -1439,3 +1439,40 @@ bottom inset set through the `--safe-bottom` token.
 
 Not run: no rendered surface was opened. This task changes no screen on web and no screen on mobile.
 No `npx orval`, no `npx prisma generate` and no `npx prisma db push` ran.
+
+## Run 20270101-135428-coop-start-and-mark-off
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T50 | Start a co-op workout directly on both surfaces: `POST /api/sessions` reads `coop: true` and creates the caller's `WorkoutSession` and the partner's twin in one transaction, with the template's planned sets expanded into both rows and paired by `coopSetId` in both directions, `createdByUserId` set to the caller on both rows, `409 { error: 'No accepted partner' }` when no accepted partnership exists, and `409 { error: 'Your partner already has an active workout' }` when the partner has an open session; the web `app/(app)/workouts/_components/workouts-view.tsx` gains a `Just me` / `With <partnerName>` control that governs the template play button, the detail sheet Start button and Start Empty Workout, and the mobile `mobile/app/workout/[id]/index.tsx` gains the same control above its Start button; `openapi.json` gains the `coop` body field and the `409` and `404` responses, and the mobile client is regenerated — both surfaces, one task, per rule 17. The web-only `Start Empty Workout` with a partner is recorded here: `mobile/app/tabs/workouts.tsx` has no empty-workout start, so mobile has no such path. No schema change. | T7, T13, T13b, T14, T15, T23, T45 | todo | - |
+| T51 | Mark off the partner's sets from one screen, on both surfaces: `PUT /api/sessions/[id]/sets` accepts `partnerSetId` as an alternative to `setId`, resolves the twin session through `coopSessionId` and `acceptedPartnerId`, updates the partner's set scoped to `{ id: partnerSetId, sessionId: twinSessionId }`, and mirrors the write to the caller's own `coopSetId` row in one transaction; the partner panel on web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx` groups the partner's sets by exercise with the exercise name and makes each partner set row a toggle that writes `completed`; a partner-set toggle starts no rest timer on either side; `openapi.json` gains `partnerSetId` and drops `setId` from `required`, and the mobile client is regenerated — both surfaces, one task, per rule 17. No schema change. | T7, T13, T13b, T14, T15, T45 | todo | - |
+
+### Order
+
+- **Wave 1 — serial:** `T50` runs alone. Every task in its `depends on` list is `done`.
+- **Wave 2 — serial:** `T51` runs alone, after `T50` is `done`. `T50` runs before `T51` because
+  both rows edit `openapi.json`. The two rows never run in parallel.
+- **Serial inside each task.** `spec` writes `.agents/specs/T50.md` and `.agents/specs/T51.md`.
+  Then `tdd` implements. Then `testing` and `review` run in the same wave. A blocking finding
+  starts a new `tdd` pass. The cap is 5 iterations.
+- **Branch.** Each row opens one PR to `main`. The owner merges. No row pushes to `main`.
+
+### Build steps carried by each row
+
+- **Schema.** No row changes `prisma/schema.prisma`. No row runs `prisma generate` or
+  `prisma db push`. No row needs `--accept-data-loss`, and no row adds it back to `vercel.json`.
+- **`openapi.json`.** Both rows change it. Each row carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `T39` retired `mobile/src/api/generated/API_REFERENCE.md` and `.gitignore:51` ignores it, so no
+  restore step is necessary.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
+  modified. Git identity is unset, so a plain `git commit` fails.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the named manual check, because
+  `mobile/` has no test runner.
+- **Rendered surfaces.** Each row states that no surface was opened unless someone opened it.
+- **One task per branch and PR.** Each row opens one PR and stops.

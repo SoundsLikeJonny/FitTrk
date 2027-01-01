@@ -8,6 +8,47 @@ const sessionInclude = {
   setLogs: { include: { exercise: true }, orderBy: [{ order: 'asc' as const }, { setNumber: 'asc' as const }] },
 }
 
+type PlannedSet = {
+  exerciseId: string
+  order: number
+  setNumber: number
+  weight: number
+  reps: number
+}
+
+/**
+ * The template's planned sets, with the caller's previous best substituted where one exists. Null
+ * when the caller does not own the template: a session is never linked to a foreign template.
+ */
+async function plannedSetsFor(templateId: string, userId: string) {
+  const template = await prisma.workoutTemplate.findFirst({
+    where: { id: templateId, userId },
+    include: { exercises: { include: { exercise: true }, orderBy: { order: 'asc' } } },
+  })
+  if (!template) return null
+  const sets: PlannedSet[] = []
+  for (const [index, te] of (template.exercises ?? []).entries()) {
+    for (let s = 1; s <= te.sets; s++) {
+      const prevLog = await prisma.setLog.findFirst({
+        where: {
+          exerciseId: te.exerciseId,
+          completed: true,
+          session: { userId, finishedAt: { not: null } },
+        },
+        orderBy: { session: { startedAt: 'desc' } },
+      })
+      sets.push({
+        exerciseId: te.exerciseId,
+        order: index,
+        setNumber: s,
+        weight: prevLog?.weight ?? te.weight,
+        reps: prevLog?.reps ?? te.reps,
+      })
+    }
+  }
+  return { name: template.name, sets }
+}
+
 export async function GET(request: NextRequest) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -126,42 +167,111 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(joined)
   }
 
+  // Honoured only as the literal boolean true, the same idiom as joinId above.
+  const coop = body?.coop === true
+  if (coop) {
+    const partnerId = await acceptedPartnerId(session.user.id)
+    if (!partnerId) return NextResponse.json({ error: 'No accepted partner' }, { status: 409 })
+
+    // Any open session blocks the start, a twin included: the join control is the path for that.
+    const partnerOpen = await prisma.workoutSession.findFirst({
+      where: { userId: partnerId, finishedAt: null },
+      select: { id: true },
+    })
+    if (partnerOpen) {
+      return NextResponse.json(
+        { error: 'Your partner already has an active workout' },
+        { status: 409 }
+      )
+    }
+
+    const planned = templateId ? await plannedSetsFor(templateId, session.user.id) : null
+    if (templateId && !planned) {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 })
+    }
+    const workoutName = planned?.name ?? name ?? 'Workout'
+    const sets = planned?.sets ?? []
+
+    // Interactive callback, not the array form: each new row id must be written back onto its
+    // partner. 3 + 3N statements, so the 5s default is raised.
+    const created = await prisma.$transaction(
+      async (tx) => {
+        const caller = await tx.workoutSession.create({
+          data: {
+            userId: session.user.id,
+            templateId: templateId ?? null,
+            name: workoutName,
+            coopSessionId: null,
+          },
+        })
+        const twin = await tx.workoutSession.create({
+          data: {
+            userId: partnerId,
+            templateId: null,
+            name: workoutName,
+            coopSessionId: caller.id,
+          },
+        })
+        await tx.workoutSession.updateMany({
+          where: { id: caller.id, userId: session.user.id },
+          data: { coopSessionId: twin.id },
+        })
+        for (const set of sets) {
+          const callerSet = await tx.setLog.create({
+            data: {
+              sessionId: caller.id,
+              exerciseId: set.exerciseId,
+              order: set.order,
+              setNumber: set.setNumber,
+              weight: set.weight,
+              reps: set.reps,
+              completed: false,
+              createdByUserId: session.user.id,
+            },
+          })
+          const twinSet = await tx.setLog.create({
+            data: {
+              sessionId: twin.id,
+              exerciseId: set.exerciseId,
+              order: set.order,
+              setNumber: set.setNumber,
+              weight: set.weight,
+              reps: set.reps,
+              completed: false,
+              coopSetId: callerSet.id,
+              createdByUserId: session.user.id,
+            },
+          })
+          await tx.setLog.updateMany({
+            where: { id: callerSet.id, sessionId: caller.id, session: { userId: session.user.id } },
+            data: { coopSetId: twinSet.id },
+          })
+        }
+        return caller
+      },
+      { timeout: 15000 }
+    )
+
+    const started = await prisma.workoutSession.findFirst({
+      where: { id: created.id, userId: session.user.id },
+      include: sessionInclude,
+    })
+    return NextResponse.json(started)
+  }
+
   let workoutName = name ?? 'Workout'
   let setLogsData: any[] = []
 
   if (templateId) {
-    const template = await prisma.workoutTemplate.findFirst({
-      where: { id: templateId, userId: session.user.id },
-      include: { exercises: { include: { exercise: true }, orderBy: { order: 'asc' } } },
-    })
+    const planned = await plannedSetsFor(templateId, session.user.id)
     // Never link a session to a template the caller doesn't own.
-    if (!template) return NextResponse.json({ error: 'Template not found' }, { status: 404 })
-    if (template) {
-      workoutName = template.name
-      // Get previous performance for each exercise
-      for (const [index, te] of (template.exercises ?? []).entries()) {
-        for (let s = 1; s <= te.sets; s++) {
-          // Find previous best for this exercise
-          const prevLog = await prisma.setLog.findFirst({
-            where: {
-              exerciseId: te.exerciseId,
-              completed: true,
-              session: { userId: session.user.id, finishedAt: { not: null } },
-            },
-            orderBy: { session: { startedAt: 'desc' } },
-          })
-          setLogsData.push({
-            exerciseId: te.exerciseId,
-            order: index,
-            setNumber: s,
-            weight: prevLog?.weight ?? te.weight,
-            reps: prevLog?.reps ?? te.reps,
-            completed: false,
-            createdByUserId: session.user.id,
-          })
-        }
-      }
-    }
+    if (!planned) return NextResponse.json({ error: 'Template not found' }, { status: 404 })
+    workoutName = planned.name
+    setLogsData = planned.sets.map((set) => ({
+      ...set,
+      completed: false,
+      createdByUserId: session.user.id,
+    }))
   }
 
   const workoutSession = await prisma.workoutSession.create({

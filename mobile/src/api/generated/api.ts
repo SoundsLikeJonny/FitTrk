@@ -3942,64 +3942,59 @@ export const getAnalyseDescriptionUrl = () => {
 /**
  * @summary AI nutrition estimate from a text description (Server-Sent Events stream)
  */
-export const analyseDescription = async (analyseDescriptionBody: AnalyseDescriptionBody, options?: RequestInit): Promise<string> => {
+export const analyseDescription = async (analyseDescriptionBody: AnalyseDescriptionBody, options?: Parameters<typeof customFetch>[1] & { retryDelay?: number; maxRetryDelay?: number; reconnect?: boolean; retryInitial?: boolean; shouldRetry?: (response: Response, attempt: number) => boolean; onRetry?: (error: unknown, attempt: number) => void; onOpen?: (response: Response) => void; onDisconnect?: (error?: unknown) => void }): Promise<AsyncIterable<string>> => {
 
-  return customFetch<string>(getAnalyseDescriptionUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(analyseDescriptionBody)
-  }
-);}
-
-
-
-
-export const getAnalyseDescriptionMutationOptions = <TError = ErrorType<Error>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof analyseDescription>>, TError,{data: BodyType<AnalyseDescriptionBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof analyseDescription>>, TError,{data: BodyType<AnalyseDescriptionBody>}, TContext> => {
-
-const mutationKey = ['analyseDescription'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof analyseDescription>>, {data: BodyType<AnalyseDescriptionBody>}> = (props) => {
-          const {data} = props ?? {};
-
-          return  analyseDescription(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type AnalyseDescriptionMutationResult = NonNullable<Awaited<ReturnType<typeof analyseDescription>>>
-    export type AnalyseDescriptionMutationBody = BodyType<AnalyseDescriptionBody>
-    export type AnalyseDescriptionMutationError = ErrorType<Error>
-
-    /**
- * @summary AI nutrition estimate from a text description (Server-Sent Events stream)
- */
-export const useAnalyseDescription = <TError = ErrorType<Error>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof analyseDescription>>, TError,{data: BodyType<AnalyseDescriptionBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof analyseDescription>>,
-        TError,
-        {data: BodyType<AnalyseDescriptionBody>},
-        TContext
-      > => {
-      return useMutation(getAnalyseDescriptionMutationOptions(options), queryClient);
+  const { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, retryInitial: _sseRetryInitial, shouldRetry: _sseShouldRetry, onRetry: _sseOnRetry, onOpen: _sseOnOpen, onDisconnect: _sseOnDisconnect, ..._sseFetchOptions } = options ?? {};
+  const _sseRetryOptions = { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, retryInitial: _sseRetryInitial, shouldRetry: _sseShouldRetry, onRetry: _sseOnRetry, onOpen: _sseOnOpen, onDisconnect: _sseOnDisconnect };
+  const _sseFetch = async (url: string, init?: globalThis.RequestInit): Promise<Response> => {
+    const _sseResponse = await customFetch<Response>(url, (init ?? {}) as unknown as NonNullable<Parameters<typeof customFetch>[1]>);
+    if (
+      typeof (_sseResponse as { status?: unknown } | null)?.status !== 'number' ||
+      typeof (_sseResponse as { headers?: { get?: unknown } } | null)?.headers?.get !== 'function' ||
+      typeof (_sseResponse as { text?: unknown } | null)?.text !== 'function' ||
+      (_sseResponse as { bodyUsed?: unknown } | null)?.bodyUsed === true ||
+      (_sseResponse as { body?: { locked?: unknown } | null } | null)?.body?.locked === true
+    ) {
+      throw globalThis.Object.assign(new globalThis.TypeError("customFetch must resolve to the raw Response for a text/event-stream operation"), { orvalSseFatal: true });
     }
+    return _sseResponse;
+  };
+  const _sseUrl = getAnalyseDescriptionUrl();
+  const requestInit: { body?: unknown } & NonNullable<Parameters<typeof customFetch>[1]> = {
+    ..._sseFetchOptions,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json',Accept: 'text/event-stream' }, _sseFetchOptions?.headers),
+    body: JSON.stringify(analyseDescriptionBody)
+  };
+  const _sseInit = requestInit as unknown as globalThis.RequestInit;
+  const res = await createEventStream.connect(_sseFetch, _sseUrl, _sseInit, _sseRetryOptions);
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+    const errorMediaType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    const isJsonError = errorMediaType === 'application/json' || errorMediaType.endsWith('+json') || errorMediaType === 'application/x-ndjson' || errorMediaType === 'application/nd-json';
+    let errorData: unknown = {};
+    if (errorBody) {
+      if (isJsonError) {
+        try {
+          errorData = JSON.parse(errorBody);
+        } catch {
+          errorData = errorBody;
+        }
+      } else {
+        errorData = errorBody;
+      }
+    }
+    const err: globalThis.Error & {info?: unknown, status?: number} = new globalThis.Error();
+    err.status = res.status;
+    err.info = errorData;
+    throw err;
+  }
+  const _sseStream = createEventStream<string>(res, _sseFetch, _sseUrl, _sseInit, _sseRetryOptions, undefined, undefined, 'text');
+  return _sseStream;
+}
+
+
+
 
 export const getCreatePresignedUploadUrl = () => {
 

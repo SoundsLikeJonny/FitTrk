@@ -281,6 +281,24 @@ describe('POST /api/sessions — the plain create path', () => {
     }
   )
 
+  it.each([[undefined], [false], ['true'], [1], [null]])(
+    'treats coop %s as absent and creates one unlinked session',
+    async (coop) => {
+      signedIn()
+
+      const res = await POST(postRequest({ name: 'Quick Workout', coop }))
+
+      expect(res.status).toBe(200)
+      expect(createSession).toHaveBeenCalledTimes(1)
+      expect(createSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ coopSessionId: null }),
+        })
+      )
+      expect($transaction).not.toHaveBeenCalled()
+    }
+  )
+
   it('404s a template the caller does not own without creating a session', async () => {
     signedIn()
     findFirstTemplate.mockResolvedValue(null)
@@ -500,6 +518,332 @@ describe('POST /api/sessions — the partner join', () => {
     expect($transaction).toHaveBeenCalledTimes(1)
     expect($transaction.mock.calls[0][0]).toBeInstanceOf(Function)
     expect($transaction.mock.calls[0][1]).toEqual({ timeout: 15000 })
+  })
+})
+
+describe('POST /api/sessions — the coop start', () => {
+  const STARTED = {
+    id: 's1',
+    userId: CALLER,
+    name: 'Push Day',
+    coopSessionId: 'twin1',
+    setLogs: [],
+  }
+
+  /** The three findFirst calls of a coop start, in handler order. */
+  function mockCoopLookups(started: unknown = STARTED) {
+    findFirstSession
+      .mockResolvedValueOnce(null as never)
+      .mockResolvedValueOnce(null as never)
+      .mockResolvedValueOnce(started as never)
+    createSession
+      .mockResolvedValueOnce({ id: 's1' } as never)
+      .mockResolvedValueOnce({ id: 'twin1' } as never)
+  }
+
+  it('409s with no accepted partner and writes nothing', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(null)
+
+    const res = await POST(postRequest({ coop: true }))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: 'No accepted partner' })
+    expect(createSession).not.toHaveBeenCalled()
+    expect($transaction).not.toHaveBeenCalled()
+  })
+
+  it('409s when the accepted partner already has an open session', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstSession.mockResolvedValueOnce(null as never).mockResolvedValueOnce({ id: 'ps1' } as never)
+
+    const res = await POST(postRequest({ coop: true }))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({
+      error: 'Your partner already has an active workout',
+    })
+    expect(createSession).not.toHaveBeenCalled()
+    expect($transaction).not.toHaveBeenCalled()
+  })
+
+  it('reads the partner open session scoped to the accepted partner', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstSession.mockResolvedValueOnce(null as never).mockResolvedValueOnce({ id: 'ps1' } as never)
+
+    await POST(postRequest({ coop: true }))
+
+    expect(findFirstSession).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ where: { userId: PARTNER, finishedAt: null } })
+    )
+  })
+
+  it('409s the caller own open session before any partnership read', async () => {
+    signedIn()
+    findFirstSession.mockResolvedValue({ id: 's1', name: 'Legs', coopSessionId: null } as never)
+
+    const res = await POST(postRequest({ coop: true }))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({
+      error: 'You already have an active workout',
+      sessionId: 's1',
+      name: 'Legs',
+    })
+    expect(findFirstPartnership).not.toHaveBeenCalled()
+    expect(createSession).not.toHaveBeenCalled()
+  })
+
+  it('404s a template the caller does not own and starts no transaction', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstSession.mockResolvedValueOnce(null as never).mockResolvedValueOnce(null as never)
+    findFirstTemplate.mockResolvedValue(null)
+
+    const res = await POST(postRequest({ coop: true, templateId: 't9' }))
+
+    expect(res.status).toBe(404)
+    await expect(res.json()).resolves.toEqual({ error: 'Template not found' })
+    expect(createSession).not.toHaveBeenCalled()
+    expect($transaction).not.toHaveBeenCalled()
+  })
+
+  it('writes both sessions in one interactive transaction with a raised timeout', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstTemplate.mockResolvedValue({
+      id: 't1',
+      name: 'Push Day',
+      exercises: [],
+    } as never)
+    mockCoopLookups()
+
+    await POST(postRequest({ coop: true, templateId: 't1' }))
+
+    expect($transaction).toHaveBeenCalledTimes(1)
+    expect($transaction.mock.calls[0][0]).toBeInstanceOf(Function)
+    expect($transaction.mock.calls[0][1]).toEqual({ timeout: 15000 })
+  })
+
+  it('creates the twin for the accepted partner with no template', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstTemplate.mockResolvedValue({
+      id: 't1',
+      name: 'Push Day',
+      exercises: [],
+    } as never)
+    mockCoopLookups()
+
+    await POST(postRequest({ coop: true, templateId: 't1' }))
+
+    expect(createSession).toHaveBeenCalledTimes(2)
+    expect(createSession).toHaveBeenNthCalledWith(2, {
+      data: { userId: PARTNER, templateId: null, name: 'Push Day', coopSessionId: 's1' },
+    })
+  })
+
+  it('links the caller session back to the twin', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstTemplate.mockResolvedValue({
+      id: 't1',
+      name: 'Push Day',
+      exercises: [],
+    } as never)
+    mockCoopLookups()
+
+    await POST(postRequest({ coop: true, templateId: 't1' }))
+
+    expect(updateManySessions).toHaveBeenCalledTimes(1)
+    expect(updateManySessions).toHaveBeenCalledWith({
+      where: { id: 's1', userId: CALLER },
+      data: { coopSessionId: 'twin1' },
+    })
+  })
+
+  it('creates two linked sessions with no sets when no template is named', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockCoopLookups({ ...STARTED, name: 'Quick Workout' })
+
+    const res = await POST(postRequest({ coop: true, name: 'Quick Workout' }))
+
+    expect(res.status).toBe(200)
+    expect(createSession).toHaveBeenCalledTimes(2)
+    expect(createSession).toHaveBeenNthCalledWith(1, {
+      data: { userId: CALLER, templateId: null, name: 'Quick Workout', coopSessionId: null },
+    })
+    expect(createSession).toHaveBeenNthCalledWith(2, {
+      data: { userId: PARTNER, templateId: null, name: 'Quick Workout', coopSessionId: 's1' },
+    })
+    expect(createSetLog).not.toHaveBeenCalled()
+    expect(findFirstTemplate).not.toHaveBeenCalled()
+  })
+
+  it('ignores a partnerId in the body and twins the accepted partner', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockCoopLookups()
+
+    await POST(postRequest({ coop: true, partnerId: 'u9' }))
+
+    expect(createSession).toHaveBeenNthCalledWith(2, {
+      data: expect.objectContaining({ userId: PARTNER }),
+    })
+  })
+
+  it('200s the caller session re-read scoped to the caller', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockCoopLookups()
+
+    const res = await POST(postRequest({ coop: true }))
+
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toEqual(STARTED)
+    expect(findFirstSession).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({ where: { id: 's1', userId: CALLER } })
+    )
+  })
+
+  it('lets a named sessionId win over coop and joins instead', async () => {
+    signedIn()
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockJoinLookups()
+
+    const res = await POST(postRequest({ sessionId: 'ps1', coop: true }))
+
+    expect(res.status).toBe(200)
+    expect(createSession).toHaveBeenCalledTimes(1)
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ coopSessionId: 'ps1', userId: CALLER }),
+      })
+    )
+  })
+
+  describe('with a template of one exercise and two sets', () => {
+    const TEMPLATE = {
+      id: 't1',
+      name: 'Push Day',
+      exercises: [{ exerciseId: 'e1', sets: 2, reps: 5, weight: 100 }],
+    }
+
+    /** The four set creates of a two-set coop start, in handler order. */
+    function mockCoopWithSets() {
+      signedIn()
+      findFirstPartnership.mockResolvedValue(partnership())
+      findFirstTemplate.mockResolvedValue(TEMPLATE as never)
+      mockCoopLookups()
+      createSetLog
+        .mockResolvedValueOnce({ id: 'c1' } as never)
+        .mockResolvedValueOnce({ id: 'ts1' } as never)
+        .mockResolvedValueOnce({ id: 'c2' } as never)
+        .mockResolvedValueOnce({ id: 'ts2' } as never)
+    }
+
+    const setPayloads = () => createSetLog.mock.calls.map(([arg]) => (arg as any).data)
+
+    it('writes each planned set into both sessions', async () => {
+      mockCoopWithSets()
+
+      await POST(postRequest({ coop: true, templateId: 't1' }))
+
+      expect(createSetLog).toHaveBeenCalledTimes(4)
+      expect(setPayloads().map((data) => data.sessionId)).toEqual([
+        's1',
+        'twin1',
+        's1',
+        'twin1',
+      ])
+    })
+
+    it('points each twin set at its caller set', async () => {
+      mockCoopWithSets()
+
+      await POST(postRequest({ coop: true, templateId: 't1' }))
+
+      const twinSets = setPayloads().filter((data) => data.sessionId === 'twin1')
+      expect(twinSets.map((data) => data.coopSetId)).toEqual(['c1', 'c2'])
+    })
+
+    it('links each caller set back to its twin set', async () => {
+      mockCoopWithSets()
+
+      await POST(postRequest({ coop: true, templateId: 't1' }))
+
+      expect(updateManySetLogs).toHaveBeenCalledTimes(2)
+      expect(updateManySetLogs).toHaveBeenNthCalledWith(1, {
+        where: { id: 'c1', sessionId: 's1', session: { userId: CALLER } },
+        data: { coopSetId: 'ts1' },
+      })
+      expect(updateManySetLogs).toHaveBeenNthCalledWith(2, {
+        where: { id: 'c2', sessionId: 's1', session: { userId: CALLER } },
+        data: { coopSetId: 'ts2' },
+      })
+    })
+
+    it('stamps both rows of a pair with the caller and the same planned values', async () => {
+      mockCoopWithSets()
+
+      await POST(postRequest({ coop: true, templateId: 't1' }))
+
+      expect(setPayloads()[0]).toEqual({
+        sessionId: 's1',
+        exerciseId: 'e1',
+        order: 0,
+        setNumber: 1,
+        weight: 100,
+        reps: 5,
+        completed: false,
+        createdByUserId: CALLER,
+      })
+      expect(setPayloads()[1]).toEqual({
+        sessionId: 'twin1',
+        exerciseId: 'e1',
+        order: 0,
+        setNumber: 1,
+        weight: 100,
+        reps: 5,
+        completed: false,
+        coopSetId: 'c1',
+        createdByUserId: CALLER,
+      })
+    })
+
+    it('takes the planned weight and reps from the caller previous best', async () => {
+      mockCoopWithSets()
+      findFirstSetLog.mockResolvedValue({ weight: 120, reps: 4 } as never)
+
+      await POST(postRequest({ coop: true, templateId: 't1' }))
+
+      expect(setPayloads()).toHaveLength(4)
+      for (const data of setPayloads()) {
+        expect(data.weight).toBe(120)
+        expect(data.reps).toBe(4)
+      }
+    })
+
+    it('scopes the previous-best lookup to the caller finished sessions', async () => {
+      mockCoopWithSets()
+
+      await POST(postRequest({ coop: true, templateId: 't1' }))
+
+      expect(findFirstSetLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            exerciseId: 'e1',
+            completed: true,
+            session: { userId: CALLER, finishedAt: { not: null } },
+          },
+        })
+      )
+    })
   })
 })
 
