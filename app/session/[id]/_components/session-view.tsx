@@ -181,6 +181,16 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     fetchSession()
   }
 
+  const togglePartnerSet = async (setLog: any) => {
+    if (finished) return
+    // Only the completed flag: a stale local weight or rep count must not overwrite the partner's.
+    await fetch(`/api/sessions/${sessionId}/sets`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ partnerSetId: setLog.id, completed: !setLog.completed }),
+    })
+    fetchSession()
+  }
+
   const updateSet = async (setLog: any, field: string, value: number) => {
     await fetch(`/api/sessions/${sessionId}/sets`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -324,6 +334,12 @@ export function SessionView({ sessionId }: { sessionId: string }) {
   }, {} as Record<string, any>)
 
   const partnerSets = session?.partner?.setLogs ?? []
+  const partnerGroups = partnerSets.reduce((acc: any, log: any) => {
+    const eid = log?.exerciseId ?? 'unknown'
+    if (!acc[eid]) acc[eid] = { name: log?.exercise?.name ?? 'Exercise', id: eid, sets: [] }
+    acc[eid].sets.push(log)
+    return acc
+  }, {} as Record<string, any>)
   const partnerCompleted = partnerSets.filter((s: any) => s?.completed).length
   const partnerRest = nowMs > 0
     ? restRemainingSec(session?.partner?.restStartedAt, session?.partner?.restDurationSec, nowMs)
@@ -389,19 +405,33 @@ export function SessionView({ sessionId }: { sessionId: string }) {
               </p>
             </div>
           </div>
-          <div className="space-y-2">
-            {partnerSets.map((set: any) => (
-              <div key={set.id} className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground w-6"><SafeNumber value={set?.setNumber ?? 0} /></span>
-                <span className="text-sm"><SafeNumber value={set?.weight ?? 0} /></span>
-                <span className="text-xs text-muted-foreground">lb ×</span>
-                <span className="text-sm"><SafeNumber value={set?.reps ?? 0} /></span>
-                <span className={cn('p-2 rounded-lg', set?.completed ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
-                  <Check className="w-4 h-4" />
-                </span>
+          {Object.values(partnerGroups).map((group: any) => (
+            <div key={group.id} className="mb-2">
+              <p className="text-xs font-medium text-muted-foreground mb-1">{group.name}</p>
+              <div className="space-y-2">
+                {(group.sets ?? []).map((set: any) => (
+                  <button
+                    key={set.id}
+                    type="button"
+                    onClick={() => togglePartnerSet(set)}
+                    aria-pressed={Boolean(set?.completed)}
+                    className={cn(
+                      'flex w-full items-center gap-2 rounded-lg p-1 text-left transition-colors',
+                      set?.completed ? 'bg-primary/10' : 'bg-muted hover:bg-accent'
+                    )}
+                  >
+                    <span className="text-xs text-muted-foreground w-6"><SafeNumber value={set?.setNumber ?? 0} /></span>
+                    <span className="text-sm"><SafeNumber value={set?.weight ?? 0} /></span>
+                    <span className="text-xs text-muted-foreground">lb ×</span>
+                    <span className="text-sm"><SafeNumber value={set?.reps ?? 0} /></span>
+                    <span className={cn('p-2 rounded-lg', set?.completed ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+                      <Check className="w-4 h-4" />
+                    </span>
+                  </button>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
       )}
 

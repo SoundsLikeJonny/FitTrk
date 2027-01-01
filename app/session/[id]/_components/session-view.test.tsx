@@ -63,7 +63,9 @@ function makeSession(overrides: Record<string, unknown> = {}) {
         exercise: { id: 'x1', name: 'Bench Press', restSeconds: 90 },
       },
     ],
-    partner: null,
+    // The twin payload is null until a case supplies makePartner(), so the fixture leaves the
+    // field open rather than pinning it to null and forcing a cast at every read.
+    partner: null as any,
     ...overrides,
   }
 }
@@ -115,6 +117,20 @@ function dispatcher() {
     }
     if (url === '/api/sessions/s1/sets' && init?.method === 'PUT') {
       const body = JSON.parse(String(init.body))
+      if (body.partnerSetId) {
+        serverSession = {
+          ...serverSession,
+          partner: {
+            ...serverSession.partner,
+            setLogs: serverSession.partner.setLogs.map((s: any) =>
+              s.id === body.partnerSetId ? { ...s, ...body } : s
+            ),
+          },
+        }
+        return jsonResponse(
+          serverSession.partner.setLogs.find((s: any) => s.id === body.partnerSetId)
+        )
+      }
       serverSession = {
         ...serverSession,
         setLogs: serverSession.setLogs.map((s) => (s.id === body.setId ? { ...s, ...body } : s)),
@@ -142,6 +158,16 @@ const sessionPuts = () =>
 
 const putBody = (index: number) =>
   JSON.parse(String((sessionPuts()[index]?.[1] as RequestInit).body))
+
+const setPuts = () =>
+  fetchMock.mock.calls.filter(
+    (call) =>
+      String(call[0]) === '/api/sessions/s1/sets' &&
+      (call[1] as RequestInit | undefined)?.method === 'PUT',
+  )
+
+const setPutBody = (index: number) =>
+  JSON.parse(String((setPuts()[index]?.[1] as RequestInit).body))
 
 const callInit = (index: number) => fetchMock.mock.calls[index]?.[1] as RequestInit | undefined
 
@@ -306,14 +332,16 @@ describe('SessionView — partner panel', () => {
     expect(screen.queryByText('Partner Session')).toBeNull()
   })
 
-  it('renders no input and no button inside the partner panel', async () => {
+  it('renders one button per partner set and no input', async () => {
     serverSession = makeSession({ partner: makePartner() })
     render(<SessionView sessionId="s1" />)
     await flush()
 
     const panel = screen.getByTestId('partner-panel')
     expect(panel.querySelectorAll('input')).toHaveLength(0)
-    expect(panel.querySelectorAll('button')).toHaveLength(0)
+    expect(panel.querySelectorAll('button')).toHaveLength(
+      serverSession.partner.setLogs.length
+    )
   })
 
   it('renders the partner rest countdown from the persisted start', async () => {
@@ -375,6 +403,133 @@ describe('SessionView — partner panel', () => {
     expect(urls.every((url) => url === '/api/sessions/s1')).toBe(true)
     expect(sessionGets()).toHaveLength(2)
     expect(screen.getByTestId('partner-panel').textContent).toContain('00:57')
+  })
+})
+
+describe('SessionView — partner set toggle', () => {
+  const partnerPanel = () => screen.getByTestId('partner-panel')
+  const partnerButtons = () =>
+    Array.from(partnerPanel().querySelectorAll('button')) as HTMLButtonElement[]
+
+  it('T51-20 renders the partner exercise name as a group heading', async () => {
+    serverSession = makeSession({ partner: makePartner() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    expect(partnerPanel().textContent).toContain('Bench Press')
+  })
+
+  it('T51-20b renders one group heading per partner exercise', async () => {
+    serverSession = makeSession({
+      partner: makePartner({
+        setLogs: [
+          makePartner().setLogs[0],
+          {
+            id: 'pl2',
+            exerciseId: 'x2',
+            order: 1,
+            setNumber: 1,
+            weight: 225,
+            reps: 5,
+            completed: false,
+            rpe: null,
+            coopSetId: null,
+            createdByUserId: 'u2',
+            exercise: { id: 'x2', name: 'Squat', restSeconds: 120 },
+          },
+        ],
+      }),
+    })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    expect(within(partnerPanel()).getByText('Bench Press')).toBeTruthy()
+    expect(within(partnerPanel()).getByText('Squat')).toBeTruthy()
+  })
+
+  it('T51-21 sends partnerSetId and completed when a partner set is clicked', async () => {
+    serverSession = makeSession({ partner: makePartner() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(partnerButtons()[0])
+    await flush()
+
+    expect(setPuts()).toHaveLength(1)
+    expect(setPutBody(0)).toEqual({ partnerSetId: 'pl1', completed: false })
+  })
+
+  it('T51-22 marks a completed partner set with aria-pressed true', async () => {
+    serverSession = makeSession({ partner: makePartner() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    expect(partnerButtons()[0].getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('T51-22b marks an incomplete partner set with aria-pressed false', async () => {
+    serverSession = makeSession({
+      partner: makePartner({
+        setLogs: [{ ...makePartner().setLogs[0], completed: false }],
+      }),
+    })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    expect(partnerButtons()[0].getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('T51-23 starts no rest timer and writes no session row', async () => {
+    serverSession = makeSession({ partner: makePartner() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(partnerButtons()[0])
+    await flush()
+
+    expect(setPuts()).toHaveLength(1)
+    expect(sessionPuts()).toHaveLength(0)
+    expect(screen.getByTestId('rest-timer-card').textContent).not.toMatch(/\d{2}:\d{2}/)
+  })
+
+  it('T51-25 keeps the partner set button enabled on a finished session', async () => {
+    serverSession = makeSession({
+      partner: makePartner(),
+      finishedAt: '2026-06-03T18:00:00.000Z',
+    })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    expect(partnerButtons()[0].disabled).toBe(false)
+  })
+
+  it('T51-25b ignores the partner set write on a finished session', async () => {
+    serverSession = makeSession({
+      partner: makePartner(),
+      finishedAt: '2026-06-03T18:00:00.000Z',
+    })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(partnerButtons()[0])
+    await flush()
+
+    expect(setPuts()).toHaveLength(0)
+  })
+
+  it('T51-30 keeps the partner name, the count and the rest countdown', async () => {
+    serverSession = makeSession({
+      partner: makePartner({
+        restStartedAt: '2026-06-03T16:59:30.000Z',
+        restDurationSec: 90,
+      }),
+    })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    expect(partnerPanel().textContent).toContain('Partner Session')
+    expect(partnerPanel().textContent).toContain('01:00')
+    expect(partnerPanel().textContent).toContain('1/1 sets')
   })
 })
 

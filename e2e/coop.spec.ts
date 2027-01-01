@@ -158,16 +158,19 @@ test('E4: a set written by one partner reaches the other within the poll window'
 
   // B watches its own twin session before the set exists, so the assertion is on the poll, not a
   // reload. The twin has its own id; navigating to A's id would be a session B does not own.
+  // The wait is scoped to the partner panel: T47 renders the partner's exercise name as a group
+  // heading there, so a bare text locator matches the own exercise group too.
   const pageB = await ctxB.newPage()
   await pageB.goto(`/session/${twin.id}`)
-  await expect(pageB.getByText(exerciseName)).toBeHidden()
+  const partnerPanel = pageB.getByTestId('partner-panel')
+  await expect(partnerPanel.getByText(exerciseName)).toBeHidden()
 
   const setRes = await ctxA.request.post(`/api/sessions/${sessionA.id}/sets`, {
     data: { exerciseId: exercise.id, setNumber: 1, weight: 135, reps: 5 },
   })
   expect(setRes.status(), await setRes.text()).toBe(200)
 
-  await expect(pageB.getByText(exerciseName)).toBeVisible({ timeout: 10_000 })
+  await expect(partnerPanel.getByText(exerciseName)).toBeVisible({ timeout: 10_000 })
 
   await ctxA.close()
   await ctxB.close()
@@ -383,9 +386,8 @@ test('E9: the partner panel shows the other account set and rest countdown', asy
   // A's row (rule 2). The twin has its own id.
   const pageB = await ctxB.newPage()
   await pageB.goto(`/session/${twin.id}`)
-  await expect(pageB.getByText(exerciseName)).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
-
   const panel = pageB.getByTestId('partner-panel')
+  await expect(panel.getByText(exerciseName)).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
   await expect(panel).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
   await expect(panel).toContainText('Coop Workout')
   await expect(panel).toContainText('135')
@@ -493,6 +495,73 @@ test('E11: a co-op workout started from the web screen creates the partner twin 
   const activeB = await (await ctxB.request.get('/api/sessions?active=true')).json()
   expect(activeB?.coopSessionId, 'the twin links back to the caller session').toBe(sessionId)
   expect(activeB?.name, 'the twin carries the caller session name').toBe('Quick Workout')
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+test('E12: a partner set tapped on the twin screen completes the other account set', async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(E9_TEST_TIMEOUT_MS)
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  // The account email carries the per-run stamp, so the name is unique per run without reading
+  // the wall clock (rule 13).
+  const exerciseName = `Coop Press ${b.email}`
+  const exerciseRes = await ctxA.request.post('/api/exercises', {
+    data: { name: exerciseName, bodyPart: 'Chest', category: 'Compound' },
+  })
+  expect(exerciseRes.status(), await exerciseRes.text()).toBe(200)
+  const exercise = await exerciseRes.json()
+
+  const sessionA = await startSession(ctxA, 'Coop Workout')
+  const twin = await joinSession(ctxB, sessionA.id)
+
+  const setRes = await ctxA.request.post(`/api/sessions/${sessionA.id}/sets`, {
+    data: { exerciseId: exercise.id, setNumber: 1, weight: 135, reps: 5 },
+  })
+  expect(setRes.status(), await setRes.text()).toBe(200)
+
+  // B taps the partner set on B's own twin screen, so the write is scoped to B's session and the
+  // resolved partner, never to an id from A's screen (rule 2).
+  const pageB = await ctxB.newPage()
+  await pageB.goto(`/session/${twin.id}`)
+
+  // The exercise name sits in the partner panel heading and in B's own exercise group, so the
+  // wait is scoped to the panel rather than to a bare text locator.
+  const panel = pageB.getByTestId('partner-panel')
+  await expect(panel).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
+  await expect(panel.getByText(exerciseName)).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
+  await panel.getByRole('button').first().click()
+
+  await expect
+    .poll(
+      async () => {
+        const res = await ctxA.request.get(`/api/sessions/${sessionA.id}`)
+        const body = await res.json()
+        return body.setLogs[0]?.completed
+      },
+      { timeout: COLD_ROUTE_TIMEOUT_MS }
+    )
+    .toBe(true)
+
+  // The rest timer belongs to the person who performs the set, so neither side starts one.
+  const aRow = await (await ctxA.request.get(`/api/sessions/${sessionA.id}`)).json()
+  const bRow = await (await ctxB.request.get(`/api/sessions/${twin.id}`)).json()
+  expect(aRow.restStartedAt, 'A started no rest timer').toBeNull()
+  expect(bRow.restStartedAt, 'B started no rest timer').toBeNull()
 
   await ctxA.close()
   await ctxB.close()

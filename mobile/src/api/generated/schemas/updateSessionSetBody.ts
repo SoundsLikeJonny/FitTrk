@@ -1,7 +1,8 @@
 // @ts-nocheck
 
 export type UpdateSessionSetBody = {
-  setId: string;
+  setId?: string;
+  partnerSetId?: string;
   weight?: number;
   reps?: number;
   completed?: boolean;
