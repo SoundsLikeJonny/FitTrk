@@ -1444,8 +1444,8 @@ No `npx orval`, no `npx prisma generate` and no `npx prisma db push` ran.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T50 | Start a co-op workout directly on both surfaces: `POST /api/sessions` reads `coop: true` and creates the caller's `WorkoutSession` and the partner's twin in one transaction, with the template's planned sets expanded into both rows and paired by `coopSetId` in both directions, `createdByUserId` set to the caller on both rows, `409 { error: 'No accepted partner' }` when no accepted partnership exists, and `409 { error: 'Your partner already has an active workout' }` when the partner has an open session; the web `app/(app)/workouts/_components/workouts-view.tsx` gains a `Just me` / `With <partnerName>` control that governs the template play button, the detail sheet Start button and Start Empty Workout, and the mobile `mobile/app/workout/[id]/index.tsx` gains the same control above its Start button; `openapi.json` gains the `coop` body field and the `409` and `404` responses, and the mobile client is regenerated — both surfaces, one task, per rule 17. The web-only `Start Empty Workout` with a partner is recorded here: `mobile/app/tabs/workouts.tsx` has no empty-workout start, so mobile has no such path. No schema change. | T7, T13, T13b, T14, T15, T23, T45 | todo | - |
-| T51 | Mark off the partner's sets from one screen, on both surfaces: `PUT /api/sessions/[id]/sets` accepts `partnerSetId` as an alternative to `setId`, resolves the twin session through `coopSessionId` and `acceptedPartnerId`, updates the partner's set scoped to `{ id: partnerSetId, sessionId: twinSessionId }`, and mirrors the write to the caller's own `coopSetId` row in one transaction; the partner panel on web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx` groups the partner's sets by exercise with the exercise name and makes each partner set row a toggle that writes `completed`; a partner-set toggle starts no rest timer on either side; `openapi.json` gains `partnerSetId` and drops `setId` from `required`, and the mobile client is regenerated — both surfaces, one task, per rule 17. No schema change. | T7, T13, T13b, T14, T15, T45 | todo | - |
+| T50 | Start a co-op workout directly on both surfaces: `POST /api/sessions` reads `coop: true` and creates the caller's `WorkoutSession` and the partner's twin in one transaction, with the template's planned sets expanded into both rows and paired by `coopSetId` in both directions, `createdByUserId` set to the caller on both rows, `409 { error: 'No accepted partner' }` when no accepted partnership exists, and `409 { error: 'Your partner already has an active workout' }` when the partner has an open session; the web `app/(app)/workouts/_components/workouts-view.tsx` gains a `Just me` / `With <partnerName>` control that governs the template play button, the detail sheet Start button and Start Empty Workout, and the mobile `mobile/app/workout/[id]/index.tsx` gains the same control above its Start button; `openapi.json` gains the `coop` body field and the `409` and `404` responses, and the mobile client is regenerated — both surfaces, one task, per rule 17. The web-only `Start Empty Workout` with a partner is recorded here: `mobile/app/tabs/workouts.tsx` has no empty-workout start, so mobile has no such path. No schema change. | T7, T13, T13b, T14, T15, T23, T45 | done | [T50](.agents/specs/T50.md) |
+| T51 | Mark off the partner's sets from one screen, on both surfaces: `PUT /api/sessions/[id]/sets` accepts `partnerSetId` as an alternative to `setId`, resolves the twin session through `coopSessionId` and `acceptedPartnerId`, updates the partner's set scoped to `{ id: partnerSetId, sessionId: twinSessionId }`, and mirrors the write to the caller's own `coopSetId` row in one transaction; the partner panel on web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx` groups the partner's sets by exercise with the exercise name and makes each partner set row a toggle that writes `completed`; a partner-set toggle starts no rest timer on either side; `openapi.json` gains `partnerSetId` and drops `setId` from `required`, and the mobile client is regenerated — both surfaces, one task, per rule 17. No schema change. | T7, T13, T13b, T14, T15, T45 | done | [T51](.agents/specs/T51.md) |
 
 ### Order
 
@@ -1476,3 +1476,24 @@ No `npx orval`, no `npx prisma generate` and no `npx prisma db push` ran.
   `mobile/` has no test runner.
 - **Rendered surfaces.** Each row states that no surface was opened unless someone opened it.
 - **One task per branch and PR.** Each row opens one PR and stops.
+
+### Evidence
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| G1 | `npx vitest run` | 67 files / 1542 tests passed on the merged T50 branch; 67 files / 1568 tests passed on the rebased T51 branch |
+| G2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors |
+| G3 | `cd mobile && npx tsc --noEmit` | exit 0 |
+| G4 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | exit 0 |
+| G5 | `npx orval` from the merged `openapi.json` | regenerated `startSessionBody.ts` (T50) and `updateSessionSetBody.ts` (T51); also brings the generated `analyseDescription` SSE wrapper in line with orval 8.57.0 |
+| G6 | `npx playwright test e2e/coop.spec.ts --workers=1` on merged `main` against the throwaway Postgres cluster | 11 passed, 1 failed; the new `E11` (T50) and `E12` (T51) passed, `E9` failed pre-existing (`invite: Unauthorized`, it calls `linkPartners` without sign-up/sign-in) |
+| M1 | manual mobile check | not run: no device or emulator was reachable |
+
+PR: [#86](https://github.com/SoundsLikeJonny/FitTrk/pull/86) to `main`, merge commit `bad01e6` (T50).
+PR: [#87](https://github.com/SoundsLikeJonny/FitTrk/pull/87) to `main`, merge commit `b7a5d33` (T51).
+The owner asked for the merges in this run. `Build check` and `Vercel` both passed before each merge.
+
+The task ids moved while the PRs were open: `main` took T46 for the partner progress bars task
+(PR #82) and T47 for the describe-food task (PR #82), so the tasks are T50 and T51, their specs are
+`.agents/specs/T50.md` and `.agents/specs/T51.md`, and the E2E tests are E11 and E12. The renumber
+is recorded in the merge commit `1ce8e5e` and the rebased T51 commit `0e66e57`.
