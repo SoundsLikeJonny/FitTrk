@@ -36,6 +36,7 @@ export * from './invitePartnerBody';
 export * from './listFoodsParams';
 export * from './listSessionsParams';
 export * from './listWeightLogsParams';
+export * from './macroTargets';
 export * from './mobileLogin200';
 export * from './mobileLogin200User';
 export * from './mobileLogin400';

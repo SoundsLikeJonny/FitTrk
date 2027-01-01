@@ -65,6 +65,11 @@ const config: Config = {
           '4': 'hsl(var(--chart-4))',
           '5': 'hsl(var(--chart-5))',
         },
+        macro: {
+          protein: 'hsl(var(--macro-protein))',
+          fat: 'hsl(var(--macro-fat))',
+          carb: 'hsl(var(--macro-carb))',
+        },
       },
       keyframes: {
         'accordion-down': {

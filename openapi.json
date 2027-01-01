@@ -632,11 +632,21 @@
                       "items": {
                         "$ref": "#/components/schemas/FoodEntry"
                       }
+                    },
+                    "targets": {
+                      "nullable": true,
+                      "description": "The partner's own macro targets, from the partner's UserSettings. Null when the partner has no settings row.",
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/MacroTargets"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "partnerName",
-                    "entries"
+                    "entries",
+                    "targets"
                   ]
                 }
               }
@@ -3970,6 +3980,34 @@
           "userId",
           "date",
           "weightLb"
+        ]
+      },
+      "MacroTargets": {
+        "type": "object",
+        "description": "A user's macro targets, as calcTargets projects them from that user's UserSettings, minus maintenance: maintenance inverts to the user's body weight, so it is not shipped.",
+        "properties": {
+          "calorieMax": {
+            "type": "number"
+          },
+          "proteinTarget": {
+            "type": "number"
+          },
+          "proteinMin": {
+            "type": "number"
+          },
+          "fatMin": {
+            "type": "number"
+          },
+          "carbTarget": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "calorieMax",
+          "proteinTarget",
+          "proteinMin",
+          "fatMin",
+          "carbTarget"
         ]
       },
       "UserSettings": {

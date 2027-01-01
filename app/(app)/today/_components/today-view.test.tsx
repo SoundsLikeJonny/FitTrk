@@ -120,8 +120,21 @@ const accepted = {
   partnerCanWriteMyLibrary: true,
 }
 
+// The partner's own targets, as GET /api/daily-log/partner projects them from the partner's
+// UserSettings: 140 lb, bulk, female. The caller's own row answers 1730 calories, so a card that
+// leaked the caller targets cannot print 1812.
+const partnerTargets = {
+  maintenance: 1512,
+  calorieMax: 1812,
+  proteinTarget: 119,
+  proteinMin: 83.3,
+  fatMin: 42,
+  carbTarget: 239.5,
+}
+
 const partnerDay = {
   partnerName: 'Wife',
+  targets: partnerTargets,
   entries: [
     {
       id: 'pe1',
@@ -1124,8 +1137,8 @@ describe('TodayView — Mine | Partner control', () => {
     expect(screen.getByText('165/1730')).toBeInTheDocument()
   })
 
-  it('shows four plain numbers on Partner', async () => {
-    mockPartnerDay()
+  it('shows four plain numbers on Partner when the partner has no targets', async () => {
+    mockPartnerDay(accepted, { ...partnerDay, targets: null })
     render(<TodayView />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
@@ -1266,5 +1279,166 @@ describe('TodayView — Mine | Partner control', () => {
     expect(mobileTodaySource).toMatch(
       /useEffect\(\(\) => \{\n\s*if \(!partnerAccepted\) setView\('mine'\)\n\s*\}, \[partnerAccepted\]\)/,
     )
+  })
+})
+
+async function openPartner() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+  await waitFor(() => expect(partnerTotals()).toBeInTheDocument())
+}
+
+function partnerBarRow(label: string) {
+  const row = within(partnerTotals()).getByText(label).closest('[data-state]')
+  if (!(row instanceof HTMLElement)) throw new Error(`no partner bar row for ${label}`)
+  return row
+}
+
+describe('TodayView — partner macro bars', () => {
+  it('draws the same four rows in the same order as the mine card', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await screen.findByRole('progressbar', { name: 'Calories' })
+    const mineOrder = screen
+      .getAllByRole('progressbar')
+      .map((el) => el.getAttribute('aria-label'))
+
+    await openPartner()
+    await waitFor(() => expect(within(partnerTotals()).getByText('512/1812')).toBeInTheDocument())
+    const partnerOrder = screen
+      .getAllByRole('progressbar')
+      .map((el) => el.getAttribute('aria-label'))
+
+    expect(partnerOrder).toEqual(mineOrder)
+    expect(partnerOrder).toEqual(['Calories', 'Protein', 'Fat (g) min', 'Carbs (g)'])
+  })
+
+  it('draws the partner bars against the partner own targets', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512/1812')).toBeInTheDocument())
+    expect(within(partnerTotals()).getByText('27 / 119 g (min 83)')).toBeInTheDocument()
+    expect(within(partnerTotals()).getByText('19/42')).toBeInTheDocument()
+    expect(within(partnerTotals()).getByText('63/240')).toBeInTheDocument()
+    // The caller's own calorie target is 1730. It must not reach the partner card.
+    expect(within(partnerTotals()).queryByText(/1730/)).toBeNull()
+  })
+
+  it('places the partner protein minimum marker at the partner own ratio', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('27 / 119 g (min 83)')).toBeInTheDocument())
+    const marker = partnerBarRow('Protein').querySelector<HTMLElement>('[data-min-marker]')
+
+    expect(marker?.style.left).toBe('70%')
+  })
+
+  it('reports the same state ladder as the mine card', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512/1812')).toBeInTheDocument())
+    expect(partnerBarRow('Protein').getAttribute('data-state')).toBe('below-min')
+    expect(partnerBarRow('Calories').getAttribute('data-state')).toBe('below-target')
+    expect(partnerBarRow('Fat (g) min').getAttribute('data-state')).toBe('below-target')
+    expect(partnerBarRow('Carbs (g)').getAttribute('data-state')).toBe('below-target')
+  })
+
+  it('keeps the four-number grid and draws no bar when the partner has no targets', async () => {
+    mockPartnerDay(accepted, { ...partnerDay, targets: null })
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512')).toBeInTheDocument())
+    expect(within(partnerTotals()).getByText('27g')).toBeInTheDocument()
+    expect(screen.queryAllByRole('progressbar')).toHaveLength(0)
+    expect(partnerTotals().querySelector('[data-min-marker]')).toBeNull()
+  })
+})
+
+// AGENTS.md rule 11: design tokens only, never a hardcoded color. A Tailwind palette utility is a
+// hardcoded color with a class name, so it fails the same rule.
+const PALETTE_UTILITY =
+  /\bbg-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
+
+const tailwindSource = readFileSync(path.resolve(process.cwd(), 'tailwind.config.ts'), 'utf8')
+const globalsSource = readFileSync(path.resolve(process.cwd(), 'app/globals.css'), 'utf8')
+
+function macroFills() {
+  return screen
+    .getAllByRole('progressbar')
+    .map((el) => el.firstElementChild?.className ?? '')
+}
+
+describe('TodayView — macro bar colors use design tokens', () => {
+  it('gives the caller card four token fills and no palette utility', async () => {
+    render(<TodayView />)
+
+    await screen.findByRole('progressbar', { name: 'Calories' })
+    const fills = macroFills()
+
+    expect(fills).toHaveLength(4)
+    expect(fills[0]).toContain('bg-primary')
+    expect(fills[1]).toContain('bg-macro-protein')
+    expect(fills[2]).toContain('bg-macro-fat')
+    expect(fills[3]).toContain('bg-macro-carb')
+    for (const fill of fills) expect(fill).not.toMatch(PALETTE_UTILITY)
+  })
+
+  it('gives the partner card the same four token fills', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512/1812')).toBeInTheDocument())
+    const fills = macroFills()
+
+    expect(fills).toHaveLength(4)
+    expect(fills[0]).toContain('bg-primary')
+    expect(fills[1]).toContain('bg-macro-protein')
+    expect(fills[2]).toContain('bg-macro-fat')
+    expect(fills[3]).toContain('bg-macro-carb')
+    for (const fill of fills) expect(fill).not.toMatch(PALETTE_UTILITY)
+  })
+
+  it('passes only token classes on every MacroBar color prop in the source', () => {
+    const colors = [...todayViewSource.matchAll(/color="([^"]+)"/g)].map((m) => m[1])
+
+    // Four rows on each of the two cards.
+    expect(colors).toHaveLength(8)
+    expect(colors).toEqual([
+      'bg-primary',
+      'bg-macro-protein',
+      'bg-macro-fat',
+      'bg-macro-carb',
+      'bg-primary',
+      'bg-macro-protein',
+      'bg-macro-fat',
+      'bg-macro-carb',
+    ])
+    for (const color of colors) expect(color).not.toMatch(PALETTE_UTILITY)
+  })
+
+  it('defines the three macro tokens in the Tailwind theme', () => {
+    expect(tailwindSource).toContain("protein: 'hsl(var(--macro-protein))'")
+    expect(tailwindSource).toContain("fat: 'hsl(var(--macro-fat))'")
+    expect(tailwindSource).toContain("carb: 'hsl(var(--macro-carb))'")
+  })
+
+  it('declares the three macro tokens in both color schemes', () => {
+    const darkStart = globalsSource.indexOf('  .dark {')
+    expect(darkStart).toBeGreaterThan(-1)
+    const lightBlock = globalsSource.slice(0, darkStart)
+    const darkBlock = globalsSource.slice(darkStart)
+
+    for (const token of ['--macro-protein', '--macro-fat', '--macro-carb']) {
+      expect(lightBlock).toContain(`${token}:`)
+      expect(darkBlock).toContain(`${token}:`)
+    }
   })
 })
