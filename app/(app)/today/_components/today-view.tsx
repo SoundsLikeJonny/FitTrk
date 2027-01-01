@@ -381,9 +381,11 @@ export function TodayView() {
         </div>
       )}
       {view !== 'partner' && (
-        <div className="flex gap-2">
-          <button onClick={() => setShowAdd(true)} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90"><Plus className="w-5 h-5" /> Add Food</button>
-          <Link href="/scan" className="flex items-center justify-center rounded-xl bg-card border border-border px-4 py-3 hover:bg-accent"><Camera className="w-5 h-5" /></Link>
+        <div data-add-food-bar className="sticky-above-nav z-40 bg-background pt-2">
+          <div className="flex gap-2">
+            <button onClick={() => setShowAdd(true)} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90"><Plus className="w-5 h-5" /> Add Food</button>
+            <Link href="/scan" className="flex items-center justify-center rounded-xl bg-card border border-border px-4 py-3 hover:bg-accent"><Camera className="w-5 h-5" /></Link>
+          </div>
         </div>
       )}
       {detailEntry && (() => {

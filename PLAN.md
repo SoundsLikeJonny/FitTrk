@@ -1222,3 +1222,77 @@ decisions:
 - A mobile test runner, a mobile CI job and a new Playwright suite.
 - Any other row in `TASKS.md`. No row changes status in this run.
 - `AGENTS.md`. This run does not edit it.
+
+## Run 20261231-190320-today-add-food-visible
+
+### 1. Request
+
+The owner reported a defect on the web app in a phone browser. After a few food entries fill the
+screen, the owner can no longer add an item. The owner asked for the Add Food button to be
+scrollable and visible on a phone browser. The run report at
+`.agents/runs/20261231-190320-today-add-food-visible/run.md` holds the measured diagnosis. One row,
+`T49`, carries the work. This run writes `TASKS.md` and `PLAN.md` only. It writes no spec, no test
+and no product code.
+
+### 2. Current state
+
+- `app/(app)/layout.tsx:10` reserves `pb-20` (80px) for the fixed bottom nav. It is the only bottom
+  clearance. `app/(app)/today/_components/today-view.tsx:215` opens with
+  `max-w-lg mx-auto px-4 pt-4` and no bottom padding.
+- `components/bottom-nav.tsx:19` is `fixed bottom-0` with `h-16` (64px), `border-t` (1px) and
+  `.safe-area-bottom`. `app/globals.css:90-92` sets `padding-bottom: env(safe-area-inset-bottom)`.
+  On a notched iPhone the inset is 34px, so the nav is 99px tall and 19px taller than the reserved
+  space.
+- `app/(app)/today/_components/today-view.tsx:325` holds the Add Food button. The button is the
+  last element in the page flow, below the entry list at `:270` and the suggested strip at
+  `:310-322`. With 3 entries the button sits at 589 to 637 in a 664px viewport, below the fold.
+- Measured at the iPhone 13 profile (390x664) with a 34px inset: at maximum scroll the button rect
+  is 536 to 584, the nav top is 565, and the overlap is 19px. `elementFromPoint` at the button's
+  bottom edge returns the nav's `<svg>`, not the button.
+- The page scrolls and the Add Food sheet scrolls. Neither is the cause.
+- `mobile/app/tabs/index.tsx:452-458` renders the Add Food control as a floating action button.
+  `styles.fab` at `:602-617` is `position: 'absolute', bottom: 24, right: 20`. `listContent` at
+  `:476` reserves `paddingBottom: 100`. The mobile surface has no defect.
+
+### 3. Approach
+
+One row, `T49`, with `depends on` `-`, status `todo` and spec `.agents/specs/T49.md`. The fix has
+two parts on the web surface:
+
+1. The app layout bottom padding must clear the fixed bottom nav plus
+   `env(safe-area-inset-bottom)`. `pb-20` (80px) is 19px short of the 99px nav on a notched iPhone.
+2. The Today Add Food control must be reachable by scrolling and must not be covered by the nav.
+
+The row is `web-only` for the code. The mobile Today screen already pins its Add Food FAB above the
+tab bar and has no defect, so the web fix brings web to parity with mobile.
+
+Rejected: a floating Add Food button on the web Today page. The owner asked for a scrollable button,
+and a second control shape adds a new layout to maintain. Rejected: a larger fixed padding value.
+A fixed value does not track the 34px inset. Rejected: a mobile row.
+`mobile/app/tabs/index.tsx:452-458` has no defect.
+
+### 4. Risks
+
+- **A fixed padding value does not track the inset.** Mitigation: the spec must size the padding
+  from the nav height plus `env(safe-area-inset-bottom)`, and must check the result at a 34px
+  inset.
+- **The layout padding serves every tab page.** A larger bottom padding adds empty space to Stats,
+  Workouts, Foods, History and Settings. Mitigation: the spec records the trade-off, and the check
+  covers one other tab page.
+- **A unit test does not verify a phone browser.** Mitigation: the row records a rendered check at
+  the iPhone 13 profile (390x664) with a 34px bottom inset, and states that no surface was opened
+  unless someone opened it.
+- **Ambiguity — "scrollable".** The page already scrolls. **Interpretation chosen:** the defect is
+  the 19px overlap with the fixed nav, and the fix is bottom clearance plus a reachable control.
+  The row does not add a new scroll container.
+- **Ambiguity — the surface.** The request names the website on a phone. **Interpretation chosen:**
+  the web app only, with the `web-only` marker and the mobile reason recorded in the row.
+
+### 5. Out of scope
+
+- Any change to `mobile/`. The mobile Today screen has no defect.
+- Any change to `prisma/schema.prisma`, `openapi.json` or `mobile/src/api/generated/**`.
+- Any change to `vercel.json` or `--accept-data-loss`.
+- Any edit to the system-managed files listed in AGENTS.md.
+- A spec, a test, or product code. This run writes `TASKS.md` and `PLAN.md` only.
+- Any other row in `TASKS.md`. No row changes status in this run.
