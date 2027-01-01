@@ -1207,3 +1207,58 @@ seen rendered. The cards are proven by tests, `tsc` and source text only.
 Note: an earlier attempt on this branch built a duplicate `GET /api/partner/daily-log` route because
 the branch started from `1d7bf09`, before T44 shipped the Mine/Partner toggle. That attempt was
 abandoned and the branch was reset to `origin/main` at `9fdeafa`.
+## Run 20261231-150136-t47-describe-food
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T47 | Add a food from a text description on both surfaces: `POST /api/analyse-description` takes `{ description }`, streams the same `processing` / `completed` / `error` SSE events as `POST /api/scan-label`, and returns the same seven fields; `lib/food-approximation.ts` bounds and clamps the model output; the web `/describe` page and the mobile `mobile/app/describe.tsx` screen stage the result in the extracted `app/scan/_components/scan-review-form.tsx` and accept it through the existing `POST /api/foods`; `openapi.json` gains the path and `mobile/src/api/generated/**` is regenerated — both surfaces, one task, per rule 17 | - | todo | `.agents/specs/T47.md` |
+
+### Order
+
+- One wave, one task. `T47` has no blocking dependency. `T39` stays `todo` and is not a
+  prerequisite: `mobile/orval.config.ts:13` sets `clean: true`, so `npx orval` deletes the
+  tracked `mobile/src/api/generated/API_REFERENCE.md`; this row restores it with
+  `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after every orval run and records
+  that in the PR.
+- Serial inside the task. `spec` writes `.agents/specs/T47.md`, `tdd` implements the server
+  half, `review` reads it, `tdd` implements the screens, then `testing` and `review` run in
+  the same wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
+- Branch `feat/t47-describe-food`, PR to `main`. The owner merges. No push to `main`.
+
+### Build steps carried by this row
+
+- Schema. `T47` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back
+  to `vercel.json`.
+- `openapi.json`. `T47` adds the `/api/analyse-description` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then
+  `cd mobile && npx orval`, then `git checkout -- mobile/src/api/generated/API_REFERENCE.md`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- Node on `PATH`. Every npm command is prefixed with
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- Web checks. `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'` with no new
+  error beyond the measured baseline of six: two `FormData.get` errors in
+  `app/api/scan-label/route.ts` and four `scanRateLimit` errors from a stale generated Prisma
+  client in `lib/scan-rate-limit.ts` and `lib/scan-rate-limit.test.ts`. AGENTS.md section 5
+  names only the first two; the measured count is six. Then
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- Mobile checks. `cd mobile && npx tsc --noEmit` plus the named manual check. `mobile/` has no
+  test runner.
+- Rendered surfaces. The row states that no surface was opened unless someone opened it.
+- One task per branch and PR. The row does not push to `main`. It opens a PR and stops.
+
+### Owner decisions recorded 2026-12-31
+
+- Sequence: proceed now; restore `mobile/src/api/generated/API_REFERENCE.md` after orval. `T39`
+  stays `todo`.
+- Rate limit: the text path shares the existing 30-per-hour `ScanRateLimit` window with the
+  photo path, because both spend the same provider credit.
+- Library: the accepted food lands in the caller's private library, `isCustom: true` with
+  `userId: session.user.id`, matching `app/api/foods/route.ts:42-47`. Not the shared starter
+  library (`userId: null`).
+- Model: keep `gemma-4-31b-it`, the id at `app/api/scan-label/route.ts:85`. The request cited
+  `:103`, which holds the 403 message branch. This is a correction, not a scope change.
+- Extraction: the review form moves out of `app/scan/_components/scan-view.tsx:233-269` into
+  `app/scan/_components/scan-review-form.tsx`, and `lib/scan.mobile.test.ts:381` is updated to
+  read the new file. The request cited `:196-231`, which holds the capture controls. This is a
+  correction, not a scope change.

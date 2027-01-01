@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback, type FocusEvent } from 'react'
-import { Plus, Search, Pencil, Trash2, X, Save, Loader2 } from 'lucide-react'
+import { Plus, Search, Pencil, Trash2, X, Save, Loader2, Sparkles } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { cn, localDateStr, scrollFocusedIntoView } from '@/lib/utils'
 import type { LibraryOwner } from '@/lib/library-owner'
@@ -33,6 +34,7 @@ function Field({ label, value, onChange, type = 'number', onFocus }: { label: st
 }
 
 export function FoodsView() {
+  const router = useRouter()
   const [foods, setFoods] = useState<Food[]>([])
   const [suggested, setSuggested] = useState<SuggestedFood[]>([])
   const [search, setSearch] = useState('')
@@ -151,6 +153,9 @@ export function FoodsView() {
           <input value={search} onChange={e => setSearch(e.target.value)} onFocus={scrollFocusedIntoView} placeholder="Search foods..."
             className="w-full rounded-xl border border-input bg-background pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
         </div>
+        <button onClick={() => router.push('/describe')} className="flex items-center gap-2 rounded-xl bg-card border border-border px-3 py-2.5 text-sm font-medium hover:bg-accent">
+          <Sparkles className="w-4 h-4" /> Describe
+        </button>
         <button onClick={openAdd} className="flex items-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium hover:bg-primary/90">
           <Plus className="w-4 h-4" /> Add
         </button>

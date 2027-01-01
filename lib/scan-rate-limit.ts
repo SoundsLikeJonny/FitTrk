@@ -24,10 +24,10 @@ export function scanRetryAfterSeconds(windowStart: number, now: number): number 
   return Math.max(1, Math.ceil((windowStart + WINDOW_MS - now) / 1000))
 }
 
-export function scanRateLimitMessage(retryAfterSeconds: number): string {
+export function scanRateLimitMessage(retryAfterSeconds: number, noun: string = 'label'): string {
   const minutes = Math.ceil(retryAfterSeconds / 60)
   const unit = minutes === 1 ? 'minute' : 'minutes'
-  return `Too many label scans. Try again in ${minutes} ${unit}.`
+  return `Too many ${noun} scans. Try again in ${minutes} ${unit}.`
 }
 
 // One row per user per window. The increment happens in the database, so two parallel scans cannot
@@ -36,6 +36,7 @@ export function scanRateLimitMessage(retryAfterSeconds: number): string {
 export async function checkScanRateLimit(
   userId: string,
   now: number = Date.now(),
+  noun: string = 'label',
 ): Promise<ScanRateLimitDecision> {
   const windowStart = scanWindowStart(now)
 
@@ -71,6 +72,6 @@ export async function checkScanRateLimit(
     count,
     windowStart,
     retryAfterSeconds,
-    message: scanRateLimitMessage(retryAfterSeconds),
+    message: scanRateLimitMessage(retryAfterSeconds, noun),
   }
 }

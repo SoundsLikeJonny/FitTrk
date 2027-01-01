@@ -237,6 +237,15 @@ export default function FoodsScreen() {
         <View style={styles.headerActions}>
           <Pressable
             style={({ pressed }) => [styles.scanButton, pressed && styles.pressed]}
+            onPress={() => router.push('/describe')}
+            hitSlop={8}
+            accessibilityRole="button"
+          >
+            <Ionicons name="sparkles-outline" size={18} color={Colors.dark.foreground} />
+            <Text style={styles.scanButtonText}>Describe</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.scanButton, pressed && styles.pressed]}
             onPress={() => router.push('/scan')}
             hitSlop={8}
             accessibilityRole="button"

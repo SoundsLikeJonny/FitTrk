@@ -110,6 +110,16 @@ describe('scanRateLimitMessage', () => {
   it('uses the plural unit above one minute', () => {
     expect(scanRateLimitMessage(120)).toBe('Too many label scans. Try again in 2 minutes.')
   })
+
+  it('keeps the label noun when no noun is passed', () => {
+    expect(scanRateLimitMessage(3540)).toBe('Too many label scans. Try again in 59 minutes.')
+  })
+
+  it('names the description noun when the noun is description', () => {
+    expect(scanRateLimitMessage(3540, 'description')).toBe(
+      'Too many description scans. Try again in 59 minutes.',
+    )
+  })
 })
 
 describe('checkScanRateLimit', () => {
@@ -268,5 +278,34 @@ describe('checkScanRateLimit', () => {
 
     expect(retry.filter((value) => !Number.isFinite(value))).toEqual([])
     expect(retry.filter((value) => value < 1)).toEqual([])
+  })
+
+  it('names the description noun in the denial message when the noun is description', async () => {
+    upsertReturns(31)
+
+    const decision = await checkScanRateLimit('u1', MID, 'description')
+
+    expect(decision).toEqual({
+      allowed: false,
+      count: 31,
+      windowStart: NOW,
+      retryAfterSeconds: 3540,
+      message: 'Too many description scans. Try again in 59 minutes.',
+    })
+  })
+
+  it('keeps the label noun for a one-argument and a two-argument call', async () => {
+    upsertReturns(31)
+    vi.spyOn(Date, 'now').mockReturnValue(MID)
+
+    const oneArg = await checkScanRateLimit('u1')
+    const twoArg = await checkScanRateLimit('u1', MID)
+
+    expect(oneArg.allowed ? '' : oneArg.message).toBe(
+      'Too many label scans. Try again in 59 minutes.',
+    )
+    expect(twoArg.allowed ? '' : twoArg.message).toBe(
+      'Too many label scans. Try again in 59 minutes.',
+    )
   })
 })
