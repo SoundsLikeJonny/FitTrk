@@ -404,3 +404,36 @@ test('E9: the partner panel shows the other account set and rest countdown', asy
   await ctxA.close()
   await ctxB.close()
 })
+
+test('E10: a co-op workout started from the web screen creates the partner twin at once', async ({
+  browser,
+  request,
+}) => {
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto('/workouts')
+  await pageA.getByRole('radio', { name: 'With Coop b' }).click()
+  await pageA.getByRole('button', { name: 'Start Empty Workout' }).click()
+  await pageA.waitForURL(/\/session\//)
+  const sessionId = new URL(pageA.url()).pathname.split('/').pop()
+  expect(sessionId, 'the caller lands in a session').toBeTruthy()
+
+  // No join step: the twin exists the moment the caller's session does.
+  const activeB = await (await ctxB.request.get('/api/sessions?active=true')).json()
+  expect(activeB?.coopSessionId, 'the twin links back to the caller session').toBe(sessionId)
+  expect(activeB?.name, 'the twin carries the caller session name').toBe('Quick Workout')
+
+  await ctxA.close()
+  await ctxB.close()
+})

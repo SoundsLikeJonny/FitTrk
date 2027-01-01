@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, type KeyboardEvent } from 'react'
 import { Plus, Play, Trash2, Dumbbell, Clock, X, ChevronDown, ChevronUp, History, Users } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -7,6 +7,19 @@ import { cn } from '@/lib/utils'
 import type { PartnerState } from '@/lib/partner'
 
 const EST_WORK_SEC = 45
+
+type StartWith = 'me' | 'coop'
+
+// `me` omits the coop key entirely, which is the shape the route already treats as a solo start.
+const startOptions = (partnerName: string | null) => [
+  { value: 'me' as const, label: 'Just me' },
+  { value: 'coop' as const, label: `With ${partnerName ?? 'partner'}` },
+]
+
+// The roving tabindex leaves one tab stop, so the arrow keys must carry the selection and the
+// focus. Without them the other radio is unreachable from a keyboard.
+const startStep = (key: string): number =>
+  key === 'ArrowRight' || key === 'ArrowDown' ? 1 : key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 0
 
 export function WorkoutsView() {
   const [templates, setTemplates] = useState<any[]>([])
@@ -21,7 +34,20 @@ export function WorkoutsView() {
   const [partner, setPartner] = useState<PartnerState | null>(null)
   const [partnerActiveSessionId, setPartnerActiveSessionId] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
+  const [startWith, setStartWith] = useState<StartWith>('me')
+  const startRefs = useRef<Array<HTMLButtonElement | null>>([])
   const router = useRouter()
+
+  const onStartKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = startStep(event.key)
+    if (step === 0) return
+    event.preventDefault()
+    const options = startOptions(partner?.partnerName ?? null)
+    const current = options.findIndex(option => option.value === startWith)
+    const next = (current + step + options.length) % options.length
+    setStartWith(options[next].value)
+    startRefs.current[next]?.focus()
+  }
 
   useEffect(() => {
     Promise.all([fetch('/api/workouts'), fetch('/api/exercises')]).then(async ([t, e]) => {
@@ -43,15 +69,26 @@ export function WorkoutsView() {
       .catch(() => {})
   }, [])
 
-  const startWorkout = async (templateId: string) => {
-    const res = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ templateId }) })
-    if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`) }
-    else if (res.status === 409) {
-      const data = await res.json()
+  const startSession = async (body: Record<string, unknown>) => {
+    const res = await fetch('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`); return }
+    if (res.status !== 409) return
+    const data = await res.json()
+    // A coop 409 carries no sessionId, so an unguarded push would open /session/undefined.
+    if (typeof data?.sessionId === 'string' && data.sessionId) {
       toast.error('You already have an active workout')
       router.push(`/session/${data.sessionId}`)
+      return
     }
+    toast.error(typeof data?.error === 'string' && data.error ? data.error : 'Failed to start workout')
   }
+
+  const withCoop = (body: Record<string, unknown>) =>
+    startWith === 'coop' ? { ...body, coop: true } : body
 
   const joinPartnerWorkout = async (sessionId: string) => {
     // A second tap while the first POST is in flight would create a second twin session and orphan
@@ -116,6 +153,24 @@ export function WorkoutsView() {
         <h1 className="font-display font-bold text-xl">Workouts</h1>
         <button onClick={() => setShowCreate(true)} className="p-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"><Plus className="w-5 h-5" /></button>
       </div>
+      {partner?.status === 'accepted' && (
+        <div role="radiogroup" aria-label="Who is this workout for?" className="flex gap-2 mb-3" onKeyDown={onStartKeyDown}>
+          {startOptions(partner.partnerName).map((option, index) => (
+            <button
+              key={option.value}
+              ref={el => { startRefs.current[index] = el }}
+              type="button"
+              role="radio"
+              aria-checked={startWith === option.value}
+              tabIndex={startWith === option.value ? 0 : -1}
+              onClick={() => setStartWith(option.value)}
+              className={cn('flex-1 text-xs px-3 py-2 rounded-lg', startWith === option.value ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-primary/20 hover:text-primary')}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
       {partner?.status === 'accepted' && partnerActiveSessionId && (
         <button onClick={() => joinPartnerWorkout(partnerActiveSessionId)} disabled={joining} className="w-full mb-3 rounded-xl border border-border bg-card py-3 font-medium flex items-center justify-center gap-2 hover:bg-accent disabled:opacity-50">
           <Users className="w-4 h-4" /> Join partner&apos;s workout
@@ -128,7 +183,7 @@ export function WorkoutsView() {
             <p className="text-xs text-muted-foreground">{t?.exercises?.length ?? 0} exercises · ~{estMinutes(t)} min</p>
           </button>
           <div className="flex gap-1">
-            <button onClick={() => startWorkout(t.id)} className="p-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20"><Play className="w-4 h-4" /></button>
+            <button onClick={() => startSession(withCoop({ templateId: t.id }))} className="p-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20"><Play className="w-4 h-4" /></button>
             <button onClick={() => deleteTemplate(t.id)} className="p-2 rounded-lg text-muted-foreground hover:text-destructive"><Trash2 className="w-4 h-4" /></button>
           </div>
         </div>
@@ -136,15 +191,7 @@ export function WorkoutsView() {
       {!loading && templates.length === 0 && (
         <div className="text-center py-12 text-muted-foreground"><Dumbbell className="w-12 h-12 mx-auto mb-3 opacity-30" /><p>No workout templates yet</p></div>
       )}
-      <button onClick={async () => {
-        const res = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Quick Workout' }) })
-        if (res.ok) { const s = await res.json(); router.push(`/session/${s.id}`) }
-        else if (res.status === 409) {
-          const data = await res.json()
-          toast.error('You already have an active workout')
-          router.push(`/session/${data.sessionId}`)
-        }
-      }} className="w-full mt-4 rounded-xl border border-border py-3 font-medium text-center hover:bg-accent flex items-center justify-center gap-2"><Play className="w-4 h-4" /> Start Empty Workout</button>
+      <button onClick={() => startSession(withCoop({ name: 'Quick Workout' }))} className="w-full mt-4 rounded-xl border border-border py-3 font-medium text-center hover:bg-accent flex items-center justify-center gap-2"><Play className="w-4 h-4" /> Start Empty Workout</button>
 
       {showCreate && (
         <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={() => setShowCreate(false)}>
@@ -237,7 +284,7 @@ export function WorkoutsView() {
 
             {!detailLoading && detail && (
               <div className="p-4 border-t border-border">
-                <button onClick={() => { startWorkout(detail.id); setDetail(null) }}
+                <button onClick={() => { startSession(withCoop({ templateId: detail.id })); setDetail(null) }}
                   className="w-full rounded-xl bg-primary text-primary-foreground py-3 font-medium flex items-center justify-center gap-2 hover:bg-primary/90">
                   <Play className="w-4 h-4" /> Start Workout
                 </button>

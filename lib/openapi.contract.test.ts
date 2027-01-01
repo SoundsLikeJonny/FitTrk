@@ -176,6 +176,49 @@ describe('T43 session contract', () => {
   })
 })
 
+describe('T46 session start contract', () => {
+  const schemas = doc.components.schemas
+  const sessionsPath = doc.paths['/api/sessions']
+  const jsonSchema = (entry: { content: Record<string, { schema: unknown }> }) =>
+    entry.content['application/json'].schema as Record<string, any>
+
+  it('T46-27 documents coop as a boolean on the POST body with no required array', () => {
+    const body = jsonSchema(sessionsPath.post.requestBody)
+    expect(body.properties.coop).toEqual({ type: 'boolean' })
+    expect(body.required).toBeUndefined()
+  })
+
+  it('T46-28 references the Error schema from the 404 and 409 responses', () => {
+    for (const status of ['404', '409']) {
+      expect(jsonSchema(sessionsPath.post.responses[status]).$ref).toBe(ERROR_REF)
+    }
+  })
+
+  it('T46-29 keeps both required arrays unchanged', () => {
+    expect(schemas.WorkoutSession.required).toEqual([
+      'id',
+      'userId',
+      'name',
+      'startedAt',
+      'setLogs',
+    ])
+    expect(schemas.SetLog.required).toEqual([
+      'id',
+      'sessionId',
+      'exerciseId',
+      'setNumber',
+      'weight',
+      'reps',
+      'completed',
+      'exercise',
+    ])
+  })
+
+  it('T46-29 adds no path key', () => {
+    expect(Object.keys(doc.paths)).toHaveLength(28)
+  })
+})
+
 describe('document-wide invariants', () => {
   it('adds no 413, 415 or 429 response to any other path', () => {
     const offenders: string[] = []

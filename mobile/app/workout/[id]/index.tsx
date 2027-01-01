@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable,
   ActivityIndicator, Alert, Platform,
@@ -6,7 +6,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useGetWorkout, useStartSession } from '@/src/api/generated/api';
+import { useGetPartner, useGetWorkout, useStartSession } from '@/src/api/generated/api';
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { TemplateExercise } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
@@ -27,16 +27,27 @@ export default function WorkoutDetailScreen() {
     query: { enabled: !!id },
   });
   const startMutation = useStartSession();
+  const { data: partner } = useGetPartner();
+  const [startWith, setStartWith] = useState<'me' | 'coop'>('me');
+
+  const partnerAccepted = partner?.partnership?.status === 'accepted';
+  const partnerLabel = `With ${partner?.partnership?.partnerName ?? 'partner'}`;
 
   const handleStart = async () => {
     try {
       const session = await startMutation.mutateAsync({
-        data: { templateId: id, name: workout?.name },
+        data: {
+          templateId: id,
+          name: workout?.name,
+          // `me` omits the coop key entirely, which is the shape the route reads as a solo start.
+          ...(startWith === 'coop' ? { coop: true } : {}),
+        },
       });
       if (session?.id) {
         router.push(`/session/${session.id}`);
       }
     } catch (e) {
+      // A coop 409 carries no sessionId, so the server message is the whole answer.
       const msg = getErrorMessage(e, 'Failed to start workout');
       if (Platform.OS === 'web') alert(msg);
       else Alert.alert('Error', msg);
@@ -122,6 +133,35 @@ export default function WorkoutDetailScreen() {
       />
 
       <View style={styles.bottomBar}>
+        {partnerAccepted && (
+          <View
+            style={styles.startWithGroup}
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Who is this workout for?"
+          >
+            {(['me', 'coop'] as const).map((option) => {
+              const checked = startWith === option;
+              return (
+                <Pressable
+                  key={option}
+                  style={[styles.startWithOption, checked && styles.startWithOptionChecked]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked }}
+                  onPress={() => setStartWith(option)}
+                >
+                  <Text
+                    style={[
+                      styles.startWithLabel,
+                      checked && styles.startWithLabelChecked,
+                    ]}
+                  >
+                    {option === 'me' ? 'Just me' : partnerLabel}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         <Pressable
           style={[styles.startButton, startMutation.isPending && styles.disabledButton]}
           onPress={handleStart}
@@ -152,7 +192,7 @@ const styles = StyleSheet.create({
   },
   backBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
   headerTitle: { flex: 1, fontSize: 20, fontFamily: Fonts.heading, color: Colors.dark.foreground, textAlign: 'center' },
-  listContent: { paddingHorizontal: Spacing.md, paddingBottom: 120 },
+  listContent: { paddingHorizontal: Spacing.md, paddingBottom: 180 },
   exerciseCard: {
     backgroundColor: Colors.dark.card,
     borderRadius: Radius.md,
@@ -204,6 +244,27 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.dark.border,
   },
+  startWithGroup: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  startWithOption: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    backgroundColor: Colors.dark.muted,
+    alignItems: 'center',
+  },
+  startWithOptionChecked: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  startWithLabel: { fontSize: 13, fontFamily: Fonts.bodyMedium, color: Colors.dark.mutedForeground },
+  startWithLabelChecked: { color: Colors.onPrimary },
   startButton: {
     backgroundColor: Colors.primary,
     paddingVertical: 16,
