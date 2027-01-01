@@ -1211,7 +1211,28 @@ abandoned and the branch was reset to `origin/main` at `9fdeafa`.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T47 | Add a food from a text description on both surfaces: `POST /api/analyse-description` takes `{ description }`, streams the same `processing` / `completed` / `error` SSE events as `POST /api/scan-label`, and returns the same seven fields; `lib/food-approximation.ts` bounds and clamps the model output; the web `/describe` page and the mobile `mobile/app/describe.tsx` screen stage the result in the extracted `app/scan/_components/scan-review-form.tsx` and accept it through the existing `POST /api/foods`; `openapi.json` gains the path and `mobile/src/api/generated/**` is regenerated — both surfaces, one task, per rule 17 | - | todo | `.agents/specs/T47.md` |
+| T47 | Add a food from a text description on both surfaces: `POST /api/analyse-description` takes `{ description }`, streams the same `processing` / `completed` / `error` SSE events as `POST /api/scan-label`, and returns the same seven fields; `lib/food-approximation.ts` bounds and clamps the model output; the web `/describe` page and the mobile `mobile/app/describe.tsx` screen stage the result in the extracted `app/scan/_components/scan-review-form.tsx` and accept it through the existing `POST /api/foods`; `openapi.json` gains the path and `mobile/src/api/generated/**` is regenerated — both surfaces, one task, per rule 17 | - | done | `.agents/specs/T47.md` |
+
+### Evidence
+
+| gate | command | result |
+| --- | --- | --- |
+| unit + integration | `npx vitest run` | 64 files / 1469 tests passed, exit 0 |
+| web types | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` |
+| mobile types | `cd mobile && npx tsc --noEmit` | exit 0 |
+| SSR lint | `npx eslint -c eslint.ssr.config.mjs <touched files>` | exit 0 |
+| contract | `python3 -c "import json;json.load(open('openapi.json'))"` | exit 0 |
+| build | `npm run build` | exit 0, `/describe` in the route table |
+| schema | `git diff --stat -- prisma/ vercel.json` | empty |
+| review | `review-1`, `review-2` | 2 High, 5 Medium, 4 Low; all blocking closed in `tdd` passes |
+| security | `security-reviewer-1` | 0 Critical, 0 High, 2 Medium closed |
+| rules | `rule-auditor-1` | 3 violations closed |
+| PR | [#78](https://github.com/SoundsLikeJonny/FitTrk/pull/78) to `main` | merged as `0af583a` |
+
+Not run: no rendered surface was opened and no live analysis ran. No `ABACUSAI_API_KEY` and no
+database were available, so the provider round trip is exercised only against a stubbed `fetch`.
+`/describe`, the `/foods` Describe control and the mobile Foods tab are proven by tests, `tsc` and
+source text only.
 
 ### Order
 
