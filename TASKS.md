@@ -1379,7 +1379,7 @@ Issue: none. Run report: `.agents/runs/20261231-190320-today-add-food-visible/ru
 | E2E | `npx playwright test e2e/today-add-food.spec.ts` | 2 passed (A1, A2) |
 | review | `review-1` | no blocking findings (4 low, non-blocking) |
 | Build check | `gh pr checks 83` | pass (39s) |
-| PR | [#83](https://github.com/SoundsLikeJonny/FitTrk/pull/83) to `main` | open, mergeable |
+| PR | [#83](https://github.com/SoundsLikeJonny/FitTrk/pull/83) to `main` | merged as `b3f98d4` |
 
 Not run: a real phone browser. The geometry is measured in Chromium at 390x664 with a 34px
 bottom inset set through the `--safe-bottom` token.
