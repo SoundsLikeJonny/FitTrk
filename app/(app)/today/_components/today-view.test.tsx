@@ -1630,3 +1630,60 @@ describe('TodayView — macro bar colors use design tokens', () => {
     }
   })
 })
+
+function addFoodBar() {
+  const el = document.querySelector('[data-add-food-bar]')
+  if (!(el instanceof HTMLElement)) throw new Error('no Add Food bar')
+  return el
+}
+
+describe('TodayView — Add Food bar', () => {
+  it('pins the Add Food button in a sticky bar', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, dailyLog, suggestedFoods, partnerDay))
+    render(<TodayView />)
+
+    const button = await screen.findByRole('button', { name: /Add Food/ })
+    const bar = addFoodBar()
+
+    expect(bar.contains(button)).toBe(true)
+    expect(bar.className).toContain('sticky-above-nav')
+  })
+
+  it('keeps the scan link in the same row as the Add Food button', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, dailyLog, suggestedFoods, partnerDay))
+    render(<TodayView />)
+
+    const button = await screen.findByRole('button', { name: /Add Food/ })
+    const scan = document.querySelector('a[href="/scan"]')
+    if (!(scan instanceof HTMLElement)) throw new Error('no scan link')
+
+    expect(scan.parentElement).toBe(button.parentElement)
+    expect(addFoodBar().contains(scan)).toBe(true)
+  })
+
+  it('renders no bar on the Partner view', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, dailyLog, suggestedFoods, partnerDay))
+    render(<TodayView />)
+
+    expect(await screen.findByRole('button', { name: /Add Food/ })).toBeInTheDocument()
+    expect(addFoodBar()).toBeInTheDocument()
+
+    fireEvent.click(segment('Partner'))
+    await screen.findByText('Partner Rice')
+
+    expect(document.querySelector('[data-add-food-bar]')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Add Food/ })).toBeNull()
+    expect(document.querySelector('a[href="/scan"]')).toBeNull()
+  })
+
+  it('paints the bar with the background token and no palette utility', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, dailyLog, suggestedFoods, partnerDay))
+    render(<TodayView />)
+
+    await screen.findByRole('button', { name: /Add Food/ })
+    const bar = addFoodBar()
+
+    expect(bar.className).toContain('bg-background')
+    expect(bar.className).not.toMatch(PALETTE_UTILITY)
+  })
+})

@@ -7,7 +7,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const session = await auth()
   if (!session?.user) redirect('/login')
   return (
-    <div className="min-h-screen bg-background pb-20">
+    <div data-app-shell className="min-h-screen bg-background pb-nav">
       <ActiveWorkoutBanner />
       {children}
       <BottomNav />
