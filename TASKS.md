@@ -1386,7 +1386,7 @@ Review wave: `review` 0 blocking, `rule-auditor` 0 violations, `security-reviewe
 | AC16 | `git diff origin/main...HEAD --stat -- .agents/specs ':!.agents/specs/T39.md'` | empty, exit 0 |
 | AC17 | `grep -n '^## Run 20261231-192905-t39-orval-api-reference' TASKS.md` | one line at `TASKS.md:1365` |
 | AC18 | `git diff origin/main...HEAD -- TASKS.md PLAN.md \| grep '^+.*git checkout -- mobile/src/api/generated/API_REFERENCE[.]md'` | empty, exit 1 |
-| PR | pending — opened after the gates pass | pending |
+| PR | [#84](https://github.com/SoundsLikeJonny/FitTrk/pull/84) to `main` | open |
 
 Not run: no rendered surface was opened. This task changes no screen on web and no screen on mobile.
 No `npx orval`, no `npx prisma generate` and no `npx prisma db push` ran.
