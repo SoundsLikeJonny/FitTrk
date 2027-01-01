@@ -843,7 +843,7 @@ Issue: none. Follow-up from `T37` and PR #66.
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
 | T38 | Add the `413`, `415` and `429` responses to `openapi.json` for `POST /api/scan-label` and regenerate the mobile client, because the contract lists only `200`, `400`, `401` and `500` (`openapi.json:2282`) while the route now returns `413` for a body over 8 MB or a part over 8 MB, `415` for a part type outside JPEG, PNG, WebP, HEIC and HEIF, and `429` with `Retry-After` for a user over 30 scans in a 60-minute window (`app/api/scan-label/route.ts`) — `web-only`, no screen or control changes; the contract and the generated client carry no user-visible state | T37 | done | `.agents/specs/T38.md` |
-| T39 | Stop `npx orval` from deleting the tracked `mobile/src/api/generated/API_REFERENCE.md`, because `clean: true` (`mobile/orval.config.ts:13`) wipes the output directory on every run and orval does not regenerate that file | - | todo | - |
+| T39 | Retire `mobile/src/api/generated/API_REFERENCE.md`: the file is deleted from `HEAD` and `.gitignore:51` ignores it, so `clean: true` (`mobile/orval.config.ts:13`) deletes no tracked file, and the stale `git checkout` restore steps in `TASKS.md` and `PLAN.md` are corrected — no surface marker is owed, because this row changes no user-visible feature on web or on mobile | - | done | [T39](.agents/specs/T39.md) |
 | T41 | Dependabot alert 139: root `package.json` gains `overrides.mysql2` pinned to `3.27.0` so `prisma@7.10.1` stops resolving `mysql2@3.24.4` (GHSA-f763-mv98-7rv9, high), `package-lock.json` is regenerated, and `prisma` / `@prisma/client` stay at 7.10.1 — `web-only`, the root npm tree is the only tree that carries `mysql2`; `mobile/` uses committed Yarn 4 and `yarn npm audit` reports no vulnerability there | - | done | [T41](.agents/specs/T41.md) |
 
 ### Order
@@ -1018,9 +1018,10 @@ PR: [#72](https://github.com/SoundsLikeJonny/FitTrk/pull/72) to `main`, commits 
   `prisma generate` and does not run `prisma db push`.
 - **`openapi.json`.** `T42` adds the `/api/partner/remove` path. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
-  Then it runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md`. The `clean: true` flag
-  at `mobile/orval.config.ts:13` deletes that tracked file. `mobile/src/api/generated/**` is
-  written by orval and never hand-edited.
+  The `clean: true` flag at `mobile/orval.config.ts:13` deletes
+  `mobile/src/api/generated/API_REFERENCE.md`. `T39` retired that file and `.gitignore:51` ignores
+  it, so no restore step is necessary. `mobile/src/api/generated/**` is written by orval and never
+  hand-edited.
 - **Node on `PATH`.** Every npm command prefixes
   `export PATH=/home/jonev/.local/node/bin:$PATH`.
 - **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
@@ -1072,7 +1073,7 @@ merges.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T45 | Partner set attribution and a shared rest timer on the live co-op session, on both surfaces: `SetLog.createdByUserId` separates the caller's own sets from the partner's mirrored sets in `GET /api/sessions/[id]` and both session screens label each set by its owner, and `WorkoutSession.restStartedAt` plus `WorkoutSession.restDurationSec` carry the rest timer so both partners see one countdown — web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx`, one task, per rule 17. The three columns are additive and nullable, so `prisma db push` accepts them without `--accept-data-loss`. The codegen step runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after `npx orval`, because `clean: true` at `mobile/orval.config.ts:13` deletes that tracked file and `T39` is still `todo` | T7, T13, T13b, T14, T15 | done | [T45](.agents/specs/T45.md) |
+| T45 | Partner set attribution and a shared rest timer on the live co-op session, on both surfaces: `SetLog.createdByUserId` separates the caller's own sets from the partner's mirrored sets in `GET /api/sessions/[id]` and both session screens label each set by its owner, and `WorkoutSession.restStartedAt` plus `WorkoutSession.restDurationSec` carry the rest timer so both partners see one countdown — web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx`, one task, per rule 17. The three columns are additive and nullable, so `prisma db push` accepts them without `--accept-data-loss`. The codegen step needs no restore, because `T39` retired `mobile/src/api/generated/API_REFERENCE.md` and `.gitignore:51` ignores it, so `clean: true` at `mobile/orval.config.ts:13` deletes no tracked file | T7, T13, T13b, T14, T15 | done | [T45](.agents/specs/T45.md) |
 
 ### Order
 
@@ -1096,9 +1097,10 @@ merges.
 - **`openapi.json`.** `T44` adds the `WorkoutSessionWithPartner` schema, the `SetLog.createdByUserId`
   property, the two rest properties on `WorkoutSession` and the `PUT` request body fields. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
-  Then it runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md`. The `clean: true` flag
-  at `mobile/orval.config.ts:13` deletes that tracked file. `mobile/src/api/generated/**` is
-  written by orval and never hand-edited.
+  The `clean: true` flag at `mobile/orval.config.ts:13` deletes
+  `mobile/src/api/generated/API_REFERENCE.md`. `T39` retired that file and `.gitignore:51` ignores
+  it, so no restore step is necessary. `mobile/src/api/generated/**` is written by orval and never
+  hand-edited.
 - **Node on `PATH`.** Every npm command prefixes
   `export PATH=/home/jonev/.local/node/bin:$PATH`.
 - **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
@@ -1236,11 +1238,9 @@ source text only.
 
 ### Order
 
-- One wave, one task. `T47` has no blocking dependency. `T39` stays `todo` and is not a
-  prerequisite: `mobile/orval.config.ts:13` sets `clean: true`, so `npx orval` deletes the
-  tracked `mobile/src/api/generated/API_REFERENCE.md`; this row restores it with
-  `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after every orval run and records
-  that in the PR.
+- One wave, one task. `T47` has no blocking dependency. `T39` retired
+  `mobile/src/api/generated/API_REFERENCE.md` and `.gitignore:51` ignores it, so `clean: true` at
+  `mobile/orval.config.ts:13` deletes no tracked file and this row needs no restore step.
 - Serial inside the task. `spec` writes `.agents/specs/T47.md`, `tdd` implements the server
   half, `review` reads it, `tdd` implements the screens, then `testing` and `review` run in
   the same wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
@@ -1253,7 +1253,8 @@ source text only.
   to `vercel.json`.
 - `openapi.json`. `T47` adds the `/api/analyse-description` path. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then
-  `cd mobile && npx orval`, then `git checkout -- mobile/src/api/generated/API_REFERENCE.md`.
+  `cd mobile && npx orval`. `T39` retired `mobile/src/api/generated/API_REFERENCE.md` and
+  `.gitignore:51` ignores it, so no restore step is necessary.
   `mobile/src/api/generated/**` is written by orval and never hand-edited.
 - Node on `PATH`. Every npm command is prefixed with
   `export PATH=/home/jonev/.local/node/bin:$PATH`.
@@ -1270,8 +1271,8 @@ source text only.
 
 ### Owner decisions recorded 2026-12-31
 
-- Sequence: proceed now; restore `mobile/src/api/generated/API_REFERENCE.md` after orval. `T39`
-  stays `todo`.
+- Sequence: proceed now. `T39` retired `mobile/src/api/generated/API_REFERENCE.md` and
+  `.gitignore:51` ignores it, so no restore step is necessary.
 - Rate limit: the text path shares the existing 30-per-hour `ScanRateLimit` window with the
   photo path, because both spend the same provider credit.
 - Library: the accepted food lands in the caller's private library, `isCustom: true` with
@@ -1360,3 +1361,32 @@ T46 for the partner progress bars:
 | AC18 | mobile Today tab through `expo start --web` | Remove confirms on web, the row leaves the partner list, the caller twin stays; the device `Alert.alert` path was not run (no emulator) |
 
 Review wave: `review` 0 blocking, `rule-auditor` 0 violations, `security-reviewer` 0 Critical/High/Medium and 1 Low (a revoke race between `acceptedPartnerId` and `deleteMany`, the same pattern as `DELETE /api/daily-log/[id]`).
+
+## Run 20261231-192905-t39-orval-api-reference
+
+### Evidence
+
+| gate | command | result |
+| --- | --- | --- |
+| AC1 | `grep -n 'API_REFERENCE' .gitignore` | one line: `51:mobile/src/api/generated/API_REFERENCE.md`, exit 0. The comment at `.gitignore:50` holds no `API_REFERENCE` string, so the grep does not print it |
+| AC2 | `git diff --stat -- .gitignore` | `.gitignore \| 2 ++` / `1 file changed, 2 insertions(+)` |
+| AC3 | `git diff --stat -- mobile/orval.config.ts mobile/src/api/generated` | empty, exit 0 |
+| AC4 | `git ls-files mobile/src/api/generated/API_REFERENCE.md` | empty, exit 0 |
+| AC5 | `grep -n '^\| T39 \|' TASKS.md` | one line at `TASKS.md:846`, ends `\| - \| done \| [T39](.agents/specs/T39.md) \|` |
+| AC6 | `grep -n '^\| T39 \|' TASKS.md \| grep -c 'web-only\|mobile-only'` | 0; the row holds `no surface marker is owed` |
+| AC7 | `grep -rn 'git checkout -- mobile/src/api/generated/API_REFERENCE[.]md' TASKS.md PLAN.md` | empty, exit 1. The `[.]` keeps this row from matching its own pattern |
+| AC8 | `grep -rn 'is tracke[d]' TASKS.md PLAN.md \| grep API_REFERENCE` | empty, exit 1. The `[d]` keeps this row from matching its own pattern |
+| AC9 | `grep -rn 'records it as tracke[d]' TASKS.md PLAN.md` | empty, exit 1 |
+| AC10 | `npx vitest run lib/orval.clean.test.ts` | `Test Files 1 passed (1)` / `Tests 1 passed (1)`, exit 0 |
+| AC11 | `npx vitest run` | `Test Files 66 passed (66)` / `Tests 1492 passed (1492)`, exit 0. Baseline was 65 files / 1491 tests |
+| AC12 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | 11 errors, non-zero exit: 2 in `app/api/scan-label/route.ts` and 9 from a stale generated Prisma client in `app/api/sessions/[id]/route.ts`, `app/api/sessions/[id]/sets/route.ts` and `app/api/sessions/route.ts`. The same 11 errors appear with `lib/orval.clean.test.ts` moved aside, so this task adds none |
+| AC13 | `npx eslint -c eslint.ssr.config.mjs lib/orval.clean.test.ts` | exit 0, no output |
+| AC14 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
+| AC15 | `git diff --stat -- prisma/ openapi.json vercel.json app/api` | empty, exit 0 |
+| AC16 | `git diff --stat -- .agents/specs/T45.md .agents/specs/T47.md` | empty, exit 0 |
+| AC17 | `grep -n '^## Run 20261231-192905-t39-orval-api-reference' TASKS.md` | one line at `TASKS.md:1365` |
+| AC18 | `git diff -- TASKS.md PLAN.md \| grep '^+.*git checkout -- mobile/src/api/generated/API_REFERENCE[.]md'` | empty, exit 1 |
+| PR | pending — opened after the gates pass | pending |
+
+Not run: no rendered surface was opened. This task changes no screen on web and no screen on mobile.
+No `npx orval`, no `npx prisma generate` and no `npx prisma db push` ran.
