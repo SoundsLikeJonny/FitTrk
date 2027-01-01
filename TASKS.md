@@ -1177,7 +1177,7 @@ command `npx vitest run`, 56 files / 1199 tests passed. The owner merges.
 
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
-| T46 | Remove a partner's food entry from the Partner view on Today, on both surfaces: a new `DELETE /api/daily-log/partner/[id]` route at `app/api/daily-log/partner/[id]/route.ts` deletes the accepted partner's `FoodEntry` row only and leaves a co-op twin in the caller's own log, `app/(app)/today/_components/today-view.tsx` and `mobile/app/tabs/index.tsx` gain a Remove control on a partner row, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T42, T43, T44 | todo | [T46](.agents/specs/T46.md) |
+| T46 | Remove a partner's food entry from the Partner view on Today, on both surfaces: a new `DELETE /api/daily-log/partner/[id]` route at `app/api/daily-log/partner/[id]/route.ts` deletes the accepted partner's `FoodEntry` row only and leaves a co-op twin in the caller's own log, `app/(app)/today/_components/today-view.tsx` and `mobile/app/tabs/index.tsx` gain a Remove control on a partner row, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T42, T43, T44 | done | [T46](.agents/specs/T46.md) |
 
 ### Order
 
@@ -1198,9 +1198,7 @@ command `npx vitest run`, 56 files / 1199 tests passed. The owner merges.
   `vercel.json`.
 - **`openapi.json`.** `T46` adds the `/api/daily-log/partner/{id}` path. It carries
   `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
-  Then it runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md`. The `clean: true` flag
-  at `mobile/orval.config.ts:13` deletes that tracked file. `mobile/src/api/generated/**` is
-  written by orval and never hand-edited.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
 - **Contract test.** `lib/openapi.contract.test.ts:195` moves from 28 to 29 path keys.
 - **E2E.** `e2e/coop.spec.ts` `E8` at `:313` asserts no Remove button on a partner row. `T46`
   changes `E8` and adds `E10`.
@@ -1222,3 +1220,30 @@ command `npx vitest run`, 56 files / 1199 tests passed. The owner merges.
 - **Mobile.** On the Today tab, the Partner view shows a Remove control on each partner entry.
   Removing one deletes the partner's `FoodEntry` row and the row leaves the list. A co-op twin in
   the caller's own log stays.
+
+### Evidence
+
+Gates, run on `feat/t46-partner-entry-remove` at `39045df`:
+
+| AC | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | 59 files / 1338 tests passed |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs` on the 7 touched files | exit 0 |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0 |
+| AC5 | `npx vitest run 'app/api/daily-log/partner/[id]/route.test.ts'` | 12 passed |
+| AC6 | `npx vitest run 'app/(app)/today/_components/today-view.test.tsx'` | 76 passed |
+| AC7 | `npx vitest run lib/openapi.contract.test.ts` | 26 passed, 29 path keys |
+| AC8 | `python3 -c "import json;json.load(open('openapi.json'))"` and `grep -c useDeletePartnerDailyLogEntry mobile/src/api/generated/api.ts` | exit 0, 1 |
+| AC9 | `npx playwright test e2e/coop.spec.ts --workers=1` against `localhost:55432/fittrk_test` | 9 passed, 1 failed: `E8` and `E10` passed; `E9` fails on `invite: {"error":"Unauthorized"}` and fails the same way on `main` |
+| AC10 | `git diff --stat -- prisma/schema.prisma vercel.json` and `grep -c accept-data-loss vercel.json` | empty, 0 |
+| AC11 | `git diff --stat` on the system-managed files | empty |
+| AC12 | color literal grep on the two screens | no match |
+| AC13 | parity marker grep on the T46 row | no match |
+| AC14 | `grep -c coopGroupId` in the route | 0 |
+| AC15 | `grep -c 'request.json\|searchParams'` in the route | 0 |
+| AC16 | `grep -c 'fetch('` in the mobile Today screen | 0 |
+| AC17 | web `/today` in Chromium against `npm run dev` with two accounts | Remove opens the dialog with 0 requests, Cancel keeps the row, confirm sends 1 `DELETE`, the row leaves, the caller twin stays |
+| AC18 | mobile Today tab through `expo start --web` | Remove confirms on web, the row leaves the partner list, the caller twin stays; the device `Alert.alert` path was not run (no emulator) |
+
+Review wave: `review` 0 blocking, `rule-auditor` 0 violations, `security-reviewer` 0 Critical/High/Medium and 1 Low (a revoke race between `acceptedPartnerId` and `deleteMany`, the same pattern as `DELETE /api/daily-log/[id]`).
