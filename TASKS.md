@@ -1369,8 +1369,8 @@ Review wave: `review` 0 blocking, `rule-auditor` 0 violations, `security-reviewe
 | gate | command | result |
 | --- | --- | --- |
 | AC1 | `grep -n 'API_REFERENCE' .gitignore` | one line: `51:mobile/src/api/generated/API_REFERENCE.md`, exit 0. The comment at `.gitignore:50` holds no `API_REFERENCE` string, so the grep does not print it |
-| AC2 | `git diff --stat -- .gitignore` | `.gitignore \| 2 ++` / `1 file changed, 2 insertions(+)` |
-| AC3 | `git diff --stat -- mobile/orval.config.ts mobile/src/api/generated` | empty, exit 0 |
+| AC2 | `git diff origin/main...HEAD --stat -- .gitignore` | `.gitignore \| 2 ++` / `1 file changed, 2 insertions(+)` |
+| AC3 | `git diff origin/main...HEAD --stat -- mobile/orval.config.ts mobile/src/api/generated` | empty, exit 0 |
 | AC4 | `git ls-files mobile/src/api/generated/API_REFERENCE.md` | empty, exit 0 |
 | AC5 | `grep -n '^\| T39 \|' TASKS.md` | one line at `TASKS.md:846`, ends `\| - \| done \| [T39](.agents/specs/T39.md) \|` |
 | AC6 | `grep -n '^\| T39 \|' TASKS.md \| grep -c 'web-only\|mobile-only'` | 0; the row holds `no surface marker is owed` |
@@ -1382,10 +1382,10 @@ Review wave: `review` 0 blocking, `rule-auditor` 0 violations, `security-reviewe
 | AC12 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | 11 errors, non-zero exit: 2 in `app/api/scan-label/route.ts` and 9 from a stale generated Prisma client in `app/api/sessions/[id]/route.ts`, `app/api/sessions/[id]/sets/route.ts` and `app/api/sessions/route.ts`. The same 11 errors appear with `lib/orval.clean.test.ts` moved aside, so this task adds none |
 | AC13 | `npx eslint -c eslint.ssr.config.mjs lib/orval.clean.test.ts` | exit 0, no output |
 | AC14 | `cd mobile && npx tsc --noEmit` | exit 0, no output |
-| AC15 | `git diff --stat -- prisma/ openapi.json vercel.json app/api` | empty, exit 0 |
-| AC16 | `git diff --stat -- .agents/specs/T45.md .agents/specs/T47.md` | empty, exit 0 |
+| AC15 | `git diff origin/main...HEAD --stat -- prisma/ openapi.json vercel.json app/api` | empty, exit 0 |
+| AC16 | `git diff origin/main...HEAD --stat -- .agents/specs ':!.agents/specs/T39.md'` | empty, exit 0 |
 | AC17 | `grep -n '^## Run 20261231-192905-t39-orval-api-reference' TASKS.md` | one line at `TASKS.md:1365` |
-| AC18 | `git diff -- TASKS.md PLAN.md \| grep '^+.*git checkout -- mobile/src/api/generated/API_REFERENCE[.]md'` | empty, exit 1 |
+| AC18 | `git diff origin/main...HEAD -- TASKS.md PLAN.md \| grep '^+.*git checkout -- mobile/src/api/generated/API_REFERENCE[.]md'` | empty, exit 1 |
 | PR | pending — opened after the gates pass | pending |
 
 Not run: no rendered surface was opened. This task changes no screen on web and no screen on mobile.

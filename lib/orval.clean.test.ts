@@ -14,5 +14,16 @@ describe('the orval clean step and the retired API_REFERENCE.md', () => {
       gitignoreLines,
       `the clean step deletes ${RETIRED}; the root .gitignore must ignore it`,
     ).toContain(RETIRED)
+
+    const negations = gitignoreLines.filter((line) => {
+      const rule = line.trim()
+      if (!rule.startsWith('!')) return false
+      const target = rule.slice(1).replace(/\/\*$/, '').replace(/\/$/, '')
+      return RETIRED === target || RETIRED.startsWith(`${target}/`)
+    })
+    expect(
+      negations,
+      `a negation rule re-includes ${RETIRED}; the clean step deletes it again`,
+    ).toEqual([])
   })
 })
