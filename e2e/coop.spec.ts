@@ -310,7 +310,7 @@ test('E7: a partner-only meal lands on the partner day and not on the caller day
   await ctxB.close()
 })
 
-test('E8: a meal logged by one partner is read-only under the other partner toggle', async ({
+test('E8: a meal logged by one partner shows a Remove control and no Edit control under the other partner toggle', async ({
   browser,
   request,
 }) => {
@@ -342,7 +342,7 @@ test('E8: a meal logged by one partner is read-only under the other partner togg
 
   await expect(pageB.getByText(food.name)).toBeVisible()
   await expect(pageB.locator('[data-partner-totals]')).toBeVisible()
-  await expect(pageB.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+  await expect(pageB.getByRole('button', { name: /^Remove / })).toHaveCount(1)
   await expect(pageB.getByRole('button', { name: /^Edit / })).toHaveCount(0)
 
   await ctxA.close()
@@ -400,6 +400,66 @@ test('E9: the partner panel shows the other account set and rest countdown', asy
   expect(rest.status(), await rest.text()).toBe(200)
 
   await expect(panel).toContainText(/\d{2}:\d{2}/, { timeout: COLD_ROUTE_TIMEOUT_MS })
+
+  await ctxA.close()
+  await ctxB.close()
+})
+
+test('E10: removing a partner entry clears it from the partner view and keeps the caller twin', async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(E9_TEST_TIMEOUT_MS)
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  const food = await createFood(ctxA, `Partner Food ${b.email}`)
+
+  // The day comes from B's own Today read, so the assertion does not depend on the host time zone
+  // (rule 13): the page builds the date with localDateStr(), not a UTC slice.
+  const pageB = await ctxB.newPage()
+  const dayResponse = pageB.waitForResponse((res) => res.url().includes('/api/daily-log?date='))
+  await pageB.goto('/today')
+  const day = await dayResponse
+  expect(day.status(), `B day read: ${await day.text()}`).toBe(200)
+  const date = new URL(day.url()).searchParams.get('date')
+  expect(date, 'B reads a dated day').toMatch(/^\d{4}-\d{2}-\d{2}$/)
+
+  const post = await ctxA.request.post('/api/daily-log', {
+    data: { foodId: food.id, coop: true, date },
+  })
+  expect(post.status(), `coop post: ${await post.text()}`).toBe(200)
+
+  await pageB.reload()
+  await pageB.getByRole('button', { name: 'Partner', exact: true }).click()
+  await expect(pageB.locator(ENTRY_LIST).getByText(food.name, { exact: true })).toBeVisible()
+
+  await pageB.getByRole('button', { name: `Remove ${food.name}` }).click()
+  await pageB.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+
+  await expect(pageB.locator(ENTRY_LIST).getByText(food.name, { exact: true })).toHaveCount(0)
+
+  // The twin rule: B's own log keeps its co-op row, and A's log loses the row B removed.
+  const logB = await (await ctxB.request.get(`/api/daily-log?date=${date}`)).json()
+  expect(
+    logB.entries.filter((row: { foodId: string }) => row.foodId === food.id),
+    'B keeps its own twin',
+  ).toHaveLength(1)
+
+  const logA = await (await ctxA.request.get(`/api/daily-log?date=${date}`)).json()
+  expect(
+    logA.entries.filter((row: { foodId: string }) => row.foodId === food.id),
+    'A loses the removed row',
+  ).toHaveLength(0)
 
   await ctxA.close()
   await ctxB.close()

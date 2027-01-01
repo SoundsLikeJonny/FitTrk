@@ -1262,3 +1262,80 @@ abandoned and the branch was reset to `origin/main` at `9fdeafa`.
   `app/scan/_components/scan-review-form.tsx`, and `lib/scan.mobile.test.ts:381` is updated to
   read the new file. The request cited `:196-231`, which holds the capture controls. This is a
   correction, not a scope change.
+
+## Run 20261231-t48-partner-entry-remove
+
+| id | title | depends on | status | spec |
+| --- | --- | --- | --- | --- |
+| T48 | Remove a partner's food entry from the Partner view on Today, on both surfaces: a new `DELETE /api/daily-log/partner/[id]` route at `app/api/daily-log/partner/[id]/route.ts` deletes the accepted partner's `FoodEntry` row only and leaves a co-op twin in the caller's own log, `app/(app)/today/_components/today-view.tsx` and `mobile/app/tabs/index.tsx` gain a Remove control on a partner row, and `openapi.json` and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T42, T43, T44 | done | [T48](.agents/specs/T48.md) |
+
+### Order
+
+- **One wave, one task.** `T48` has no parallel peer. It depends on `T42`, `T43` and `T44`, and all
+  three are `done`.
+- **Serial inside the task.** `spec` writes `.agents/specs/T48.md`. Then `tdd` implements the route,
+  the contract and both surfaces. Then `testing`, `review`, `rule-auditor` and `security-reviewer`
+  run in one wave. A blocking finding starts a new `tdd` pass, capped at 5 iterations.
+- **Branch** `feat/t48-partner-entry-remove`, PR to `main`. The owner reviews and merges. Do not
+  push to `main`.
+
+### Build steps carried by this row
+
+- **Route rule.** `DELETE /api/daily-log/partner/[id]` deletes the partner's `FoodEntry` row only.
+  A co-op twin in the caller's own log stays.
+- **Schema.** `T48` does not change `prisma/schema.prisma`. It does not run `prisma generate` or
+  `prisma db push`. It does not need `--accept-data-loss`, and it does not add that flag back to
+  `vercel.json`.
+- **`openapi.json`.** `T48` adds the `/api/daily-log/partner/{id}` path. It carries
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  `mobile/src/api/generated/**` is written by orval and never hand-edited.
+- **Contract test.** `lib/openapi.contract.test.ts:195` moves from 28 to 29 path keys.
+- **E2E.** `e2e/coop.spec.ts` `E8` at `:313` asserts no Remove button on a partner row. `T48`
+  changes `E8` and adds `E10`.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is not
+  modified. Git identity is unset, so a plain `git commit` fails.
+- **Web gates.** Run `npx vitest run`, `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`, and
+  `npx eslint -c eslint.ssr.config.mjs` on the touched files.
+- **Mobile gate.** Run `cd mobile && npx tsc --noEmit`. Then do the manual check, because `mobile/`
+  has no test runner. Open the Today tab, switch to Partner, and remove one partner entry.
+- **One task per branch and PR.** `T48` opens one PR and stops. It does not push to `main`.
+
+### Acceptance
+
+- **Web.** On `/today`, the Partner view shows a Remove control on each partner entry. Removing one
+  deletes the partner's `FoodEntry` row and the row leaves the list. A co-op twin in the caller's
+  own log stays.
+- **Mobile.** On the Today tab, the Partner view shows a Remove control on each partner entry.
+  Removing one deletes the partner's `FoodEntry` row and the row leaves the list. A co-op twin in
+  the caller's own log stays.
+
+### Evidence
+
+Gates, run on `feat/t46-partner-entry-remove` at `39045df`, then re-run after merging `main`
+(`0af583a`) into the branch, where the task was renumbered from T46 to T48 because `main` took
+T46 for the partner progress bars:
+
+| AC | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | 65 files / 1491 tests passed after the merge (59 files / 1338 before) |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs` on the 7 touched files | exit 0 |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0 |
+| AC5 | `npx vitest run 'app/api/daily-log/partner/[id]/route.test.ts'` | 12 passed |
+| AC6 | `npx vitest run 'app/(app)/today/_components/today-view.test.tsx'` | 76 passed |
+| AC7 | `npx vitest run lib/openapi.contract.test.ts` | 26 passed, 29 path keys |
+| AC8 | `python3 -c "import json;json.load(open('openapi.json'))"` and `grep -c useDeletePartnerDailyLogEntry mobile/src/api/generated/api.ts` | exit 0, 1 |
+| AC9 | `npx playwright test e2e/coop.spec.ts --workers=1` against `localhost:55432/fittrk_test` | 9 passed, 1 failed: `E8` and `E10` passed; `E9` fails on `invite: {"error":"Unauthorized"}` and fails the same way on `main` |
+| AC10 | `git diff --stat -- prisma/schema.prisma vercel.json` and `grep -c accept-data-loss vercel.json` | empty, 0 |
+| AC11 | `git diff --stat` on the system-managed files | empty |
+| AC12 | color literal grep on the two screens | no match |
+| AC13 | parity marker grep on the T48 row | no match |
+| AC14 | `grep -c coopGroupId` in the route | 0 |
+| AC15 | `grep -c 'request.json\|searchParams'` in the route | 0 |
+| AC16 | `grep -c 'fetch('` in the mobile Today screen | 0 |
+| AC17 | web `/today` in Chromium against `npm run dev` with two accounts | Remove opens the dialog with 0 requests, Cancel keeps the row, confirm sends 1 `DELETE`, the row leaves, the caller twin stays |
+| AC18 | mobile Today tab through `expo start --web` | Remove confirms on web, the row leaves the partner list, the caller twin stays; the device `Alert.alert` path was not run (no emulator) |
+
+Review wave: `review` 0 blocking, `rule-auditor` 0 violations, `security-reviewer` 0 Critical/High/Medium and 1 Low (a revoke race between `acceptedPartnerId` and `deleteMany`, the same pattern as `DELETE /api/daily-log/[id]`).

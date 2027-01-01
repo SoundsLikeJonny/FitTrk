@@ -166,6 +166,11 @@ function dispatcher(
 ) {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    // The partner delete comes before the partner day read: the `/api/daily-log/partner` prefix
+    // match would swallow the delete and answer with the day body.
+    if (url.startsWith('/api/daily-log/partner/') && init?.method === 'DELETE') {
+      return jsonResponse({ success: true })
+    }
     // The partner branch comes first: the `/api/daily-log` prefix match would swallow it.
     if (url.startsWith('/api/daily-log/partner')) return jsonResponse(partner)
     if (url.startsWith('/api/daily-log')) {
@@ -1151,7 +1156,7 @@ describe('TodayView — Mine | Partner control', () => {
     expect(screen.queryAllByRole('progressbar')).toHaveLength(0)
   })
 
-  it('shows no edit and no delete control on Partner', async () => {
+  it('shows a Remove control and no edit control on Partner', async () => {
     mockPartnerDay()
     render(<TodayView />)
 
@@ -1159,7 +1164,7 @@ describe('TodayView — Mine | Partner control', () => {
     await screen.findByText('Partner Rice')
 
     expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove Partner Rice' })).toBeInTheDocument()
   })
 
   it('opens no detail sheet when a partner row is pressed', async () => {
@@ -1170,7 +1175,7 @@ describe('TodayView — Mine | Partner control', () => {
     fireEvent.click(await screen.findByText('Partner Rice'))
 
     expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
+    expect(screen.queryByText(/g serving/)).toBeNull()
   })
 
   it('fetches the partner day with the current date', async () => {
@@ -1279,6 +1284,189 @@ describe('TodayView — Mine | Partner control', () => {
     expect(mobileTodaySource).toMatch(
       /useEffect\(\(\) => \{\n\s*if \(!partnerAccepted\) setView\('mine'\)\n\s*\}, \[partnerAccepted\]\)/,
     )
+  })
+})
+
+function partnerDayReads() {
+  return fetchMock.mock.calls.filter(([input]) =>
+    String(input).startsWith('/api/daily-log/partner?'),
+  )
+}
+
+function partnerDeleteCalls() {
+  return fetchMock.mock.calls.filter(
+    ([input, init]) =>
+      String(input).startsWith('/api/daily-log/partner/') &&
+      (init as RequestInit | undefined)?.method === 'DELETE',
+  )
+}
+
+async function openPartnerSegment() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+  await screen.findByText('Partner Rice')
+}
+
+function confirmDialog() {
+  return screen.getByRole('alertdialog')
+}
+
+describe('TodayView — removing a partner entry', () => {
+  it('renders a Remove control on each partner row', async () => {
+    const twoEntries = {
+      partnerName: 'Wife',
+      entries: [
+        partnerDay.entries[0],
+        {
+          ...partnerDay.entries[0],
+          id: 'pe2',
+          foodId: 'pf2',
+          food: { ...partnerDay.entries[0].food, id: 'pf2', name: 'Partner Oats' },
+        },
+      ],
+    }
+    mockPartnerDay(accepted, twoEntries)
+    render(<TodayView />)
+
+    await openPartnerSegment()
+
+    const removes = screen.getAllByRole('button', { name: /^Remove / })
+    expect(removes).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Remove Partner Rice' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Partner Oats' })).toBeInTheDocument()
+  })
+
+  it('sends no request before the confirm', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+
+    expect(confirmDialog()).toBeInTheDocument()
+    expect(partnerDeleteCalls()).toHaveLength(0)
+  })
+
+  it('sends DELETE /api/daily-log/partner/<id> after the confirm', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(partnerDeleteCalls()).toHaveLength(1))
+    expect(String(partnerDeleteCalls()[0][0])).toBe('/api/daily-log/partner/pe1')
+  })
+
+  it('refetches the partner day after a 200', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    const before = partnerDayReads().length
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(partnerDayReads()).toHaveLength(before + 1))
+    expect(String(partnerDayReads().at(-1)?.[0])).toMatch(
+      /^\/api\/daily-log\/partner\?date=\d{4}-\d{2}-\d{2}$/,
+    )
+  })
+
+  it('reports the error and keeps the list on a non-200', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/daily-log/partner/') && init?.method === 'DELETE') {
+        return { ok: false, status: 404, json: async () => ({ error: 'Not found' }) }
+      }
+      return dispatcher(accepted)(input, init)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not found'))
+    expect(screen.getByText('Partner Rice')).toBeInTheDocument()
+  })
+
+  it('reports the error when the delete request rejects', async () => {
+    vi.mocked(toast.error).mockClear()
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/daily-log/partner/') && init?.method === 'DELETE') {
+        throw new TypeError('Failed to fetch')
+      }
+      return dispatcher(accepted)(input, init)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to remove entry'))
+    expect(screen.getByText('Partner Rice')).toBeInTheDocument()
+  })
+
+  it('cancels without a request', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(partnerDeleteCalls()).toHaveLength(0)
+    expect(screen.getByText('Partner Rice')).toBeInTheDocument()
+  })
+
+  it('keeps the own-entry Remove free of a confirm', async () => {
+    render(<TodayView />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Chicken/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input, init]) =>
+            String(input) === '/api/daily-log/e1' &&
+            (init as RequestInit | undefined)?.method === 'DELETE',
+        ),
+      ).toBe(true),
+    )
+  })
+
+  it('carries the mobile hook and the confirm in the mobile source', () => {
+    expect(mobileTodaySource).toContain('useDeletePartnerDailyLogEntry')
+    expect(mobileTodaySource).toContain('trash-outline')
+    expect(mobileTodaySource).toContain('refetchPartnerDay()')
+    expect(mobileTodaySource).toContain("style: 'destructive'")
+  })
+
+  it('shares one confirm helper between the own-entry and partner deletes', () => {
+    const helper = mobileTodaySource.match(
+      /const confirmDelete = \(doDelete: \(\) => void\) => \{[\s\S]*?\n  \};/,
+    )?.[0] ?? ''
+    expect(helper).toContain("Platform.OS === 'web'")
+    expect(helper).toContain("confirm('Remove this entry?')")
+    expect(helper).toContain("style: 'destructive'")
+    expect(mobileTodaySource.match(/Remove this food entry\?/g)).toHaveLength(1)
+
+    const handleDelete =
+      mobileTodaySource.match(/const handleDelete = \(id: string\) => \{[\s\S]*?\n  \};/)?.[0] ?? ''
+    const handlePartnerDelete =
+      mobileTodaySource.match(/const handlePartnerDelete = \(id: string\) => \{[\s\S]*?\n  \};/)?.[0] ?? ''
+    expect(handleDelete).toContain('confirmDelete(')
+    expect(handlePartnerDelete).toContain('confirmDelete(')
   })
 })
 

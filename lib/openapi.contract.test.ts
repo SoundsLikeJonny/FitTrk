@@ -242,8 +242,8 @@ describe('document-wide invariants', () => {
     expect(offenders).toEqual([])
   })
 
-  it('holds 29 path keys', () => {
-    expect(Object.keys(doc.paths)).toHaveLength(29)
+  it('holds 30 path keys', () => {
+    expect(Object.keys(doc.paths)).toHaveLength(30)
   })
 
   it('holds a headers key only on the 429 entry of the two rate-limited paths', () => {

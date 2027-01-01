@@ -3,6 +3,17 @@ import { useState, useEffect, useCallback, useRef, type KeyboardEvent } from 're
 import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { CoopBadge } from '@/components/coop-badge'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { calcEntryNutrition, calcTargets } from '@/lib/nutrition'
 import type { LibraryOwner } from '@/lib/library-owner'
 import type { PartnerState } from '@/lib/partner'
@@ -123,17 +134,26 @@ export function TodayView() {
 
   // One read per date while the partner segment is selected. A failed read leaves the partner card
   // at zero rather than blanking the caller's own day. The previous day is cleared first, so a new
-  // date never renders the old day's entries and totals under it.
+  // date never renders the old day's entries and totals under it. The sequence number drops a
+  // response that lands after a newer read, so a stale day cannot overwrite the current one.
+  const partnerDayRead = useRef(0)
+  const fetchPartnerDay = useCallback(async () => {
+    if (!date) return
+    const read = ++partnerDayRead.current
+    setPartnerDay(null)
+    try {
+      const res = await fetch(`/api/daily-log/partner?date=${date}`)
+      const data = res.ok ? await res.json() : null
+      if (partnerDayRead.current === read) setPartnerDay(data ?? null)
+    } catch {
+      if (partnerDayRead.current === read) setPartnerDay(null)
+    }
+  }, [date])
+
   useEffect(() => {
     if (view !== 'partner' || partnership?.status !== 'accepted' || !date) return
-    let active = true
-    setPartnerDay(null)
-    fetch(`/api/daily-log/partner?date=${date}`)
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => { if (active) setPartnerDay(data ?? null) })
-      .catch(() => { if (active) setPartnerDay(null) })
-    return () => { active = false }
-  }, [view, date, partnership?.status])
+    fetchPartnerDay()
+  }, [view, date, partnership?.status, fetchPartnerDay])
 
   const addEntry = async (food: FoodItem, mult = 1, amountG?: number, recipient: Recipient = 'me') => {
     const res = await fetch('/api/daily-log', {
@@ -190,6 +210,21 @@ export function TodayView() {
     setDetailEntry(null)
     await fetch(`/api/daily-log/${id}`, { method: 'DELETE' })
     fetchData()
+  }
+
+  // Removes the partner's row only. The caller's own co-op twin is a separate row and stays.
+  const deletePartnerEntry = async (id: string) => {
+    try {
+      const res = await fetch(`/api/daily-log/partner/${id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        toast.error(data?.error ?? 'Failed to remove entry')
+        return
+      }
+      fetchPartnerDay()
+    } catch {
+      toast.error('Failed to remove entry')
+    }
   }
 
   const changeDate = (days: number) => {
@@ -274,15 +309,40 @@ export function TodayView() {
           ) : (
             partnerEntries.map(e => {
               const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? EMPTY_FOOD })
+              const label = e?.food?.name ?? 'entry'
               return (
-                <div key={e.id} className="w-full bg-card rounded-xl p-3" style={{ boxShadow: 'var(--shadow-sm)' }}>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
-                    {e.coopGroupId ? <CoopBadge /> : null}
+                <div key={e.id} className="w-full bg-card rounded-xl p-3 flex items-center gap-2" style={{ boxShadow: 'var(--shadow-sm)' }}>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
+                      {e.coopGroupId ? <CoopBadge /> : null}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e?.amountG ?? e?.food?.typicalG ?? 0)}g · {Math.round(n.cal)} cal · {Math.round(n.proteinG)}g P
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e?.amountG ?? e?.food?.typicalG ?? 0)}g · {Math.round(n.cal)} cal · {Math.round(n.proteinG)}g P
-                  </p>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <button
+                        aria-label={`Remove ${label}`}
+                        className="shrink-0 rounded-lg border border-border p-2 text-destructive hover:bg-destructive/10"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Remove this entry?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This removes {label} from your partner&apos;s log. Your own copy stays.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => deletePartnerEntry(e.id)}>Remove</AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </div>
               )
             })

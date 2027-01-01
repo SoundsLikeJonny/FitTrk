@@ -8,7 +8,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useGetDailyLog, useDeleteFoodEntry, useGetSettings, useGetSuggestedFoods, useAddFoodEntry,
-  useGetPartner, useGetPartnerDailyLog,
+  useGetPartner, useGetPartnerDailyLog, useDeletePartnerDailyLogEntry,
 } from '@/src/api/generated/api';
 import { getErrorMessage } from '@/src/api/customFetch';
 import type { FoodEntry } from '@/src/api/generated/schemas';
@@ -160,6 +160,7 @@ export default function TodayScreen() {
   const { data: suggested, refetch: refetchSuggested } = useGetSuggestedFoods();
   const { data: partnership } = useGetPartner();
   const deleteMutation = useDeleteFoodEntry();
+  const deletePartnerMutation = useDeletePartnerDailyLogEntry();
   const addEntryMutation = useAddFoodEntry();
   const [refreshing, setRefreshing] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
@@ -219,16 +220,7 @@ export default function TodayScreen() {
     setRefreshing(false);
   };
 
-  const handleDelete = (id: string) => {
-    const doDelete = () => {
-      deleteMutation.mutate(
-        { id },
-        { onSuccess: () => refetch(), onError: (e) => {
-          if (Platform.OS === 'web') alert(getErrorMessage(e));
-          else Alert.alert('Error', getErrorMessage(e));
-        }},
-      );
-    };
+  const confirmDelete = (doDelete: () => void) => {
     if (Platform.OS === 'web') {
       if (confirm('Remove this entry?')) doDelete();
     } else {
@@ -237,6 +229,31 @@ export default function TodayScreen() {
         { text: 'Remove', style: 'destructive', onPress: doDelete },
       ]);
     }
+  };
+
+  const handleDelete = (id: string) => {
+    confirmDelete(() => {
+      deleteMutation.mutate(
+        { id },
+        { onSuccess: () => refetch(), onError: (e) => {
+          if (Platform.OS === 'web') alert(getErrorMessage(e));
+          else Alert.alert('Error', getErrorMessage(e));
+        }},
+      );
+    });
+  };
+
+  // Removes the partner's row only: the caller's own co-op twin is a separate row and stays.
+  const handlePartnerDelete = (id: string) => {
+    confirmDelete(() => {
+      deletePartnerMutation.mutate(
+        { id },
+        { onSuccess: () => refetchPartnerDay(), onError: (e) => {
+          if (Platform.OS === 'web') alert(getErrorMessage(e));
+          else Alert.alert('Error', getErrorMessage(e));
+        }},
+      );
+    });
   };
 
   // A quick-add sends no amountG and no coop key: the entry takes the food's typical amount and
@@ -295,7 +312,8 @@ export default function TodayScreen() {
     );
   };
 
-  // A partner row is a plain View: no edit sheet, no delete control, no press target.
+  // A partner row opens no edit sheet and no press target; its only control is the confirmed
+  // remove, which deletes the partner's row and leaves the caller's own twin.
   const renderPartnerEntry = ({ item }: { item: FoodEntry }) => {
     const macros = calcEntryMacros(item);
     const multiplier = item?.multiplier ?? 1;
@@ -316,6 +334,15 @@ export default function TodayScreen() {
             {multiplier !== 1 ? `×${multiplier} · ` : ''}{grams}g
           </Text>
         </View>
+        <Pressable
+          style={styles.deleteButton}
+          onPress={() => handlePartnerDelete(item?.id)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${item?.food?.name ?? 'entry'}`}
+        >
+          <Ionicons name="trash-outline" size={18} color={Colors.destructive} />
+        </Pressable>
       </View>
     );
   };
