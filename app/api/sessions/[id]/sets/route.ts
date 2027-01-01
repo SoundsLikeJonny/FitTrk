@@ -150,14 +150,14 @@ export async function PUT(
   const { id } = await params
 
   const body = await request.json()
-  const { setId, weight, reps, completed, rpe } = body ?? {}
+  const { setId, partnerSetId, weight, reps, completed, rpe } = body ?? {}
 
-  if (!setId) return NextResponse.json({ error: 'setId required' }, { status: 400 })
-  const owned = await prisma.setLog.findFirst({
-    where: { id: setId, sessionId: id, session: { userId: session.user.id } },
-    select: { id: true, coopSetId: true, session: { select: { coopSessionId: true } } },
-  })
-  if (!owned) return notFound()
+  if ((setId && partnerSetId) || (!setId && !partnerSetId)) {
+    return NextResponse.json(
+      { error: partnerSetId ? 'Provide setId or partnerSetId, not both' : 'setId required' },
+      { status: 400 }
+    )
+  }
 
   const data = {
     weight: weight !== undefined ? weight : undefined,
@@ -165,14 +165,51 @@ export async function PUT(
     completed: completed !== undefined ? completed : undefined,
     rpe: rpe !== undefined ? rpe : undefined,
   }
+  // A body carrying only an id leaves every field undefined; mirroring that would reach the other
+  // row as updateMany({ data: {} }), so both paths take the single-row path instead.
+  const hasChanges = Object.values(data).some((value) => value !== undefined)
+
+  if (partnerSetId) {
+    const owned = await ownedSession(id, session.user.id)
+    if (!owned) return notFound()
+    const partnerId = await acceptedPartnerId(session.user.id)
+    const twinSessionId = await twinSessionFor(owned.coopSessionId, partnerId)
+    if (!twinSessionId) return notFound()
+    const twinSet = await prisma.setLog.findFirst({
+      where: { id: partnerSetId, sessionId: twinSessionId },
+      select: { id: true, coopSetId: true },
+    })
+    if (!twinSet) return notFound()
+
+    if (!twinSet.coopSetId || !hasChanges) {
+      const updated = await prisma.setLog.update({
+        where: { id: partnerSetId, sessionId: twinSessionId },
+        data,
+        include: { exercise: true },
+      })
+      return NextResponse.json(updated)
+    }
+
+    const [updated] = await prisma.$transaction([
+      prisma.setLog.update({ where: { id: partnerSetId, sessionId: twinSessionId }, data, include: { exercise: true } }),
+      prisma.setLog.updateMany({
+        where: { id: twinSet.coopSetId, sessionId: id },
+        data,
+      }),
+    ])
+    return NextResponse.json(updated)
+  }
+
+  const owned = await prisma.setLog.findFirst({
+    where: { id: setId, sessionId: id, session: { userId: session.user.id } },
+    select: { id: true, coopSetId: true, session: { select: { coopSessionId: true } } },
+  })
+  if (!owned) return notFound()
 
   const partnerId = owned.coopSetId ? await acceptedPartnerId(session.user.id) : null
   const twinSessionId = owned.coopSetId
     ? await twinSessionFor(owned.session.coopSessionId, partnerId)
     : null
-  // A body carrying only setId leaves every field undefined; mirroring that would reach the twin as
-  // updateMany({ data: {} }), so take the single-row path instead.
-  const hasChanges = Object.values(data).some((value) => value !== undefined)
 
   if (!owned.coopSetId || !twinSessionId || !hasChanges) {
     const updated = await prisma.setLog.update({

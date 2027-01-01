@@ -268,6 +268,25 @@ describe('T50 session start contract', () => {
   })
 })
 
+describe('T51 session set contract', () => {
+  const setsPath = doc.paths['/api/sessions/{id}/sets']
+  const jsonSchema = (entry: { content: Record<string, { schema: unknown }> }) =>
+    entry.content['application/json'].schema as Record<string, any>
+
+  it('T51-16 declares partnerSetId as a string on the PUT body', () => {
+    expect(jsonSchema(setsPath.put.requestBody).properties.partnerSetId).toEqual({ type: 'string' })
+  })
+
+  it('T51-17 drops the required array from the PUT body', () => {
+    expect(jsonSchema(setsPath.put.requestBody).required).toBeUndefined()
+  })
+
+  it('T51-18 references the Error schema from the 404 response', () => {
+    expect(setsPath.put.responses['404'].description).toBe('Not found')
+    expect(jsonSchema(setsPath.put.responses['404']).$ref).toBe(ERROR_REF)
+  })
+})
+
 describe('document-wide invariants', () => {
   it('adds no 413, 415 or 429 response to any other path', () => {
     const offenders: string[] = []

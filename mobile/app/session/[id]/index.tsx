@@ -127,6 +127,16 @@ export default function ActiveSessionScreen() {
     return Array.from(map.entries());
   }, [setLogs]);
 
+  const partnerGroups = React.useMemo(() => {
+    const map = new Map<string, { name: string; sets: SetLog[] }>();
+    for (const s of partnerSets) {
+      const exId = s?.exerciseId ?? '';
+      if (!map.has(exId)) map.set(exId, { name: s?.exercise?.name ?? 'Exercise', sets: [] });
+      map.get(exId)?.sets?.push(s);
+    }
+    return Array.from(map.entries());
+  }, [partnerSets]);
+
   const handleToggleSet = async (set: SetLog) => {
     if (isFinished) return;
     try {
@@ -142,6 +152,21 @@ export default function ActiveSessionScreen() {
       // startRestTimer re-reads the row itself, so only the un-complete path refetches here.
       if (!set.completed) await startRestTimer();
       else refetch();
+    } catch (e) {
+      // silently fail
+    }
+  };
+
+  const handleTogglePartnerSet = async (set: SetLog) => {
+    if (isFinished) return;
+    try {
+      // Only the completed flag: a stale local weight or rep count must not overwrite the
+      // partner's numbers. No rest timer starts here, because the partner owns their own timer.
+      await updateSetMutation.mutateAsync({
+        id,
+        data: { partnerSetId: set.id, completed: !set.completed },
+      });
+      refetch();
     } catch (e) {
       // silently fail
     }
@@ -281,15 +306,26 @@ export default function ActiveSessionScreen() {
                 </Text>
               </View>
             </View>
-            {partnerSets.map((s) => (
-              <View key={s.id} style={styles.partnerSetRow}>
-                <Text style={styles.partnerSetNumber}>{s?.setNumber ?? 0}</Text>
-                <Text style={styles.partnerSetValue}>{s?.weight ?? 0}</Text>
-                <Text style={styles.partnerSetUnit}>lb ×</Text>
-                <Text style={styles.partnerSetValue}>{s?.reps ?? 0}</Text>
-                <View style={[styles.partnerCheck, s?.completed && styles.partnerCheckDone]}>
-                  {s?.completed && <Ionicons name="checkmark" size={14} color={Colors.onPrimary} />}
-                </View>
+            {partnerGroups.map(([exId, group]) => (
+              <View key={exId}>
+                <Text style={styles.partnerGroupName}>{group.name}</Text>
+                {group.sets.map((s) => (
+                  <Pressable
+                    key={s.id}
+                    onPress={() => handleTogglePartnerSet(s)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: !!s?.completed }}
+                    style={styles.partnerSetRow}
+                  >
+                    <Text style={styles.partnerSetNumber}>{s?.setNumber ?? 0}</Text>
+                    <Text style={styles.partnerSetValue}>{s?.weight ?? 0}</Text>
+                    <Text style={styles.partnerSetUnit}>lb ×</Text>
+                    <Text style={styles.partnerSetValue}>{s?.reps ?? 0}</Text>
+                    <View style={[styles.partnerCheck, s?.completed && styles.partnerCheckDone]}>
+                      {s?.completed && <Ionicons name="checkmark" size={14} color={Colors.onPrimary} />}
+                    </View>
+                  </Pressable>
+                ))}
               </View>
             ))}
           </View>
@@ -480,6 +516,13 @@ const styles = StyleSheet.create({
   partnerRest: { fontSize: 12, fontFamily: Fonts.mono, color: Colors.primary },
   partnerProgress: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground },
   partnerSetRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: 4 },
+  partnerGroupName: {
+    fontSize: 12,
+    fontFamily: Fonts.bodyMedium,
+    color: Colors.dark.mutedForeground,
+    marginTop: Spacing.xs,
+    marginBottom: 2,
+  },
   partnerSetNumber: { width: 24, fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground },
   partnerSetValue: { fontSize: 14, fontFamily: Fonts.mono, color: Colors.dark.foreground },
   partnerSetUnit: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground },
