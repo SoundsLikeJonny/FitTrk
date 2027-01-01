@@ -1009,11 +1009,11 @@ replaces it.
 
 ### 4. Risks
 
-- **Blocker (a) — orval deletes a tracked file.** `mobile/orval.config.ts:13` sets `clean: true`,
+- **Blocker (a) — orval deletes a generated file.** `mobile/orval.config.ts:13` sets `clean: true`,
   so `npx orval` wipes `mobile/src/api/generated/` and does not regenerate
   `mobile/src/api/generated/API_REFERENCE.md`. `T41` cannot fix it, because rule 5 makes
-  `mobile/orval.config.ts` read-only. Mitigation: run
-  `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after every orval run.
+  `mobile/orval.config.ts` read-only. `T39` retired that file and `.gitignore:51` ignores it, so
+  the deletion removes no tracked file and no restore step is necessary.
 - **Blocker (b) — git identity is unset.** `git config user.name` and `user.email` hold no value,
   so `git commit` fails. Mitigation: every commit uses
   `git -c user.name=... -c user.email=... commit`. Git config is not modified. The owner must name
@@ -1071,8 +1071,9 @@ state. Scope is confirmed, and this run does not re-open it.
   `app/session/[id]/_components/session-view.tsx:14-15` and at
   `mobile/app/session/[id]/index.tsx:52-53`. No rest column exists in
   `prisma/schema.prisma:120-141`.
-- `mobile/src/api/generated/API_REFERENCE.md` is tracked and `mobile/orval.config.ts:13` sets
-  `clean: true`, so `npx orval` deletes it. `T39` is `todo` and records this.
+- `mobile/orval.config.ts:13` sets `clean: true`, so `npx orval` wipes
+  `mobile/src/api/generated/`. `T39` retired `mobile/src/api/generated/API_REFERENCE.md` and
+  `.gitignore:51` ignores it.
 
 ### 3. Approach
 
@@ -1100,10 +1101,10 @@ a separate table. Two nullable columns on the session row need no join and no ne
 - **`prisma db push` runs on every deploy.** Mitigation: all three columns are nullable and no
   column is dropped, so the push succeeds without `--accept-data-loss`. That flag never goes back
   into `vercel.json`.
-- **`npx orval` deletes a tracked file.** `mobile/orval.config.ts:13` sets `clean: true`, so the run
-  deletes `mobile/src/api/generated/API_REFERENCE.md`. Mitigation: the row runs
-  `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after orval. `T39` is still `todo` and
-  owns the permanent fix.
+- **`npx orval` deletes a generated file.** `mobile/orval.config.ts:13` sets `clean: true`, so the
+  run deletes `mobile/src/api/generated/API_REFERENCE.md`. `T39` retired that file and
+  `.gitignore:51` ignores it, so the deletion removes no tracked file and no restore step is
+  necessary.
 - **Two partners can start a rest timer at the same moment.** Mitigation: the last write wins on one
   session row, and the spec states that rule.
 - **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit` plus
@@ -1125,14 +1126,184 @@ a separate table. Two nullable columns on the session row need no join and no ne
 - Any edit to the system-managed files listed in AGENTS.md.
 - A mobile test runner or a mobile CI job.
 - Any other row in `TASKS.md`. No row changes status in this run.
+## Run 20261231-150136-t47-describe-food
 
-## Phase 25 — T46 and T47 co-op start and mark-off
+### Request
+
+`T47` adds a food from a text description on both surfaces. `POST /api/analyse-description` takes
+`{ description }` and streams the same `processing`, `completed` and `error` SSE events as
+`POST /api/scan-label`. It returns the same seven fields. `lib/food-approximation.ts` bounds and
+clamps the model output. The web `/describe` page and the mobile `mobile/app/describe.tsx` screen
+stage the result in `app/scan/_components/scan-review-form.tsx` and accept it through
+`POST /api/foods`. `openapi.json` gains the path and orval regenerates
+`mobile/src/api/generated/**`. Rule 17 makes the two surfaces one deliverable. This run writes
+`TASKS.md` and `PLAN.md` only. It writes no spec, no test and no product code.
+
+### Current state
+
+- `app/api/scan-label/route.ts:1` sets `export const dynamic = 'force-dynamic'`. `:19` calls
+  `auth()` and returns 401. `:21-23` returns 500 when `ABACUSAI_API_KEY` is absent. `:29` calls
+  `checkScanRateLimit`. `:33` returns 429 with `Retry-After`. `:85` names the model
+  `gemma-4-31b-it`. `:138-163` enqueues the `completed`, `processing` and `error` events.
+- `lib/scan-rate-limit.ts` and `lib/scan-rate-limit.test.ts` exist. `prisma/schema.prisma:272-280`
+  holds `ScanRateLimit` with `@@unique([userId, windowStart])` and `@@index([windowStart])`.
+- `app/scan/page.tsx` guards with `auth()`, redirects to `/login`, and renders `ScanView`.
+  `app/scan/_components/scan-view.tsx:233-269` holds the review form: the name field, the
+  `NUMERIC_FIELDS` grid, the Add button, the duplicate block and the Scan another control.
+  `:196-231` holds the capture controls instead.
+- `lib/scan.mobile.test.ts:23` reads `app/scan/_components/scan-view.tsx` as text through
+  `readFileSync`. `:381` asserts that the file contains the three validation messages.
+- `app/api/foods/route.ts:45` writes `isCustom: true, userId: session.user.id`. The route returns
+  409 on a duplicate name unless the body sets `force`.
+- `openapi.json:2497` holds `/api/scan-label`. `openapi.json:14` holds `/api/foods`. No
+  `/api/analyse-description` path exists.
+- `mobile/app/scan.tsx` exists. `mobile/app/_layout.tsx` renders a bare `Stack` with no `Screen`
+  entries, so expo-router picks up a new route file without a registration.
+  `mobile/src/api/customFetch.ts:145` exports `customFetchStream`, the XHR-based transport.
+- `mobile/orval.config.ts:13` sets `clean: true`. `T39` retired
+  `mobile/src/api/generated/API_REFERENCE.md` and `.gitignore:51` ignores it.
+- `lib/food-approximation.ts` does not exist. `app/describe/` does not exist.
+
+### Approach
+
+One row, `T47`, with `depends on` `-`, status `todo` and spec `.agents/specs/T47.md`. Five
+decisions:
+
+1. **A new route, not an extension of `app/api/scan-label/route.ts`.** The photo route reads
+   `FormData` at `:33` and returns 413 and 415 for the parts. A JSON body needs no part checks.
+   A second route keeps the photo contract unchanged. Rejected: an optional `description` part on
+   the photo route, because it mixes two body types and two error sets in one handler.
+2. **SSE with the same event shape.** The route streams `processing`, `completed` and `error`
+   through a `ReadableStream`, as `:138-163` does. Both clients already parse that shape.
+   Rejected: a plain JSON response, because a slow provider call then holds the request open with
+   no progress.
+3. **The review form is extracted to `app/scan/_components/scan-review-form.tsx`.** The block at
+   `scan-view.tsx:233-269` moves into a component that takes the staged result and the accept
+   handler. The scan page and the new describe page both render it. Rejected: a second copy of the
+   form, because two copies drift.
+4. **`lib/food-approximation.ts` bounds the model output.** The module clamps each numeric field to
+   a stated range and fills a missing field with a default. A model reply then cannot write a
+   negative calorie count or a missing name. Rejected: a clamp inside the route, because the rule
+   then has no unit test of its own.
+5. **The 500 path when `ABACUSAI_API_KEY` is absent.** The route returns 500 with `{ error }`
+   before it reads the body, as `:21-23` does. Rejected: a 503, because both clients already read
+   the 500 body.
+
+### Risks
+
+- **`lib/scan.mobile.test.ts:381` reads `app/scan/_components/scan-view.tsx` as text.** The
+  extraction moves the three validation messages out of that file, so the assertion fails.
+  Mitigation: the row updates the read at `:23` and the assertion at `:381` to the new file in the
+  same change.
+- **Orval deletes `mobile/src/api/generated/API_REFERENCE.md`.** `mobile/orval.config.ts:13` sets
+  `clean: true`, so `npx orval` wipes the output directory and does not regenerate that file.
+  `T39` retired that file and `.gitignore:51` ignores it, so the deletion removes no tracked file
+  and no restore step is necessary.
+- **The request cites two wrong line numbers.** The model id sits at
+  `app/api/scan-label/route.ts:85`, not `:103`. The review form sits at
+  `app/scan/_components/scan-view.tsx:233-269`, not `:196-231`. Mitigation: the row cites the
+  measured lines and records each as a correction, not a scope change.
+- **The text path spends the same provider credit as the photo path.** Mitigation: the row shares
+  the existing 30-per-hour `ScanRateLimit` window, per the owner decision.
+- **`mobile/` has no test runner.** Mitigation: the row records `cd mobile && npx tsc --noEmit`
+  plus a named manual check.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+
+### Out of scope
+
+- The `T39` row. It stays `todo`, and this run does not change it.
+- Any change to `prisma/schema.prisma`, `prisma generate`, `prisma db push` or
+  `--accept-data-loss`.
+- Any change to `vercel.json` or the deploy command.
+- Any edit to the system-managed files listed in AGENTS.md, including
+  `mobile/src/api/generated/**` and `mobile/orval.config.ts`.
+- A second task row. `T47` is the only row this run adds.
+- A mobile test runner, a mobile CI job and a new Playwright suite.
+- Any other row in `TASKS.md`. No row changes status in this run.
+- `AGENTS.md`. This run does not edit it.
+
+## Run 20261231-190320-today-add-food-visible
 
 ### 1. Request
 
-Two rows. `T46` starts a co-op workout directly from either surface, so the caller does not wait
-for the partner to start first. `T47` marks the partner's sets off from one screen on both
-surfaces. Both rows ship both surfaces, per rule 17. `T46` runs before `T47`, because both rows
+The owner reported a defect on the web app in a phone browser. After a few food entries fill the
+screen, the owner can no longer add an item. The owner asked for the Add Food button to be
+scrollable and visible on a phone browser. The run report at
+`.agents/runs/20261231-190320-today-add-food-visible/run.md` holds the measured diagnosis. One row,
+`T49`, carries the work. This run writes `TASKS.md` and `PLAN.md` only. It writes no spec, no test
+and no product code.
+
+### 2. Current state
+
+- `app/(app)/layout.tsx:10` reserves `pb-20` (80px) for the fixed bottom nav. It is the only bottom
+  clearance. `app/(app)/today/_components/today-view.tsx:215` opens with
+  `max-w-lg mx-auto px-4 pt-4` and no bottom padding.
+- `components/bottom-nav.tsx:19` is `fixed bottom-0` with `h-16` (64px), `border-t` (1px) and
+  `.safe-area-bottom`. `app/globals.css:90-92` sets `padding-bottom: env(safe-area-inset-bottom)`.
+  On a notched iPhone the inset is 34px, so the nav is 99px tall and 19px taller than the reserved
+  space.
+- `app/(app)/today/_components/today-view.tsx:325` holds the Add Food button. The button is the
+  last element in the page flow, below the entry list at `:270` and the suggested strip at
+  `:310-322`. With 3 entries the button sits at 589 to 637 in a 664px viewport, below the fold.
+- Measured at the iPhone 13 profile (390x664) with a 34px inset: at maximum scroll the button rect
+  is 536 to 584, the nav top is 565, and the overlap is 19px. `elementFromPoint` at the button's
+  bottom edge returns the nav's `<svg>`, not the button.
+- The page scrolls and the Add Food sheet scrolls. Neither is the cause.
+- `mobile/app/tabs/index.tsx:452-458` renders the Add Food control as a floating action button.
+  `styles.fab` at `:602-617` is `position: 'absolute', bottom: 24, right: 20`. `listContent` at
+  `:476` reserves `paddingBottom: 100`. The mobile surface has no defect.
+
+### 3. Approach
+
+One row, `T49`, with `depends on` `-`, status `todo` and spec `.agents/specs/T49.md`. The fix has
+two parts on the web surface:
+
+1. The app layout bottom padding must clear the fixed bottom nav plus
+   `env(safe-area-inset-bottom)`. `pb-20` (80px) is 19px short of the 99px nav on a notched iPhone.
+2. The Today Add Food control must be reachable by scrolling and must not be covered by the nav.
+
+The row is `web-only` for the code. The mobile Today screen already pins its Add Food FAB above the
+tab bar and has no defect, so the web fix brings web to parity with mobile.
+
+Rejected: a floating Add Food button on the web Today page. The owner asked for a scrollable button,
+and a second control shape adds a new layout to maintain. Rejected: a larger fixed padding value.
+A fixed value does not track the 34px inset. Rejected: a mobile row.
+`mobile/app/tabs/index.tsx:452-458` has no defect.
+
+### 4. Risks
+
+- **A fixed padding value does not track the inset.** Mitigation: the spec must size the padding
+  from the nav height plus `env(safe-area-inset-bottom)`, and must check the result at a 34px
+  inset.
+- **The layout padding serves every tab page.** A larger bottom padding adds empty space to Stats,
+  Workouts, Foods, History and Settings. Mitigation: the spec records the trade-off, and the check
+  covers one other tab page.
+- **A unit test does not verify a phone browser.** Mitigation: the row records a rendered check at
+  the iPhone 13 profile (390x664) with a 34px bottom inset, and states that no surface was opened
+  unless someone opened it.
+- **Ambiguity — "scrollable".** The page already scrolls. **Interpretation chosen:** the defect is
+  the 19px overlap with the fixed nav, and the fix is bottom clearance plus a reachable control.
+  The row does not add a new scroll container.
+- **Ambiguity — the surface.** The request names the website on a phone. **Interpretation chosen:**
+  the web app only, with the `web-only` marker and the mobile reason recorded in the row.
+
+### 5. Out of scope
+
+- Any change to `mobile/`. The mobile Today screen has no defect.
+- Any change to `prisma/schema.prisma`, `openapi.json` or `mobile/src/api/generated/**`.
+- Any change to `vercel.json` or `--accept-data-loss`.
+- Any edit to the system-managed files listed in AGENTS.md.
+- A spec, a test, or product code. This run writes `TASKS.md` and `PLAN.md` only.
+- Any other row in `TASKS.md`. No row changes status in this run.
+
+## Phase 26 — T50 and T51 co-op start and mark-off
+
+### 1. Request
+
+Two rows. `T50` starts a co-op workout directly from either surface, so the caller does not wait
+for the partner to start first. `T51` marks the partner's sets off from one screen on both
+surfaces. Both rows ship both surfaces, per rule 17. `T50` runs before `T51`, because both rows
 edit `openapi.json`. Scope is confirmed, and this run does not re-open it. This run writes the
 queue rows and this phase only. It writes no spec and no product code.
 
@@ -1167,10 +1338,10 @@ queue rows and this phase only. It writes no spec and no product code.
 
 ### 3. Approach
 
-Two rows, `T46` then `T47`. Both rows name both surfaces and carry a web check and a mobile check,
+Two rows, `T50` then `T51`. Both rows name both surfaces and carry a web check and a mobile check,
 per rule 17.
 
-`T46` adds a `coop` boolean to the `POST /api/sessions` body. When `coop` is true, the route
+`T50` adds a `coop` boolean to the `POST /api/sessions` body. When `coop` is true, the route
 resolves the partner through `acceptedPartnerId` and creates two `WorkoutSession` rows in one
 transaction. The template's planned sets expand into both rows. Each pair is linked by `coopSetId`
 in both directions. `createdByUserId` is the caller on both rows. The route returns
@@ -1180,7 +1351,7 @@ session. Both surfaces gain a `Just me` / `With <partnerName>` control. On web t
 the template play button, the detail sheet Start button and Start Empty Workout. On mobile the
 control sits above the Start button.
 
-`T47` extends `PUT /api/sessions/[id]/sets` with `partnerSetId` as an alternative to `setId`. The
+`T51` extends `PUT /api/sessions/[id]/sets` with `partnerSetId` as an alternative to `setId`. The
 route resolves the twin session through `coopSessionId` and `acceptedPartnerId`. It updates the
 partner's set with `{ id: partnerSetId, sessionId: twinSessionId }`. It mirrors the write to the
 caller's own `coopSetId` row in one transaction. Both partner panels group the partner's sets by
@@ -1195,7 +1366,7 @@ the partner's session. It breaks the `session.user.id` scope rule in AGENTS.md r
 
 ### 4. Risks
 
-- **Both rows edit `openapi.json`.** Mitigation: the Order section runs `T46` first, then `T47`.
+- **Both rows edit `openapi.json`.** Mitigation: the Order section runs `T50` first, then `T51`.
   The two rows never run in parallel.
 - **`npx orval` deletes a tracked file.** `mobile/orval.config.ts:13` sets `clean: true`.
   Mitigation: each row runs `git checkout -- mobile/src/api/generated/API_REFERENCE.md` after
@@ -1207,7 +1378,7 @@ the partner's session. It breaks the `session.user.id` scope rule in AGENTS.md r
   user's set. Mitigation: the route resolves the twin through `acceptedPartnerId` and scopes the
   update on `{ id: partnerSetId, sessionId: twinSessionId }`. A test sends a foreign set id and
   asserts 404.
-- **The web `Start Empty Workout` has no mobile counterpart.** Mitigation: the `T46` row records
+- **The web `Start Empty Workout` has no mobile counterpart.** Mitigation: the `T50` row records
   the web-only path and the reason, per AGENTS.md section 2.2. `mobile/app/tabs/workouts.tsx` has
   no empty-workout start.
 - **`mobile/` has no test runner.** Mitigation: each row records `cd mobile && npx tsc --noEmit`
@@ -1232,6 +1403,6 @@ the partner's session. It breaks the `session.user.id` scope rule in AGENTS.md r
 - Any edit to the system-managed files listed in AGENTS.md.
 - A mobile test runner or a mobile CI job.
 - The `T39` fix for `clean: true` in `mobile/orval.config.ts`. Each row restores the file by hand.
-- A mobile empty-workout start. The `T46` row records the web-only path and the reason.
+- A mobile empty-workout start. The `T50` row records the web-only path and the reason.
 - A cross-user read of the partner's `WorkoutSession` row or `SetLog` rows.
 - Any other row in `TASKS.md`. No row changes status in this run.

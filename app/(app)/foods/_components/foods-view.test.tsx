@@ -6,6 +6,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: pushMock }) }))
+
 import { localDateStr } from '@/lib/utils'
 import { toast } from 'sonner'
 import { FoodsView } from './foods-view'
@@ -441,5 +444,27 @@ describe('FoodsView — keyboard occlusion', () => {
 describe('FoodsView — imports', () => {
   it('imports react once', () => {
     expect(foodsViewSource.match(/from 'react'/g)).toHaveLength(1)
+  })
+})
+
+describe('FoodsView — describe control', () => {
+  it('shows the describe control in the header next to the Add button', async () => {
+    render(<FoodsView />)
+    await screen.findByText('My Oats')
+
+    const add = screen.getByRole('button', { name: /Add$/ })
+    const describe = screen.getByRole('button', { name: /Describe/ })
+
+    expect(add.parentElement).toBe(describe.parentElement)
+    expect(describe.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('routes to /describe on a click', async () => {
+    render(<FoodsView />)
+    await screen.findByText('My Oats')
+
+    fireEvent.click(screen.getByRole('button', { name: /Describe/ }))
+
+    expect(pushMock).toHaveBeenCalledWith('/describe')
   })
 })

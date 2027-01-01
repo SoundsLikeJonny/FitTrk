@@ -176,25 +176,74 @@ describe('T43 session contract', () => {
   })
 })
 
-describe('T46 session start contract', () => {
+describe('POST /api/analyse-description contract entry', () => {
+  const describeResponses = doc.paths['/api/analyse-description']?.post?.responses
+
+  it('is located by its path key and carries the analyseDescription operation id', () => {
+    expect(doc.paths['/api/analyse-description']).toBeDefined()
+    expect(doc.paths['/api/analyse-description'].post.operationId).toBe('analyseDescription')
+  })
+
+  it('lists exactly the six expected response keys', () => {
+    expect(Object.keys(describeResponses).sort()).toEqual(['200', '400', '401', '413', '429', '500'])
+  })
+
+  it('has the payload too large entry with its description and Error reference', () => {
+    expect(describeResponses['413'].description).toBe('Payload too large')
+    expect(describeResponses['413'].content['application/json'].schema.$ref).toBe(ERROR_REF)
+  })
+
+  it('keeps the 200 entry as an SSE string stream', () => {
+    expect(describeResponses['200'].content['text/event-stream'].schema.type).toBe('string')
+  })
+
+  it.each([
+    ['400', 'Bad request'],
+    ['401', 'Unauthorized'],
+    ['500', 'Server error'],
+  ])('keeps the %s entry with its description and Error reference', (status, description) => {
+    expect(describeResponses[status].description).toBe(description)
+    expect(describeResponses[status].content['application/json'].schema.$ref).toBe(ERROR_REF)
+  })
+
+  it('carries the Retry-After header on the 429 entry', () => {
+    expect(describeResponses['429'].description).toBe('Too many requests')
+    expect(describeResponses['429'].content['application/json'].schema.$ref).toBe(ERROR_REF)
+    expect(Object.keys(describeResponses['429'].headers)).toEqual(['Retry-After'])
+    expect(describeResponses['429'].headers['Retry-After'].schema).toEqual({
+      type: 'integer',
+      minimum: 1,
+    })
+  })
+
+  it('takes a JSON body with one bounded description string', () => {
+    const schema = doc.paths['/api/analyse-description'].post.requestBody.content['application/json'].schema
+
+    expect(doc.paths['/api/analyse-description'].post.requestBody.required).toBe(true)
+    expect(schema.properties.description).toEqual({ type: 'string', minLength: 1, maxLength: 300 })
+    expect(schema.required).toEqual(['description'])
+  })
+})
+
+describe('T50 session start contract', () => {
   const schemas = doc.components.schemas
   const sessionsPath = doc.paths['/api/sessions']
   const jsonSchema = (entry: { content: Record<string, { schema: unknown }> }) =>
     entry.content['application/json'].schema as Record<string, any>
 
-  it('T46-27 documents coop as a boolean on the POST body with no required array', () => {
+  it('T50-27 documents coop as a boolean on the POST body with no required array', () => {
     const body = jsonSchema(sessionsPath.post.requestBody)
     expect(body.properties.coop).toEqual({ type: 'boolean' })
     expect(body.required).toBeUndefined()
   })
 
-  it('T46-28 references the Error schema from the 404 and 409 responses', () => {
+  it('T50-28 references the Error schema from the 404 and 409 responses', () => {
     for (const status of ['404', '409']) {
       expect(jsonSchema(sessionsPath.post.responses[status]).$ref).toBe(ERROR_REF)
     }
   })
 
-  it('T46-29 keeps both required arrays unchanged', () => {
+  it('T50-29 keeps both required arrays unchanged', () => {
     expect(schemas.WorkoutSession.required).toEqual([
       'id',
       'userId',
@@ -214,16 +263,17 @@ describe('T46 session start contract', () => {
     ])
   })
 
-  it('T46-29 adds no path key', () => {
-    expect(Object.keys(doc.paths)).toHaveLength(28)
+  it('T50-29 adds no path key', () => {
+    expect(Object.keys(doc.paths)).toHaveLength(30)
   })
 })
 
 describe('document-wide invariants', () => {
   it('adds no 413, 415 or 429 response to any other path', () => {
     const offenders: string[] = []
+    const limited = new Set(['/api/scan-label', '/api/analyse-description'])
     for (const [pathKey, pathItem] of Object.entries(doc.paths as Record<string, unknown>)) {
-      if (pathKey === '/api/scan-label') continue
+      if (limited.has(pathKey)) continue
       for (const [method, operation] of Object.entries(pathItem as Record<string, unknown>)) {
         const operationResponses = (operation as { responses?: Record<string, unknown> }).responses
         if (!operationResponses) continue
@@ -235,13 +285,14 @@ describe('document-wide invariants', () => {
     expect(offenders).toEqual([])
   })
 
-  it('holds 28 path keys', () => {
-    expect(Object.keys(doc.paths)).toHaveLength(28)
+  it('holds 30 path keys', () => {
+    expect(Object.keys(doc.paths)).toHaveLength(30)
   })
 
-  it('holds a headers key only on the 429 entry of /api/scan-label', () => {
+  it('holds a headers key only on the 429 entry of the two rate-limited paths', () => {
     expect(findKeyTrails(doc, 'headers')).toEqual([
       ['paths', '/api/scan-label', 'post', 'responses', '429', 'headers'],
+      ['paths', '/api/analyse-description', 'post', 'responses', '429', 'headers'],
     ])
   })
 })

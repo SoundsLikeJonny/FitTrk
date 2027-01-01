@@ -23,6 +23,7 @@ import type {
   AcceptPartnerInviteBody,
   AddFoodEntryBody,
   AddSessionSetBody,
+  AnalyseDescriptionBody,
   CheckCredentialsBody,
   CreateExerciseBody,
   CreateFoodBody,
@@ -1409,6 +1410,78 @@ export function useGetPartnerDailyLog<TData = Awaited<ReturnType<typeof getPartn
 
 
 
+
+export const getDeletePartnerDailyLogEntryUrl = (id: string,) => {
+
+
+
+
+  return `/api/daily-log/partner/${id}`
+}
+
+/**
+ * @summary Remove one entry from the accepted partner's food log
+ */
+export const deletePartnerDailyLogEntry = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Success> => {
+
+  return customFetch<Success>(getDeletePartnerDailyLogEntryUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePartnerDailyLogEntryMutationKey = () => ['deletePartnerDailyLogEntry'] as const;
+
+export const getDeletePartnerDailyLogEntryMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>, TError,DeletePartnerDailyLogEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>, TError,DeletePartnerDailyLogEntryMutationVariables, TContext> => {
+
+const mutationKey = getDeletePartnerDailyLogEntryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>, DeletePartnerDailyLogEntryMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deletePartnerDailyLogEntry(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePartnerDailyLogEntryMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>>
+
+    export type DeletePartnerDailyLogEntryMutationError = ErrorType<Error>
+    export type DeletePartnerDailyLogEntryMutationVariables = {id: string}
+
+    /** @summary Remove one entry from the accepted partner's food log */
+export const useDeletePartnerDailyLogEntry = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>, TError,DeletePartnerDailyLogEntryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePartnerDailyLogEntry>>,
+        TError,
+        DeletePartnerDailyLogEntryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePartnerDailyLogEntryMutationOptions(options), queryClient);
+    }
 
 export const getUpdateFoodEntryUrl = (id: string,) => {
 
@@ -3827,6 +3900,71 @@ if(scanLabelBody.frontImage !== undefined) {
     method: 'POST',
     headers: getHeaders({ Accept: 'text/event-stream' }, _sseFetchOptions?.headers),
     body: formData
+  };
+  const _sseInit = requestInit as unknown as globalThis.RequestInit;
+  const res = await createEventStream.connect(_sseFetch, _sseUrl, _sseInit, _sseRetryOptions);
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+    const errorMediaType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    const isJsonError = errorMediaType === 'application/json' || errorMediaType.endsWith('+json') || errorMediaType === 'application/x-ndjson' || errorMediaType === 'application/nd-json';
+    let errorData: unknown = {};
+    if (errorBody) {
+      if (isJsonError) {
+        try {
+          errorData = JSON.parse(errorBody);
+        } catch {
+          errorData = errorBody;
+        }
+      } else {
+        errorData = errorBody;
+      }
+    }
+    const err: globalThis.Error & {info?: unknown, status?: number} = new globalThis.Error();
+    err.status = res.status;
+    err.info = errorData;
+    throw err;
+  }
+  const _sseStream = createEventStream<string>(res, _sseFetch, _sseUrl, _sseInit, _sseRetryOptions, undefined, undefined, 'text');
+  return _sseStream;
+}
+
+
+
+
+export const getAnalyseDescriptionUrl = () => {
+
+
+
+
+  return `/api/analyse-description`
+}
+
+/**
+ * @summary AI nutrition estimate from a text description (Server-Sent Events stream)
+ */
+export const analyseDescription = async (analyseDescriptionBody: AnalyseDescriptionBody, options?: Parameters<typeof customFetch>[1] & { retryDelay?: number; maxRetryDelay?: number; reconnect?: boolean; retryInitial?: boolean; shouldRetry?: (response: Response, attempt: number) => boolean; onRetry?: (error: unknown, attempt: number) => void; onOpen?: (response: Response) => void; onDisconnect?: (error?: unknown) => void }): Promise<AsyncIterable<string>> => {
+
+  const { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, retryInitial: _sseRetryInitial, shouldRetry: _sseShouldRetry, onRetry: _sseOnRetry, onOpen: _sseOnOpen, onDisconnect: _sseOnDisconnect, ..._sseFetchOptions } = options ?? {};
+  const _sseRetryOptions = { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, retryInitial: _sseRetryInitial, shouldRetry: _sseShouldRetry, onRetry: _sseOnRetry, onOpen: _sseOnOpen, onDisconnect: _sseOnDisconnect };
+  const _sseFetch = async (url: string, init?: globalThis.RequestInit): Promise<Response> => {
+    const _sseResponse = await customFetch<Response>(url, (init ?? {}) as unknown as NonNullable<Parameters<typeof customFetch>[1]>);
+    if (
+      typeof (_sseResponse as { status?: unknown } | null)?.status !== 'number' ||
+      typeof (_sseResponse as { headers?: { get?: unknown } } | null)?.headers?.get !== 'function' ||
+      typeof (_sseResponse as { text?: unknown } | null)?.text !== 'function' ||
+      (_sseResponse as { bodyUsed?: unknown } | null)?.bodyUsed === true ||
+      (_sseResponse as { body?: { locked?: unknown } | null } | null)?.body?.locked === true
+    ) {
+      throw globalThis.Object.assign(new globalThis.TypeError("customFetch must resolve to the raw Response for a text/event-stream operation"), { orvalSseFatal: true });
+    }
+    return _sseResponse;
+  };
+  const _sseUrl = getAnalyseDescriptionUrl();
+  const requestInit: { body?: unknown } & NonNullable<Parameters<typeof customFetch>[1]> = {
+    ..._sseFetchOptions,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json',Accept: 'text/event-stream' }, _sseFetchOptions?.headers),
+    body: JSON.stringify(analyseDescriptionBody)
   };
   const _sseInit = requestInit as unknown as globalThis.RequestInit;
   const res = await createEventStream.connect(_sseFetch, _sseUrl, _sseInit, _sseRetryOptions);

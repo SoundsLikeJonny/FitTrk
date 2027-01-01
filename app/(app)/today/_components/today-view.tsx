@@ -3,6 +3,17 @@ import { useState, useEffect, useCallback, useRef, type KeyboardEvent } from 're
 import { Plus, ChevronLeft, ChevronRight, Trash2, Camera, Search, X, Pencil, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { CoopBadge } from '@/components/coop-badge'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { calcEntryNutrition, calcTargets } from '@/lib/nutrition'
 import type { LibraryOwner } from '@/lib/library-owner'
 import type { PartnerState } from '@/lib/partner'
@@ -18,6 +29,16 @@ interface SuggestedFood extends FoodItem {
 }
 interface Entry {
   id: string; foodId: string; multiplier: number; amountG: number | null; order: number; coopGroupId: string | null; food: FoodItem
+}
+
+// The partner's own targets, projected by GET /api/daily-log/partner from the partner's
+// UserSettings. Null when the partner has no settings row, and then the card shows plain numbers.
+interface PartnerTargets {
+  maintenance: number; calorieMax: number; proteinTarget: number; proteinMin: number; fatMin: number; carbTarget: number
+}
+
+interface PartnerDay {
+  partnerName: string | null; entries: Entry[]; targets: PartnerTargets | null
 }
 
 type IntakeView = 'mine' | 'partner'
@@ -69,7 +90,7 @@ export function TodayView() {
   const [detailEntry, setDetailEntry] = useState<Entry | null>(null)
   const [partnership, setPartnership] = useState<PartnerState | null>(null)
   const [view, setView] = useState<IntakeView>('mine')
-  const [partnerDay, setPartnerDay] = useState<{ partnerName: string | null; entries: Entry[] } | null>(null)
+  const [partnerDay, setPartnerDay] = useState<PartnerDay | null>(null)
   const [recipient, setRecipient] = useState<Recipient>('me')
   const searchListRef = useRef<HTMLDivElement>(null)
   const recipientRefs = useRef<Array<HTMLButtonElement | null>>([])
@@ -113,17 +134,26 @@ export function TodayView() {
 
   // One read per date while the partner segment is selected. A failed read leaves the partner card
   // at zero rather than blanking the caller's own day. The previous day is cleared first, so a new
-  // date never renders the old day's entries and totals under it.
+  // date never renders the old day's entries and totals under it. The sequence number drops a
+  // response that lands after a newer read, so a stale day cannot overwrite the current one.
+  const partnerDayRead = useRef(0)
+  const fetchPartnerDay = useCallback(async () => {
+    if (!date) return
+    const read = ++partnerDayRead.current
+    setPartnerDay(null)
+    try {
+      const res = await fetch(`/api/daily-log/partner?date=${date}`)
+      const data = res.ok ? await res.json() : null
+      if (partnerDayRead.current === read) setPartnerDay(data ?? null)
+    } catch {
+      if (partnerDayRead.current === read) setPartnerDay(null)
+    }
+  }, [date])
+
   useEffect(() => {
     if (view !== 'partner' || partnership?.status !== 'accepted' || !date) return
-    let active = true
-    setPartnerDay(null)
-    fetch(`/api/daily-log/partner?date=${date}`)
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => { if (active) setPartnerDay(data ?? null) })
-      .catch(() => { if (active) setPartnerDay(null) })
-    return () => { active = false }
-  }, [view, date, partnership?.status])
+    fetchPartnerDay()
+  }, [view, date, partnership?.status, fetchPartnerDay])
 
   const addEntry = async (food: FoodItem, mult = 1, amountG?: number, recipient: Recipient = 'me') => {
     const res = await fetch('/api/daily-log', {
@@ -182,6 +212,21 @@ export function TodayView() {
     fetchData()
   }
 
+  // Removes the partner's row only. The caller's own co-op twin is a separate row and stays.
+  const deletePartnerEntry = async (id: string) => {
+    try {
+      const res = await fetch(`/api/daily-log/partner/${id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        toast.error(data?.error ?? 'Failed to remove entry')
+        return
+      }
+      fetchPartnerDay()
+    } catch {
+      toast.error('Failed to remove entry')
+    }
+  }
+
   const changeDate = (days: number) => {
     const d = new Date(date + 'T12:00:00')
     d.setDate(d.getDate() + days)
@@ -192,6 +237,7 @@ export function TodayView() {
   const partnerEntries = partnerDay?.entries ?? []
   const totals = sumTotals(entries)
   const partnerTotals = sumTotals(partnerEntries)
+  const partnerTargets = partnerDay?.targets ?? null
 
   const targets = settings ? calcTargets(settings) : null
   const filteredFoods = foods?.filter(f => f?.name?.toLowerCase()?.includes(search?.toLowerCase() ?? '')) ?? []
@@ -232,19 +278,28 @@ export function TodayView() {
       {view === 'partner' ? (
         <div data-partner-totals className="bg-card rounded-2xl p-4 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
           <p className="text-xs font-medium text-muted-foreground mb-2">{partnerDay?.partnerName ?? 'Partner'}</p>
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.cal)}</p><p className="text-[10px] text-muted-foreground">cal</p></div>
-            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.proteinG)}g</p><p className="text-[10px] text-muted-foreground">protein</p></div>
-            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.carbG)}g</p><p className="text-[10px] text-muted-foreground">carbs</p></div>
-            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.fatG)}g</p><p className="text-[10px] text-muted-foreground">fat</p></div>
-          </div>
+          {partnerTargets ? (
+            <div className="space-y-3">
+              <MacroBar value={partnerTotals.cal} target={partnerTargets.calorieMax} label="Calories" color="bg-primary" />
+              <MacroBar value={partnerTotals.proteinG} target={partnerTargets.proteinTarget} label="Protein" unit="g" min={partnerTargets.proteinMin} color="bg-macro-protein" />
+              <MacroBar value={partnerTotals.fatG} target={partnerTargets.fatMin} label="Fat (g) min" color="bg-macro-fat" />
+              <MacroBar value={partnerTotals.carbG} target={partnerTargets.carbTarget} label="Carbs (g)" color="bg-macro-carb" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.cal)}</p><p className="text-[10px] text-muted-foreground">cal</p></div>
+              <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.proteinG)}g</p><p className="text-[10px] text-muted-foreground">protein</p></div>
+              <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.carbG)}g</p><p className="text-[10px] text-muted-foreground">carbs</p></div>
+              <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.fatG)}g</p><p className="text-[10px] text-muted-foreground">fat</p></div>
+            </div>
+          )}
         </div>
       ) : targets && (
         <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
           <MacroBar value={totals.cal} target={targets.calorieMax} label="Calories" color="bg-primary" />
-          <MacroBar value={totals.proteinG} target={targets.proteinTarget} label="Protein" unit="g" min={targets.proteinMin} color="bg-blue-500" />
-          <MacroBar value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-yellow-500" />
-          <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
+          <MacroBar value={totals.proteinG} target={targets.proteinTarget} label="Protein" unit="g" min={targets.proteinMin} color="bg-macro-protein" />
+          <MacroBar value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-macro-fat" />
+          <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-macro-carb" />
         </div>
       )}
       <div className="space-y-2 mb-4" data-entry-list>
@@ -254,15 +309,40 @@ export function TodayView() {
           ) : (
             partnerEntries.map(e => {
               const n = calcEntryNutrition({ multiplier: e?.multiplier ?? 1, amountG: e?.amountG ?? null, food: e?.food ?? EMPTY_FOOD })
+              const label = e?.food?.name ?? 'entry'
               return (
-                <div key={e.id} className="w-full bg-card rounded-xl p-3" style={{ boxShadow: 'var(--shadow-sm)' }}>
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
-                    {e.coopGroupId ? <CoopBadge /> : null}
+                <div key={e.id} className="w-full bg-card rounded-xl p-3 flex items-center gap-2" style={{ boxShadow: 'var(--shadow-sm)' }}>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="font-medium text-sm truncate">{e?.food?.name ?? 'Unknown'}</p>
+                      {e.coopGroupId ? <CoopBadge /> : null}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e?.amountG ?? e?.food?.typicalG ?? 0)}g · {Math.round(n.cal)} cal · {Math.round(n.proteinG)}g P
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {e.multiplier !== 1 ? `${e.multiplier}x · ` : ''}{Math.round(e?.amountG ?? e?.food?.typicalG ?? 0)}g · {Math.round(n.cal)} cal · {Math.round(n.proteinG)}g P
-                  </p>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <button
+                        aria-label={`Remove ${label}`}
+                        className="shrink-0 rounded-lg border border-border p-2 text-destructive hover:bg-destructive/10"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Remove this entry?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This removes {label} from your partner&apos;s log. Your own copy stays.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => deletePartnerEntry(e.id)}>Remove</AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </div>
               )
             })
@@ -301,9 +381,11 @@ export function TodayView() {
         </div>
       )}
       {view !== 'partner' && (
-        <div className="flex gap-2">
-          <button onClick={() => setShowAdd(true)} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90"><Plus className="w-5 h-5" /> Add Food</button>
-          <Link href="/scan" className="flex items-center justify-center rounded-xl bg-card border border-border px-4 py-3 hover:bg-accent"><Camera className="w-5 h-5" /></Link>
+        <div data-add-food-bar className="sticky-above-nav z-40 bg-background pt-2">
+          <div className="flex gap-2">
+            <button onClick={() => setShowAdd(true)} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90"><Plus className="w-5 h-5" /> Add Food</button>
+            <Link href="/scan" className="flex items-center justify-center rounded-xl bg-card border border-border px-4 py-3 hover:bg-accent"><Camera className="w-5 h-5" /></Link>
+          </div>
         </div>
       )}
       {detailEntry && (() => {

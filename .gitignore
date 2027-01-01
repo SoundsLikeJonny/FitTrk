@@ -47,6 +47,8 @@ playwright-report/
 
 # Orval input copy
 mobile/.api/
+# orval does not generate this file and clean: true deletes it (T39)
+mobile/src/api/generated/API_REFERENCE.md
 
 # IDE
 .idea/

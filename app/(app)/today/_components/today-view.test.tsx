@@ -120,8 +120,21 @@ const accepted = {
   partnerCanWriteMyLibrary: true,
 }
 
+// The partner's own targets, as GET /api/daily-log/partner projects them from the partner's
+// UserSettings: 140 lb, bulk, female. The caller's own row answers 1730 calories, so a card that
+// leaked the caller targets cannot print 1812.
+const partnerTargets = {
+  maintenance: 1512,
+  calorieMax: 1812,
+  proteinTarget: 119,
+  proteinMin: 83.3,
+  fatMin: 42,
+  carbTarget: 239.5,
+}
+
 const partnerDay = {
   partnerName: 'Wife',
+  targets: partnerTargets,
   entries: [
     {
       id: 'pe1',
@@ -153,6 +166,11 @@ function dispatcher(
 ) {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    // The partner delete comes before the partner day read: the `/api/daily-log/partner` prefix
+    // match would swallow the delete and answer with the day body.
+    if (url.startsWith('/api/daily-log/partner/') && init?.method === 'DELETE') {
+      return jsonResponse({ success: true })
+    }
     // The partner branch comes first: the `/api/daily-log` prefix match would swallow it.
     if (url.startsWith('/api/daily-log/partner')) return jsonResponse(partner)
     if (url.startsWith('/api/daily-log')) {
@@ -1124,8 +1142,8 @@ describe('TodayView — Mine | Partner control', () => {
     expect(screen.getByText('165/1730')).toBeInTheDocument()
   })
 
-  it('shows four plain numbers on Partner', async () => {
-    mockPartnerDay()
+  it('shows four plain numbers on Partner when the partner has no targets', async () => {
+    mockPartnerDay(accepted, { ...partnerDay, targets: null })
     render(<TodayView />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
@@ -1138,7 +1156,7 @@ describe('TodayView — Mine | Partner control', () => {
     expect(screen.queryAllByRole('progressbar')).toHaveLength(0)
   })
 
-  it('shows no edit and no delete control on Partner', async () => {
+  it('shows a Remove control and no edit control on Partner', async () => {
     mockPartnerDay()
     render(<TodayView />)
 
@@ -1146,7 +1164,7 @@ describe('TodayView — Mine | Partner control', () => {
     await screen.findByText('Partner Rice')
 
     expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove Partner Rice' })).toBeInTheDocument()
   })
 
   it('opens no detail sheet when a partner row is pressed', async () => {
@@ -1157,7 +1175,7 @@ describe('TodayView — Mine | Partner control', () => {
     fireEvent.click(await screen.findByText('Partner Rice'))
 
     expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
+    expect(screen.queryByText(/g serving/)).toBeNull()
   })
 
   it('fetches the partner day with the current date', async () => {
@@ -1266,5 +1284,406 @@ describe('TodayView — Mine | Partner control', () => {
     expect(mobileTodaySource).toMatch(
       /useEffect\(\(\) => \{\n\s*if \(!partnerAccepted\) setView\('mine'\)\n\s*\}, \[partnerAccepted\]\)/,
     )
+  })
+})
+
+function partnerDayReads() {
+  return fetchMock.mock.calls.filter(([input]) =>
+    String(input).startsWith('/api/daily-log/partner?'),
+  )
+}
+
+function partnerDeleteCalls() {
+  return fetchMock.mock.calls.filter(
+    ([input, init]) =>
+      String(input).startsWith('/api/daily-log/partner/') &&
+      (init as RequestInit | undefined)?.method === 'DELETE',
+  )
+}
+
+async function openPartnerSegment() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+  await screen.findByText('Partner Rice')
+}
+
+function confirmDialog() {
+  return screen.getByRole('alertdialog')
+}
+
+describe('TodayView — removing a partner entry', () => {
+  it('renders a Remove control on each partner row', async () => {
+    const twoEntries = {
+      partnerName: 'Wife',
+      entries: [
+        partnerDay.entries[0],
+        {
+          ...partnerDay.entries[0],
+          id: 'pe2',
+          foodId: 'pf2',
+          food: { ...partnerDay.entries[0].food, id: 'pf2', name: 'Partner Oats' },
+        },
+      ],
+    }
+    mockPartnerDay(accepted, twoEntries)
+    render(<TodayView />)
+
+    await openPartnerSegment()
+
+    const removes = screen.getAllByRole('button', { name: /^Remove / })
+    expect(removes).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Remove Partner Rice' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Partner Oats' })).toBeInTheDocument()
+  })
+
+  it('sends no request before the confirm', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+
+    expect(confirmDialog()).toBeInTheDocument()
+    expect(partnerDeleteCalls()).toHaveLength(0)
+  })
+
+  it('sends DELETE /api/daily-log/partner/<id> after the confirm', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(partnerDeleteCalls()).toHaveLength(1))
+    expect(String(partnerDeleteCalls()[0][0])).toBe('/api/daily-log/partner/pe1')
+  })
+
+  it('refetches the partner day after a 200', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    const before = partnerDayReads().length
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(partnerDayReads()).toHaveLength(before + 1))
+    expect(String(partnerDayReads().at(-1)?.[0])).toMatch(
+      /^\/api\/daily-log\/partner\?date=\d{4}-\d{2}-\d{2}$/,
+    )
+  })
+
+  it('reports the error and keeps the list on a non-200', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/daily-log/partner/') && init?.method === 'DELETE') {
+        return { ok: false, status: 404, json: async () => ({ error: 'Not found' }) }
+      }
+      return dispatcher(accepted)(input, init)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Not found'))
+    expect(screen.getByText('Partner Rice')).toBeInTheDocument()
+  })
+
+  it('reports the error when the delete request rejects', async () => {
+    vi.mocked(toast.error).mockClear()
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.startsWith('/api/daily-log/partner/') && init?.method === 'DELETE') {
+        throw new TypeError('Failed to fetch')
+      }
+      return dispatcher(accepted)(input, init)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to remove entry'))
+    expect(screen.getByText('Partner Rice')).toBeInTheDocument()
+  })
+
+  it('cancels without a request', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await openPartnerSegment()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Partner Rice' }))
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(partnerDeleteCalls()).toHaveLength(0)
+    expect(screen.getByText('Partner Rice')).toBeInTheDocument()
+  })
+
+  it('keeps the own-entry Remove free of a confirm', async () => {
+    render(<TodayView />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Chicken/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
+
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input, init]) =>
+            String(input) === '/api/daily-log/e1' &&
+            (init as RequestInit | undefined)?.method === 'DELETE',
+        ),
+      ).toBe(true),
+    )
+  })
+
+  it('carries the mobile hook and the confirm in the mobile source', () => {
+    expect(mobileTodaySource).toContain('useDeletePartnerDailyLogEntry')
+    expect(mobileTodaySource).toContain('trash-outline')
+    expect(mobileTodaySource).toContain('refetchPartnerDay()')
+    expect(mobileTodaySource).toContain("style: 'destructive'")
+  })
+
+  it('shares one confirm helper between the own-entry and partner deletes', () => {
+    const helper = mobileTodaySource.match(
+      /const confirmDelete = \(doDelete: \(\) => void\) => \{[\s\S]*?\n  \};/,
+    )?.[0] ?? ''
+    expect(helper).toContain("Platform.OS === 'web'")
+    expect(helper).toContain("confirm('Remove this entry?')")
+    expect(helper).toContain("style: 'destructive'")
+    expect(mobileTodaySource.match(/Remove this food entry\?/g)).toHaveLength(1)
+
+    const handleDelete =
+      mobileTodaySource.match(/const handleDelete = \(id: string\) => \{[\s\S]*?\n  \};/)?.[0] ?? ''
+    const handlePartnerDelete =
+      mobileTodaySource.match(/const handlePartnerDelete = \(id: string\) => \{[\s\S]*?\n  \};/)?.[0] ?? ''
+    expect(handleDelete).toContain('confirmDelete(')
+    expect(handlePartnerDelete).toContain('confirmDelete(')
+  })
+})
+
+async function openPartner() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Partner' }))
+  await waitFor(() => expect(partnerTotals()).toBeInTheDocument())
+}
+
+function partnerBarRow(label: string) {
+  const row = within(partnerTotals()).getByText(label).closest('[data-state]')
+  if (!(row instanceof HTMLElement)) throw new Error(`no partner bar row for ${label}`)
+  return row
+}
+
+describe('TodayView — partner macro bars', () => {
+  it('draws the same four rows in the same order as the mine card', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+
+    await screen.findByRole('progressbar', { name: 'Calories' })
+    const mineOrder = screen
+      .getAllByRole('progressbar')
+      .map((el) => el.getAttribute('aria-label'))
+
+    await openPartner()
+    await waitFor(() => expect(within(partnerTotals()).getByText('512/1812')).toBeInTheDocument())
+    const partnerOrder = screen
+      .getAllByRole('progressbar')
+      .map((el) => el.getAttribute('aria-label'))
+
+    expect(partnerOrder).toEqual(mineOrder)
+    expect(partnerOrder).toEqual(['Calories', 'Protein', 'Fat (g) min', 'Carbs (g)'])
+  })
+
+  it('draws the partner bars against the partner own targets', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512/1812')).toBeInTheDocument())
+    expect(within(partnerTotals()).getByText('27 / 119 g (min 83)')).toBeInTheDocument()
+    expect(within(partnerTotals()).getByText('19/42')).toBeInTheDocument()
+    expect(within(partnerTotals()).getByText('63/240')).toBeInTheDocument()
+    // The caller's own calorie target is 1730. It must not reach the partner card.
+    expect(within(partnerTotals()).queryByText(/1730/)).toBeNull()
+  })
+
+  it('places the partner protein minimum marker at the partner own ratio', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('27 / 119 g (min 83)')).toBeInTheDocument())
+    const marker = partnerBarRow('Protein').querySelector<HTMLElement>('[data-min-marker]')
+
+    expect(marker?.style.left).toBe('70%')
+  })
+
+  it('reports the same state ladder as the mine card', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512/1812')).toBeInTheDocument())
+    expect(partnerBarRow('Protein').getAttribute('data-state')).toBe('below-min')
+    expect(partnerBarRow('Calories').getAttribute('data-state')).toBe('below-target')
+    expect(partnerBarRow('Fat (g) min').getAttribute('data-state')).toBe('below-target')
+    expect(partnerBarRow('Carbs (g)').getAttribute('data-state')).toBe('below-target')
+  })
+
+  it('keeps the four-number grid and draws no bar when the partner has no targets', async () => {
+    mockPartnerDay(accepted, { ...partnerDay, targets: null })
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512')).toBeInTheDocument())
+    expect(within(partnerTotals()).getByText('27g')).toBeInTheDocument()
+    expect(screen.queryAllByRole('progressbar')).toHaveLength(0)
+    expect(partnerTotals().querySelector('[data-min-marker]')).toBeNull()
+  })
+})
+
+// AGENTS.md rule 11: design tokens only, never a hardcoded color. A Tailwind palette utility is a
+// hardcoded color with a class name, so it fails the same rule.
+const PALETTE_UTILITY =
+  /\bbg-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
+
+const tailwindSource = readFileSync(path.resolve(process.cwd(), 'tailwind.config.ts'), 'utf8')
+const globalsSource = readFileSync(path.resolve(process.cwd(), 'app/globals.css'), 'utf8')
+
+function macroFills() {
+  return screen
+    .getAllByRole('progressbar')
+    .map((el) => el.firstElementChild?.className ?? '')
+}
+
+describe('TodayView — macro bar colors use design tokens', () => {
+  it('gives the caller card four token fills and no palette utility', async () => {
+    render(<TodayView />)
+
+    await screen.findByRole('progressbar', { name: 'Calories' })
+    const fills = macroFills()
+
+    expect(fills).toHaveLength(4)
+    expect(fills[0]).toContain('bg-primary')
+    expect(fills[1]).toContain('bg-macro-protein')
+    expect(fills[2]).toContain('bg-macro-fat')
+    expect(fills[3]).toContain('bg-macro-carb')
+    for (const fill of fills) expect(fill).not.toMatch(PALETTE_UTILITY)
+  })
+
+  it('gives the partner card the same four token fills', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512/1812')).toBeInTheDocument())
+    const fills = macroFills()
+
+    expect(fills).toHaveLength(4)
+    expect(fills[0]).toContain('bg-primary')
+    expect(fills[1]).toContain('bg-macro-protein')
+    expect(fills[2]).toContain('bg-macro-fat')
+    expect(fills[3]).toContain('bg-macro-carb')
+    for (const fill of fills) expect(fill).not.toMatch(PALETTE_UTILITY)
+  })
+
+  it('passes only token classes on every MacroBar color prop in the source', () => {
+    const colors = [...todayViewSource.matchAll(/color="([^"]+)"/g)].map((m) => m[1])
+
+    // Four rows on each of the two cards.
+    expect(colors).toHaveLength(8)
+    expect(colors).toEqual([
+      'bg-primary',
+      'bg-macro-protein',
+      'bg-macro-fat',
+      'bg-macro-carb',
+      'bg-primary',
+      'bg-macro-protein',
+      'bg-macro-fat',
+      'bg-macro-carb',
+    ])
+    for (const color of colors) expect(color).not.toMatch(PALETTE_UTILITY)
+  })
+
+  it('defines the three macro tokens in the Tailwind theme', () => {
+    expect(tailwindSource).toContain("protein: 'hsl(var(--macro-protein))'")
+    expect(tailwindSource).toContain("fat: 'hsl(var(--macro-fat))'")
+    expect(tailwindSource).toContain("carb: 'hsl(var(--macro-carb))'")
+  })
+
+  it('declares the three macro tokens in both color schemes', () => {
+    const darkStart = globalsSource.indexOf('  .dark {')
+    expect(darkStart).toBeGreaterThan(-1)
+    const lightBlock = globalsSource.slice(0, darkStart)
+    const darkBlock = globalsSource.slice(darkStart)
+
+    for (const token of ['--macro-protein', '--macro-fat', '--macro-carb']) {
+      expect(lightBlock).toContain(`${token}:`)
+      expect(darkBlock).toContain(`${token}:`)
+    }
+  })
+})
+
+function addFoodBar() {
+  const el = document.querySelector('[data-add-food-bar]')
+  if (!(el instanceof HTMLElement)) throw new Error('no Add Food bar')
+  return el
+}
+
+describe('TodayView — Add Food bar', () => {
+  it('pins the Add Food button in a sticky bar', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, dailyLog, suggestedFoods, partnerDay))
+    render(<TodayView />)
+
+    const button = await screen.findByRole('button', { name: /Add Food/ })
+    const bar = addFoodBar()
+
+    expect(bar.contains(button)).toBe(true)
+    expect(bar.className).toContain('sticky-above-nav')
+  })
+
+  it('keeps the scan link in the same row as the Add Food button', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, dailyLog, suggestedFoods, partnerDay))
+    render(<TodayView />)
+
+    const button = await screen.findByRole('button', { name: /Add Food/ })
+    const scan = document.querySelector('a[href="/scan"]')
+    if (!(scan instanceof HTMLElement)) throw new Error('no scan link')
+
+    expect(scan.parentElement).toBe(button.parentElement)
+    expect(addFoodBar().contains(scan)).toBe(true)
+  })
+
+  it('renders no bar on the Partner view', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, dailyLog, suggestedFoods, partnerDay))
+    render(<TodayView />)
+
+    expect(await screen.findByRole('button', { name: /Add Food/ })).toBeInTheDocument()
+    expect(addFoodBar()).toBeInTheDocument()
+
+    fireEvent.click(segment('Partner'))
+    await screen.findByText('Partner Rice')
+
+    expect(document.querySelector('[data-add-food-bar]')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Add Food/ })).toBeNull()
+    expect(document.querySelector('a[href="/scan"]')).toBeNull()
+  })
+
+  it('paints the bar with the background token and no palette utility', async () => {
+    fetchMock.mockImplementation(dispatcher(accepted, dailyLog, suggestedFoods, partnerDay))
+    render(<TodayView />)
+
+    await screen.findByRole('button', { name: /Add Food/ })
+    const bar = addFoodBar()
+
+    expect(bar.className).toContain('bg-background')
+    expect(bar.className).not.toMatch(PALETTE_UTILITY)
   })
 })
