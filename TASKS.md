@@ -1373,7 +1373,7 @@ Issue: none. Run report: `.agents/runs/20261231-190320-today-add-food-visible/ru
 
 | gate | command | result |
 | --- | --- | --- |
-| unit + integration | `npx vitest run` | 60 files / 1365 tests passed, exit 0 |
+| unit + integration | `npx vitest run` | 66 files / 1503 tests passed, exit 0 |
 | web types | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` |
 | SSR lint | `npx eslint -c eslint.ssr.config.mjs <touched files>` | exit 0 |
 | E2E | `npx playwright test e2e/today-add-food.spec.ts` | 2 passed (A1, A2) |
