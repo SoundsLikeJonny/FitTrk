@@ -23,6 +23,7 @@ import type {
   AcceptPartnerInviteBody,
   AddFoodEntryBody,
   AddSessionSetBody,
+  AnalyseDescriptionBody,
   CheckCredentialsBody,
   CreateExerciseBody,
   CreateFoodBody,
@@ -3929,6 +3930,76 @@ if(scanLabelBody.frontImage !== undefined) {
 
 
 
+
+export const getAnalyseDescriptionUrl = () => {
+
+
+
+
+  return `/api/analyse-description`
+}
+
+/**
+ * @summary AI nutrition estimate from a text description (Server-Sent Events stream)
+ */
+export const analyseDescription = async (analyseDescriptionBody: AnalyseDescriptionBody, options?: RequestInit): Promise<string> => {
+
+  return customFetch<string>(getAnalyseDescriptionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(analyseDescriptionBody)
+  }
+);}
+
+
+
+
+export const getAnalyseDescriptionMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof analyseDescription>>, TError,{data: BodyType<AnalyseDescriptionBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof analyseDescription>>, TError,{data: BodyType<AnalyseDescriptionBody>}, TContext> => {
+
+const mutationKey = ['analyseDescription'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof analyseDescription>>, {data: BodyType<AnalyseDescriptionBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  analyseDescription(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AnalyseDescriptionMutationResult = NonNullable<Awaited<ReturnType<typeof analyseDescription>>>
+    export type AnalyseDescriptionMutationBody = BodyType<AnalyseDescriptionBody>
+    export type AnalyseDescriptionMutationError = ErrorType<Error>
+
+    /**
+ * @summary AI nutrition estimate from a text description (Server-Sent Events stream)
+ */
+export const useAnalyseDescription = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof analyseDescription>>, TError,{data: BodyType<AnalyseDescriptionBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof analyseDescription>>,
+        TError,
+        {data: BodyType<AnalyseDescriptionBody>},
+        TContext
+      > => {
+      return useMutation(getAnalyseDescriptionMutationOptions(options), queryClient);
+    }
 
 export const getCreatePresignedUploadUrl = () => {
 

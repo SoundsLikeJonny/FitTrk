@@ -31,6 +31,16 @@ interface Entry {
   id: string; foodId: string; multiplier: number; amountG: number | null; order: number; coopGroupId: string | null; food: FoodItem
 }
 
+// The partner's own targets, projected by GET /api/daily-log/partner from the partner's
+// UserSettings. Null when the partner has no settings row, and then the card shows plain numbers.
+interface PartnerTargets {
+  maintenance: number; calorieMax: number; proteinTarget: number; proteinMin: number; fatMin: number; carbTarget: number
+}
+
+interface PartnerDay {
+  partnerName: string | null; entries: Entry[]; targets: PartnerTargets | null
+}
+
 type IntakeView = 'mine' | 'partner'
 
 const EMPTY_FOOD = { amountG: 100, cal: 0, fatG: 0, carbG: 0, proteinG: 0, typicalG: 100 }
@@ -80,7 +90,7 @@ export function TodayView() {
   const [detailEntry, setDetailEntry] = useState<Entry | null>(null)
   const [partnership, setPartnership] = useState<PartnerState | null>(null)
   const [view, setView] = useState<IntakeView>('mine')
-  const [partnerDay, setPartnerDay] = useState<{ partnerName: string | null; entries: Entry[] } | null>(null)
+  const [partnerDay, setPartnerDay] = useState<PartnerDay | null>(null)
   const [recipient, setRecipient] = useState<Recipient>('me')
   const searchListRef = useRef<HTMLDivElement>(null)
   const recipientRefs = useRef<Array<HTMLButtonElement | null>>([])
@@ -227,6 +237,7 @@ export function TodayView() {
   const partnerEntries = partnerDay?.entries ?? []
   const totals = sumTotals(entries)
   const partnerTotals = sumTotals(partnerEntries)
+  const partnerTargets = partnerDay?.targets ?? null
 
   const targets = settings ? calcTargets(settings) : null
   const filteredFoods = foods?.filter(f => f?.name?.toLowerCase()?.includes(search?.toLowerCase() ?? '')) ?? []
@@ -267,19 +278,28 @@ export function TodayView() {
       {view === 'partner' ? (
         <div data-partner-totals className="bg-card rounded-2xl p-4 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
           <p className="text-xs font-medium text-muted-foreground mb-2">{partnerDay?.partnerName ?? 'Partner'}</p>
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.cal)}</p><p className="text-[10px] text-muted-foreground">cal</p></div>
-            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.proteinG)}g</p><p className="text-[10px] text-muted-foreground">protein</p></div>
-            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.carbG)}g</p><p className="text-[10px] text-muted-foreground">carbs</p></div>
-            <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.fatG)}g</p><p className="text-[10px] text-muted-foreground">fat</p></div>
-          </div>
+          {partnerTargets ? (
+            <div className="space-y-3">
+              <MacroBar value={partnerTotals.cal} target={partnerTargets.calorieMax} label="Calories" color="bg-primary" />
+              <MacroBar value={partnerTotals.proteinG} target={partnerTargets.proteinTarget} label="Protein" unit="g" min={partnerTargets.proteinMin} color="bg-macro-protein" />
+              <MacroBar value={partnerTotals.fatG} target={partnerTargets.fatMin} label="Fat (g) min" color="bg-macro-fat" />
+              <MacroBar value={partnerTotals.carbG} target={partnerTargets.carbTarget} label="Carbs (g)" color="bg-macro-carb" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.cal)}</p><p className="text-[10px] text-muted-foreground">cal</p></div>
+              <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.proteinG)}g</p><p className="text-[10px] text-muted-foreground">protein</p></div>
+              <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.carbG)}g</p><p className="text-[10px] text-muted-foreground">carbs</p></div>
+              <div><p className="font-mono text-lg font-medium">{Math.round(partnerTotals.fatG)}g</p><p className="text-[10px] text-muted-foreground">fat</p></div>
+            </div>
+          )}
         </div>
       ) : targets && (
         <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
           <MacroBar value={totals.cal} target={targets.calorieMax} label="Calories" color="bg-primary" />
-          <MacroBar value={totals.proteinG} target={targets.proteinTarget} label="Protein" unit="g" min={targets.proteinMin} color="bg-blue-500" />
-          <MacroBar value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-yellow-500" />
-          <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-orange-500" />
+          <MacroBar value={totals.proteinG} target={targets.proteinTarget} label="Protein" unit="g" min={targets.proteinMin} color="bg-macro-protein" />
+          <MacroBar value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-macro-fat" />
+          <MacroBar value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-macro-carb" />
         </div>
       )}
       <div className="space-y-2 mb-4" data-entry-list>

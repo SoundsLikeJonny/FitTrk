@@ -632,11 +632,21 @@
                       "items": {
                         "$ref": "#/components/schemas/FoodEntry"
                       }
+                    },
+                    "targets": {
+                      "nullable": true,
+                      "description": "The partner's own macro targets, from the partner's UserSettings. Null when the partner has no settings row.",
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/MacroTargets"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "partnerName",
-                    "entries"
+                    "entries",
+                    "targets"
                   ]
                 }
               }
@@ -2864,6 +2874,108 @@
         }
       }
     },
+    "/api/analyse-description": {
+      "post": {
+        "operationId": "analyseDescription",
+        "summary": "AI nutrition estimate from a text description (Server-Sent Events stream)",
+        "responses": {
+          "200": {
+            "description": "SSE stream. Each event is `data: {status: 'processing'|'completed'|'error', message?, result?}`. On completion, result = {name, servingSizeG, cal, fatG, carbG, proteinG, typicalG}.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds until the current 60-minute window ends. The value is 1 or more.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "description"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/upload/presigned": {
       "post": {
         "operationId": "createPresignedUpload",
@@ -4023,6 +4135,34 @@
           "userId",
           "date",
           "weightLb"
+        ]
+      },
+      "MacroTargets": {
+        "type": "object",
+        "description": "A user's macro targets, as calcTargets projects them from that user's UserSettings, minus maintenance: maintenance inverts to the user's body weight, so it is not shipped.",
+        "properties": {
+          "calorieMax": {
+            "type": "number"
+          },
+          "proteinTarget": {
+            "type": "number"
+          },
+          "proteinMin": {
+            "type": "number"
+          },
+          "fatMin": {
+            "type": "number"
+          },
+          "carbTarget": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "calorieMax",
+          "proteinTarget",
+          "proteinMin",
+          "fatMin",
+          "carbTarget"
         ]
       },
       "UserSettings": {

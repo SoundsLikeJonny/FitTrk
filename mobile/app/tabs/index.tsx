@@ -16,8 +16,9 @@ import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { CoopBadge } from '@/src/components/CoopBadge';
 import { EditEntrySheet } from '@/src/components/EditEntrySheet';
 import { calcEntryMacros, calcDayTotals, calcTargets } from '@/src/utils/macros';
+import type { MacroTotals, Targets } from '@/src/utils/macros';
 import { formatMacroTarget, todayStr } from '@/src/utils/format';
-import { MACROS, type MacroInfo } from '@/src/types';
+import { MACROS } from '@/src/types';
 
 const TARGET_KEY = { protein: 'proteinTarget', carbs: 'carbTarget', fat: 'fatMin' } as const;
 
@@ -27,9 +28,18 @@ const MIN_KEY = { protein: 'proteinMin' } as const;
 
 type MacroTargetKey = keyof typeof TARGET_KEY;
 
-// filter() alone does not narrow m.key, so the predicate is explicit: TARGET_KEY is total over
-// the three non-calorie macros and indexing it with a MacroKey would not type-check.
-const isMacroTarget = (m: MacroInfo): m is MacroInfo & { key: MacroTargetKey } => m.key !== 'cal';
+// The row order the web card draws at app/(app)/today/_components/today-view.tsx:248-251:
+// Calories, Protein, Fat, Carbs. MACROS orders carbs before fat, so mapping it directly would swap
+// rows 3 and 4 between the surfaces. MACROS keeps its own order: EditEntrySheet maps all four.
+const MACRO_ROW_ORDER = ['protein', 'fat', 'carbs'] as const;
+
+// MACROS is a static list, so every key in MACRO_ROW_ORDER has an entry. Building the rows once
+// keeps the render free of a search and keeps m.key narrowed to a key TARGET_KEY accepts.
+const MACRO_ROWS = MACRO_ROW_ORDER.map((key) => {
+  const info = MACROS.find((m) => m.key === key);
+  if (!info) throw new Error(`MACROS has no ${key} entry`);
+  return { ...info, key };
+});
 
 const hasMin = (key: MacroTargetKey): key is keyof typeof MIN_KEY => key in MIN_KEY;
 
@@ -53,6 +63,93 @@ const clampPct = (value: number, target: number) =>
 // flags, without blanking the header on first paint.
 function headerDateLabel() {
   return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+// The one macro summary renderer. Both cards use it, so the mine card and the partner card cannot
+// drift in row order, minimum marker or state. The partner card passes the partner's own targets.
+// maintenance is not read here, and the partner targets no longer carry it, so the prop omits it.
+type SummaryTargets = Omit<Targets, 'maintenance'>;
+
+function MacroSummary({ totals, targets }: { totals: MacroTotals; targets: SummaryTargets }) {
+  return (
+    <>
+      <View style={styles.calRow}>
+        <Text style={styles.calNumber}>{totals.cal}</Text>
+        <Text style={styles.calLabel}> / {targets.calorieMax} kcal</Text>
+      </View>
+      <View style={styles.progressBarContainer}>
+        <View
+          style={[styles.progressBarFill, { width: `${clampPct(totals.cal, targets.calorieMax)}%` }]}
+        />
+      </View>
+      <View style={styles.macroRow}>
+        {MACRO_ROWS.map((m) => {
+          const value = totals[m.key];
+          const target = targets[TARGET_KEY[m.key]];
+          const min = hasMin(m.key) ? targets[MIN_KEY[m.key]] : 0;
+          const state = macroState(value, target, min);
+          const hasTarget = target > 0;
+          const minPct = hasTarget && min > 0 ? clampPct(min, target) : null;
+          return (
+            <View key={m.key} style={styles.macroItem} testID={`macro-${m.key}-${state}`}>
+              <Text style={styles.macroLabel}>{m.label}</Text>
+              <Text
+                style={[
+                  styles.macroValue,
+                  { color: state === 'below-min' ? Colors.dark.mutedForeground : m.color },
+                ]}
+              >
+                {value}g
+              </Text>
+              <Text style={styles.macroTarget}>{formatMacroTarget(target, min)}</Text>
+              <View
+                style={styles.macroBarWrap}
+                accessible
+                accessibilityRole={hasTarget ? 'progressbar' : 'image'}
+                accessibilityLabel={hasTarget ? m.label : `${m.label}: ${value} g, no target set`}
+                accessibilityValue={
+                  hasTarget
+                    ? {
+                        text: `${Math.round(value)} of ${Math.round(target)} g${
+                          min > 0 ? `, minimum ${Math.round(min)} g` : ''
+                        }`,
+                      }
+                    : undefined
+                }
+              >
+                <View style={styles.macroBar}>
+                  <View
+                    style={[
+                      styles.macroBarFill,
+                      {
+                        backgroundColor: m.color,
+                        width: `${clampPct(value, target)}%`,
+                        opacity: state === 'below-min' ? 0.6 : 1,
+                      },
+                    ]}
+                  />
+                </View>
+                {minPct !== null && (
+                  <View
+                    testID={`macro-min-marker-${m.key}`}
+                    accessible={false}
+                    pointerEvents="none"
+                    style={[
+                      styles.macroMinMarker,
+                      {
+                        left: `${minPct}%`,
+                        transform: [{ translateX: minPct >= 100 ? -2 : -1 }],
+                      },
+                    ]}
+                  />
+                )}
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </>
+  );
 }
 
 export default function TodayScreen() {
@@ -112,6 +209,7 @@ export default function TodayScreen() {
   const suggestedFoods = suggested ?? [];
   const partnerEntries = partnerDay?.entries ?? [];
   const partnerTotals = calcDayTotals(partnerEntries);
+  const partnerTargets = partnerDay?.targets ?? null;
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -298,104 +396,27 @@ export default function TodayScreen() {
             {view === 'partner' ? (
               <View style={styles.summaryCard} testID="partner-totals">
                 <Text style={styles.partnerName}>{partnerDay?.partnerName ?? 'Partner'}</Text>
-                <View style={styles.macroRow}>
-                  {([
-                    ['cal', partnerTotals.cal, ''],
-                    ['protein', partnerTotals.protein, 'g'],
-                    ['carbs', partnerTotals.carbs, 'g'],
-                    ['fat', partnerTotals.fat, 'g'],
-                  ] as const).map(([label, value, unit]) => (
-                    <View key={label} style={styles.macroItem}>
-                      <Text style={styles.macroValue}>{value}{unit}</Text>
-                      <Text style={styles.macroLabel}>{label}</Text>
-                    </View>
-                  ))}
-                </View>
+                {partnerTargets ? (
+                  <MacroSummary totals={partnerTotals} targets={partnerTargets} />
+                ) : (
+                  <View style={styles.macroRow}>
+                    {([
+                      ['cal', partnerTotals.cal, ''],
+                      ['protein', partnerTotals.protein, 'g'],
+                      ['carbs', partnerTotals.carbs, 'g'],
+                      ['fat', partnerTotals.fat, 'g'],
+                    ] as const).map(([label, value, unit]) => (
+                      <View key={label} style={styles.macroItem}>
+                        <Text style={styles.macroValue}>{value}{unit}</Text>
+                        <Text style={styles.macroLabel}>{label}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </View>
             ) : (
             <View style={styles.summaryCard}>
-              <View style={styles.calRow}>
-                <Text style={styles.calNumber}>{totals.cal}</Text>
-                <Text style={styles.calLabel}> / {targets.calorieMax} kcal</Text>
-              </View>
-              <View style={styles.progressBarContainer}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    { width: `${Math.min(100, targets.calorieMax > 0 ? (totals.cal / targets.calorieMax) * 100 : 0)}%` },
-                  ]}
-                />
-              </View>
-              <View style={styles.macroRow}>
-                {MACROS.filter(isMacroTarget).map((m) => {
-                  const value = totals[m.key];
-                  const target = targets[TARGET_KEY[m.key]];
-                  const min = hasMin(m.key) ? targets[MIN_KEY[m.key]] : 0;
-                  const state = macroState(value, target, min);
-                  const hasTarget = target > 0;
-                  const minPct = hasTarget && min > 0 ? clampPct(min, target) : null;
-                  return (
-                    <View key={m.key} style={styles.macroItem} testID={`macro-${m.key}-${state}`}>
-                      <Text style={styles.macroLabel}>{m.label}</Text>
-                      <Text
-                        style={[
-                          styles.macroValue,
-                          { color: state === 'below-min' ? Colors.dark.mutedForeground : m.color },
-                        ]}
-                      >
-                        {value}g
-                      </Text>
-                      <Text style={styles.macroTarget}>
-                        {formatMacroTarget(target, min)}
-                      </Text>
-                      <View
-                        style={styles.macroBarWrap}
-                        accessible
-                        accessibilityRole={hasTarget ? 'progressbar' : 'image'}
-                        accessibilityLabel={
-                          hasTarget ? m.label : `${m.label}: ${value} g, no target set`
-                        }
-                        accessibilityValue={
-                          hasTarget
-                            ? {
-                                text: `${Math.round(value)} of ${Math.round(target)} g${
-                                  min > 0 ? `, minimum ${Math.round(min)} g` : ''
-                                }`,
-                              }
-                            : undefined
-                        }
-                      >
-                        <View style={styles.macroBar}>
-                          <View
-                            style={[
-                              styles.macroBarFill,
-                              {
-                                backgroundColor: m.color,
-                                width: `${clampPct(value, target)}%`,
-                                opacity: state === 'below-min' ? 0.6 : 1,
-                              },
-                            ]}
-                          />
-                        </View>
-                        {minPct !== null && (
-                          <View
-                            testID={`macro-min-marker-${m.key}`}
-                            accessible={false}
-                            pointerEvents="none"
-                            style={[
-                              styles.macroMinMarker,
-                              {
-                                left: `${minPct}%`,
-                                transform: [{ translateX: minPct >= 100 ? -2 : -1 }],
-                              },
-                            ]}
-                          />
-                        )}
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
+              <MacroSummary totals={totals} targets={targets} />
             </View>
             )}
           </>

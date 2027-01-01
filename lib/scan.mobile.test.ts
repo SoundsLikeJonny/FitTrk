@@ -20,6 +20,7 @@ const read = (relative: string) => readFileSync(path.resolve(process.cwd(), rela
 
 const scanScreen = read('mobile/app/scan.tsx')
 const scanUtil = read('mobile/src/utils/scan.ts')
+const webReviewForm = read('app/scan/_components/scan-review-form.tsx')
 const webScanView = read('app/scan/_components/scan-view.tsx')
 const foodsScreen = read('mobile/app/tabs/foods.tsx')
 const appJson = JSON.parse(read('mobile/app.json')) as {
@@ -378,8 +379,21 @@ describe('mobile scan util source', () => {
 
   it('keeps the validation messages the web screen uses', () => {
     for (const message of ['Enter a name', 'Enter a number', 'Must be zero or more']) {
-      expect(webScanView).toContain(message)
+      expect(webReviewForm).toContain(message)
       expect(scanUtil).toContain(message)
+    }
+  })
+})
+
+describe('web scan view source', () => {
+  it('renders the extracted review form instead of its own copy of the markup', () => {
+    expect(webScanView).toContain("from './scan-review-form'")
+    expect(webScanView).toContain('<ScanReviewForm')
+  })
+
+  it('keeps no second copy of the validation messages', () => {
+    for (const message of ['Enter a name', 'Enter a number', 'Must be zero or more']) {
+      expect(webScanView).not.toContain(message)
     }
   })
 })
