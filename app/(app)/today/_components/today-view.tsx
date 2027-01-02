@@ -280,7 +280,7 @@ export function TodayView() {
           <p className="text-xs font-medium text-muted-foreground mb-2">{partnerDay?.partnerName ?? 'Partner'}</p>
           {partnerTargets ? (
             <div className="space-y-3">
-              <MacroBar kind="cal" value={partnerTotals.cal} target={partnerTargets.calorieMax} ideal={partnerTargets.calorieMax - partnerTargets.cutDeficit} label="Calories" color="bg-primary" />
+              <MacroBar kind="cal" value={partnerTotals.cal} target={partnerTargets.calorieMax} cutDeficit={partnerTargets.cutDeficit} ideal={partnerTargets.calorieMax - partnerTargets.cutDeficit} label="Calories" color="bg-primary" />
               <MacroBar kind="protein" value={partnerTotals.proteinG} target={partnerTargets.proteinTarget} label="Protein" unit="g" min={partnerTargets.proteinMin} color="bg-macro-protein" />
               <MacroBar kind="fat" value={partnerTotals.fatG} target={partnerTargets.fatMin} label="Fat (g) min" color="bg-macro-fat" />
               <MacroBar kind="carbs" value={partnerTotals.carbG} target={partnerTargets.carbTarget} label="Carbs (g)" color="bg-macro-carb" />
@@ -296,7 +296,7 @@ export function TodayView() {
         </div>
       ) : targets && (
         <div className="bg-card rounded-2xl p-4 space-y-3 mb-4" style={{ boxShadow: 'var(--shadow-md)' }}>
-          <MacroBar kind="cal" value={totals.cal} target={targets.calorieMax} ideal={targets.calorieMax - targets.cutDeficit} label="Calories" color="bg-primary" />
+          <MacroBar kind="cal" value={totals.cal} target={targets.calorieMax} cutDeficit={targets.cutDeficit} ideal={targets.calorieMax - targets.cutDeficit} label="Calories" color="bg-primary" />
           <MacroBar kind="protein" value={totals.proteinG} target={targets.proteinTarget} label="Protein" unit="g" min={targets.proteinMin} color="bg-macro-protein" />
           <MacroBar kind="fat" value={totals.fatG} target={targets.fatMin} label="Fat (g) min" color="bg-macro-fat" />
           <MacroBar kind="carbs" value={totals.carbG} target={targets.carbTarget} label="Carbs (g)" color="bg-macro-carb" />
