@@ -273,15 +273,14 @@ describe('PUT /api/sessions/[id]/partner/sets — resolution guards', () => {
     expect(updateManySetLog).not.toHaveBeenCalled()
   })
 
-  it('returns 404 when the partner set carries no coopSetId', async () => {
+  it('returns 200 when the partner set carries no coopSetId', async () => {
     signedIn()
     findFirstSetLog.mockResolvedValue({ id: 'ps1', coopSetId: null } as never)
 
     const res = await PUT(putRequest({ setId: 'ps1', weight: 120 }), params)
 
-    expect(res.status).toBe(404)
-    await expect(res.json()).resolves.toEqual({ error: 'Not found' })
-    expect(updateSetLog).not.toHaveBeenCalled()
+    expect(res.status).toBe(200)
+    expect(updateSetLog).toHaveBeenCalledTimes(1)
     expect(updateManySetLog).not.toHaveBeenCalled()
   })
 })
@@ -316,7 +315,7 @@ describe('PUT /api/sessions/[id]/partner/sets — scoped reads', () => {
 
     expect(findFirstSetLog).toHaveBeenCalledWith({
       where: { id: 'ps1', sessionId: 's2', session: { userId: PARTNER } },
-      select: { id: true, coopSetId: true },
+      select: { id: true },
     })
   })
 })
@@ -333,7 +332,7 @@ describe('PUT /api/sessions/[id]/partner/sets — the write', () => {
     expect(body).toHaveProperty('exercise')
   })
 
-  it('updates the partner set inside the transaction', async () => {
+  it('updates the partner set with one write and no transaction', async () => {
     signedIn()
 
     await PUT(putRequest({ setId: 'ps1', weight: 120 }), params)
@@ -343,29 +342,26 @@ describe('PUT /api/sessions/[id]/partner/sets — the write', () => {
       data: { weight: 120, reps: undefined },
       include: { exercise: true },
     })
+    expect($transaction).not.toHaveBeenCalled()
   })
 
-  it('mirrors the write onto the caller twin set', async () => {
+  it('leaves the caller twin set untouched', async () => {
     signedIn()
 
     await PUT(putRequest({ setId: 'ps1', weight: 120 }), params)
 
-    expect(updateManySetLog).toHaveBeenCalledWith({
-      where: { id: 'cs1', sessionId: 's1', session: { userId: CALLER } },
-      data: { weight: 120, reps: undefined },
-    })
+    expect(updateSetLog).toHaveBeenCalledTimes(1)
+    expect(updateManySetLog).not.toHaveBeenCalled()
   })
 
-  it('runs both writes in one transaction with a 15s timeout', async () => {
+  it('opens no transaction for the single partner write', async () => {
     signedIn()
 
     await PUT(putRequest({ setId: 'ps1', weight: 120 }), params)
 
-    expect($transaction).toHaveBeenCalledTimes(1)
-    const [writes, options] = $transaction.mock.calls[0]
-    expect(Array.isArray(writes)).toBe(true)
-    expect(writes).toHaveLength(2)
-    expect(options).toEqual({ timeout: 15000 })
+    expect($transaction).not.toHaveBeenCalled()
+    expect(updateSetLog).toHaveBeenCalledTimes(1)
+    expect(updateManySetLog).not.toHaveBeenCalled()
   })
 
   it('writes only reps when the body carries no weight', async () => {
@@ -378,10 +374,7 @@ describe('PUT /api/sessions/[id]/partner/sets — the write', () => {
       data: { weight: undefined, reps: 7 },
       include: { exercise: true },
     })
-    expect(updateManySetLog).toHaveBeenCalledWith({
-      where: { id: 'cs1', sessionId: 's1', session: { userId: CALLER } },
-      data: { weight: undefined, reps: 7 },
-    })
+    expect(updateManySetLog).not.toHaveBeenCalled()
   })
 
   it('ignores a body rpe and a body partnerId', async () => {

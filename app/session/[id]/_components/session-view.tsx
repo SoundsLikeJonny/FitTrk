@@ -201,8 +201,7 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     fetchSession()
   }
 
-  // The partner's set lives on the partner's session, so the write goes to the partner route and
-  // the route mirrors it onto the caller's twin set.
+  // The partner's set lives on the partner's session, so the write goes to the partner route.
   const updatePartnerSet = async (setLog: any, field: string, value: number) => {
     await fetch(`/api/sessions/${sessionId}/partner/sets`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },

@@ -2798,7 +2798,7 @@
     "/api/sessions/{id}/partner/sets": {
       "put": {
         "operationId": "updatePartnerSessionSet",
-        "summary": "Update the accepted partner's set weight and reps and mirror them to the caller twin",
+        "summary": "Update the accepted partner's set weight and reps",
         "responses": {
           "200": {
             "description": "OK",

@@ -566,3 +566,91 @@ test('E12: a partner set tapped on the twin screen completes the other account s
   await ctxA.close()
   await ctxB.close()
 })
+
+test('E13: an edit to one partner set leaves the twin value and reaches the partner panel', async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(E9_TEST_TIMEOUT_MS)
+  const a = makeAccount('a')
+  const b = makeAccount('b')
+  const ctxA = await browser.newContext()
+  const ctxB = await browser.newContext()
+
+  await signUp(request, a)
+  await signUp(request, b)
+  await signIn(ctxA, a)
+  await signIn(ctxB, b)
+
+  await linkPartners(ctxA, ctxB, b.email)
+
+  // The account email carries the per-run stamp, so the name is unique per run.
+  const exerciseName = `Coop Press ${b.email}`
+  const exerciseRes = await ctxA.request.post('/api/exercises', {
+    data: { name: exerciseName, bodyPart: 'Chest', category: 'Compound' },
+  })
+  expect(exerciseRes.status(), await exerciseRes.text()).toBe(200)
+  const exercise = await exerciseRes.json()
+
+  const sessionA = await startSession(ctxA, 'Coop Workout')
+  const twin = await joinSession(ctxB, sessionA.id)
+
+  const setRes = await ctxA.request.post(`/api/sessions/${sessionA.id}/sets`, {
+    data: { exerciseId: exercise.id, setNumber: 1, weight: 135, reps: 5 },
+  })
+  expect(setRes.status(), await setRes.text()).toBe(200)
+  const setA = await setRes.json()
+
+  // A edits A's own set. The write names only A's row, so B's twin row keeps the seeded value.
+  const editA = await ctxA.request.put(`/api/sessions/${sessionA.id}/sets`, {
+    data: { setId: setA.id, weight: 155 },
+  })
+  expect(editA.status(), await editA.text()).toBe(200)
+
+  const rowA = await (await ctxA.request.get(`/api/sessions/${sessionA.id}`)).json()
+  expect(rowA.setLogs[0].weight, 'A reads the edited value').toBe(155)
+
+  const twinRow = await (await ctxB.request.get(`/api/sessions/${twin.id}`)).json()
+  expect(twinRow.setLogs[0].weight, 'B keeps the seeded twin value').toBe(135)
+
+  // B's partner panel is fed by B's own GET on the 3s poll, so the new value arrives without a
+  // reload and without a read of A's row (rule 2).
+  const pageB = await ctxB.newPage()
+  await pageB.goto(`/session/${twin.id}`)
+  const panelB = pageB.getByTestId('partner-panel')
+  await expect(panelB).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
+  await expect(panelB.locator('input[type="number"]').first()).toHaveValue('155', {
+    timeout: COLD_ROUTE_TIMEOUT_MS,
+  })
+
+  // B edits B's own twin set. The write names only B's row, so A's row keeps the value A wrote.
+  const editB = await ctxB.request.put(`/api/sessions/${twin.id}/sets`, {
+    data: { setId: twinRow.setLogs[0].id, weight: 95 },
+  })
+  expect(editB.status(), await editB.text()).toBe(200)
+
+  await expect
+    .poll(
+      async () => {
+        const res = await ctxB.request.get(`/api/sessions/${twin.id}`)
+        const body = await res.json()
+        return body.setLogs[0]?.weight
+      },
+      { timeout: COLD_ROUTE_TIMEOUT_MS }
+    )
+    .toBe(95)
+
+  const rowAAfter = await (await ctxA.request.get(`/api/sessions/${sessionA.id}`)).json()
+  expect(rowAAfter.setLogs[0].weight, 'A keeps the value A wrote').toBe(155)
+
+  const pageA = await ctxA.newPage()
+  await pageA.goto(`/session/${sessionA.id}`)
+  const panelA = pageA.getByTestId('partner-panel')
+  await expect(panelA).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
+  await expect(panelA.locator('input[type="number"]').first()).toHaveValue('95', {
+    timeout: COLD_ROUTE_TIMEOUT_MS,
+  })
+
+  await ctxA.close()
+  await ctxB.close()
+})

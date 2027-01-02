@@ -149,8 +149,9 @@ PostgreSQL
 
 Co-op is the one place two users meet. A partnership is invited, accepted and permissioned through
 `/api/partner/*`. A co-op meal writes two `FoodEntry` rows in one transaction, linked by
-`coopGroupId`. A co-op workout writes two `WorkoutSession` rows linked by `coopSessionId`, and every
-set write mirrors to the twin through `coopSetId`. Finishing one side finishes the twin.
+`coopGroupId`. A co-op workout writes two `WorkoutSession` rows linked by `coopSessionId`. A paired
+set seeds the twin with the source session's values at create, then each side's values are edited
+independently; structural pairing stays through `coopSetId`. Finishing one side finishes the twin.
 
 ### Repository map
 

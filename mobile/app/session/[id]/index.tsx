@@ -189,8 +189,7 @@ export default function ActiveSessionScreen() {
     }
   };
 
-  // The partner's set lives on the partner's session, so the write goes to the partner route and
-  // the route mirrors it onto the caller's twin set.
+  // The partner's set lives on the partner's session, so the write goes to the partner route.
   const handlePartnerSetUpdate = async (setId: string, weight: number, reps: number) => {
     try {
       await updatePartnerSetMutation.mutateAsync({ id, data: { setId, weight, reps } });
