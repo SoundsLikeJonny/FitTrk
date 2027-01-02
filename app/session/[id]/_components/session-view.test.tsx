@@ -18,6 +18,11 @@ const sessionViewSource = readFileSync(
 
 const coopSpecSource = readFileSync(path.resolve(process.cwd(), 'e2e/coop.spec.ts'), 'utf8')
 
+const mobileSessionSource = readFileSync(
+  path.resolve(process.cwd(), 'mobile/app/session/[id]/index.tsx'),
+  'utf8',
+)
+
 const fetchMock = vi.fn()
 
 // jsdom does not implement scrollIntoView (spec section 7), so the suite installs its own and
@@ -137,6 +142,10 @@ function dispatcher() {
       }
       return jsonResponse(serverSession.setLogs.find((s) => s.id === body.setId))
     }
+    if (url === '/api/sessions/s1/partner/sets' && init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body))
+      return jsonResponse({ id: body.setId })
+    }
     if (url === '/api/exercises') return jsonResponse([])
     return jsonResponse({})
   }
@@ -168,6 +177,16 @@ const setPuts = () =>
 
 const setPutBody = (index: number) =>
   JSON.parse(String((setPuts()[index]?.[1] as RequestInit).body))
+
+const partnerSetPuts = () =>
+  fetchMock.mock.calls.filter(
+    (call) =>
+      String(call[0]) === '/api/sessions/s1/partner/sets' &&
+      (call[1] as RequestInit | undefined)?.method === 'PUT',
+  )
+
+const partnerPutBody = (index: number) =>
+  JSON.parse(String((partnerSetPuts()[index]?.[1] as RequestInit).body))
 
 const callInit = (index: number) => fetchMock.mock.calls[index]?.[1] as RequestInit | undefined
 
@@ -310,8 +329,9 @@ describe('SessionView — partner panel', () => {
 
     const panel = screen.getByTestId('partner-panel')
     expect(panel.textContent).toContain('Partner Session')
-    expect(panel.textContent).toContain('155')
-    expect(panel.textContent).toContain('6')
+    const inputs = within(panel).getAllByRole('spinbutton') as HTMLInputElement[]
+    expect(inputs[0].value).toBe('155')
+    expect(inputs[1].value).toBe('6')
 
     // The Check icon renders for every set, so the marker around it is what separates a completed
     // set from an incomplete one.
@@ -332,13 +352,13 @@ describe('SessionView — partner panel', () => {
     expect(screen.queryByText('Partner Session')).toBeNull()
   })
 
-  it('renders one button per partner set and no input', async () => {
+  it('renders one toggle button and two inputs per partner set', async () => {
     serverSession = makeSession({ partner: makePartner() })
     render(<SessionView sessionId="s1" />)
     await flush()
 
     const panel = screen.getByTestId('partner-panel')
-    expect(panel.querySelectorAll('input')).toHaveLength(0)
+    expect(panel.querySelectorAll('input')).toHaveLength(2 * makePartner().setLogs.length)
     expect(panel.querySelectorAll('button')).toHaveLength(
       serverSession.partner.setLogs.length
     )
@@ -530,6 +550,138 @@ describe('SessionView — partner set toggle', () => {
     expect(partnerPanel().textContent).toContain('Partner Session')
     expect(partnerPanel().textContent).toContain('01:00')
     expect(partnerPanel().textContent).toContain('1/1 sets')
+  })
+})
+
+describe('SessionView — partner set weight and reps', () => {
+  const twoPartnerSets = () =>
+    makePartner({
+      setLogs: [
+        makePartner().setLogs[0],
+        {
+          id: 'pl2',
+          exerciseId: 'x1',
+          order: 0,
+          setNumber: 2,
+          weight: 155,
+          reps: 5,
+          completed: false,
+          rpe: null,
+          coopSetId: null,
+          createdByUserId: 'u2',
+          exercise: { id: 'x1', name: 'Bench Press', restSeconds: 90 },
+        },
+      ],
+    })
+
+  it('renders a weight input and a reps input for each partner set', async () => {
+    serverSession = makeSession({ partner: twoPartnerSets() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    const panel = screen.getByTestId('partner-panel')
+    const inputs = within(panel).getAllByRole('spinbutton') as HTMLInputElement[]
+    expect(inputs).toHaveLength(4)
+    expect(inputs.map((input) => input.value)).toEqual(['155', '6', '155', '5'])
+  })
+
+  it('sends one PUT to the partner sets route on a weight change', async () => {
+    serverSession = makeSession({ partner: makePartner() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    const panel = screen.getByTestId('partner-panel')
+    fireEvent.change(within(panel).getAllByRole('spinbutton')[0], { target: { value: '160' } })
+    await flush()
+
+    expect(partnerSetPuts()).toHaveLength(1)
+    expect(partnerPutBody(0)).toEqual({ setId: 'pl1', weight: 160 })
+  })
+
+  it('sends one PUT to the partner sets route on a reps change', async () => {
+    serverSession = makeSession({ partner: makePartner() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    const panel = screen.getByTestId('partner-panel')
+    fireEvent.change(within(panel).getAllByRole('spinbutton')[1], { target: { value: '7' } })
+    await flush()
+
+    expect(partnerSetPuts()).toHaveLength(1)
+    expect(partnerPutBody(0)).toEqual({ setId: 'pl1', reps: 7 })
+  })
+
+  it('re-reads the session after the partner write', async () => {
+    serverSession = makeSession({ partner: makePartner() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+    expect(sessionGets()).toHaveLength(1)
+
+    const panel = screen.getByTestId('partner-panel')
+    fireEvent.change(within(panel).getAllByRole('spinbutton')[0], { target: { value: '160' } })
+    await flush()
+
+    expect(partnerSetPuts()).toHaveLength(1)
+    expect(sessionGets()).toHaveLength(2)
+  })
+
+  it('keeps the partner check on the toggle route and writes no weight or reps', async () => {
+    serverSession = makeSession({ partner: makePartner() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    const panel = screen.getByTestId('partner-panel')
+    const check = panel.querySelector('.lucide-check')?.parentElement
+    if (!(check instanceof HTMLElement)) throw new Error('no partner check element')
+
+    // T51 makes the check a toggle button, so the click writes the completed flag only.
+    expect(check.tagName).toBe('BUTTON')
+    fireEvent.click(check)
+    await flush()
+
+    expect(partnerSetPuts()).toHaveLength(0)
+    expect(setPuts()).toHaveLength(1)
+    expect(setPutBody(0)).toEqual({ partnerSetId: 'pl1', completed: false })
+    expect(sessionPuts()).toHaveLength(0)
+  })
+
+  it('keeps the caller set rows on the caller route', async () => {
+    serverSession = makeSession({ partner: makePartner() })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    const callerWeight = screen.getAllByDisplayValue('135')[0]
+    fireEvent.change(callerWeight, { target: { value: '140' } })
+    await flush()
+
+    expect(setPuts()).toHaveLength(1)
+    expect(setPutBody(0)).toEqual({ setId: 'l1', weight: 140 })
+    expect(partnerSetPuts()).toHaveLength(0)
+  })
+
+  it('carries the mobile hook, the partner inputs and the partner toggle in the mobile source', () => {
+    const panel = mobileSessionSource.match(/testID="partner-panel"([\s\S]*?)\{exerciseGroups\.map/)
+
+    expect(mobileSessionSource).toContain('useUpdatePartnerSessionSet')
+    expect(panel?.[1]).toContain('RNTextInput')
+    expect(panel?.[1]).toContain('handleTogglePartnerSet')
+  })
+
+  it('sends an integer reps value from the mobile partner row', () => {
+    const panel = mobileSessionSource.match(/testID="partner-panel"([\s\S]*?)\{exerciseGroups\.map/)
+
+    // SetLog.reps is Int, so a float from the field makes Prisma throw and the twin mirror is lost.
+    expect(panel?.[1]).toContain('parseInt(partnerDraftFor(s).reps, 10) || 0')
+    expect(panel?.[1]).not.toContain('parseFloat(partnerDraftFor(s).reps)')
+  })
+
+  it('drops the mobile partner draft after the refetch resolves', () => {
+    const handler = mobileSessionSource.match(/const handlePartnerSetUpdate = [\s\S]*?\n  \};/)
+
+    // The draft outranks the server row, so a polled value from the partner stays hidden until the
+    // draft entry is gone.
+    expect(handler?.[0]).toMatch(/await refetch\(\)/)
+    expect(handler?.[0]).toMatch(/setPartnerDraft\([\s\S]*delete next\[setId\]/)
   })
 })
 

@@ -199,6 +199,16 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     fetchSession()
   }
 
+  // The partner's set lives on the partner's session, so the write goes to the partner route and
+  // the route mirrors it onto the caller's twin set.
+  const updatePartnerSet = async (setLog: any, field: string, value: number) => {
+    await fetch(`/api/sessions/${sessionId}/partner/sets`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ setId: setLog.id, [field]: value }),
+    })
+    fetchSession()
+  }
+
   const addSet = async (exerciseId: string) => {
     const exSets = (session?.setLogs ?? []).filter((s: any) => s?.exerciseId === exerciseId)
     const lastSet = exSets[exSets.length - 1]
@@ -410,24 +420,26 @@ export function SessionView({ sessionId }: { sessionId: string }) {
               <p className="text-xs font-medium text-muted-foreground mb-1">{group.name}</p>
               <div className="space-y-2">
                 {(group.sets ?? []).map((set: any) => (
-                  <button
-                    key={set.id}
-                    type="button"
-                    onClick={() => togglePartnerSet(set)}
-                    aria-pressed={Boolean(set?.completed)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-lg p-1 text-left transition-colors',
-                      set?.completed ? 'bg-primary/10' : 'bg-muted hover:bg-accent'
-                    )}
-                  >
+                  <div key={set.id} className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground w-6"><SafeNumber value={set?.setNumber ?? 0} /></span>
-                    <span className="text-sm"><SafeNumber value={set?.weight ?? 0} /></span>
+                    <input type="number" value={set?.weight ?? 0} onChange={e => updatePartnerSet(set, 'weight', parseFloat(e.target.value) || 0)}
+                      className="w-20 rounded-lg border border-input bg-background px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-1 focus:ring-ring" />
                     <span className="text-xs text-muted-foreground">lb ×</span>
-                    <span className="text-sm"><SafeNumber value={set?.reps ?? 0} /></span>
-                    <span className={cn('p-2 rounded-lg', set?.completed ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+                    <input type="number" value={set?.reps ?? 0} onChange={e => updatePartnerSet(set, 'reps', parseInt(e.target.value) || 0)}
+                      className="w-16 rounded-lg border border-input bg-background px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-1 focus:ring-ring" />
+                    <button
+                      type="button"
+                      onClick={() => togglePartnerSet(set)}
+                      aria-pressed={Boolean(set?.completed)}
+                      aria-label={`Mark set ${set?.setNumber ?? 0} complete`}
+                      className={cn(
+                        'p-2 rounded-lg transition-colors',
+                        set?.completed ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'
+                      )}
+                    >
                       <Check className="w-4 h-4" />
-                    </span>
-                  </button>
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>

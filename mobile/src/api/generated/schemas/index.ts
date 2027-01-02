@@ -69,6 +69,7 @@ export * from './updateFoodBody';
 export * from './updateFoodEntryBody';
 export * from './updatePartnerPermissions200';
 export * from './updatePartnerPermissionsBody';
+export * from './updatePartnerSessionSetBody';
 export * from './updateSessionBody';
 export * from './updateSessionBodySetsItem';
 export * from './updateSessionSetBody';
