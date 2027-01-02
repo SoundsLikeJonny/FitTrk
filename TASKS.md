@@ -1561,7 +1561,7 @@ turn. Do not close the issue.
 | --- | --- | --- | --- | --- |
 | T53 | Per-person weight and reps on a live co-op session, both surfaces: a new `PUT /api/sessions/[id]/partner/sets` route at app/api/sessions/[id]/partner/sets/route.ts writes the accepted partner's SetLog weight and reps and mirrors them to the caller's twin set, the partner panel in app/session/[id]/_components/session-view.tsx and mobile/app/session/[id]/index.tsx gains weight and reps inputs, and openapi.json and the regenerated mobile client follow — both surfaces, one task, per rule 17 | - | done | `.agents/specs/T53.md` |
 | T54 | Shared co-op workout preset on both surfaces: additive `CoopWorkoutPreset` and `CoopPresetEntry` models plus a nullable `WorkoutSession.coopPresetId`, `POST /api/coop-presets` saves a finished co-op session as a preset with one entry per exercise per side, `GET /api/coop-presets` lists the pair's presets, `DELETE /api/coop-presets/[id]` removes one, `POST /api/sessions` with `coopPresetId` starts both sessions twinned and seeds each side from its own entries, the web session and workouts views and the mobile session and workouts screens gain the save and start controls, and openapi.json and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T53 | done | `.agents/specs/T54.md` |
-| T55 | Progress bar value text color follows the bar fill tone, both surfaces: `MacroBar` at `app/(app)/today/_components/macro-bar.tsx` and `MacroSummary` at `mobile/app/tabs/index.tsx` color the value text from the same `barTone` result as the fill (`text-success` / `text-warning` / `text-destructive` on web, `Colors.success` / `Colors.warning` / `Colors.destructive` on mobile), and keep the current fallback when `barTone` returns null; the mobile calorie number follows `calTone` for parity with the web calorie value text; tests in `app/(app)/today/_components/macro-bar.test.tsx` and `lib/nutrition.mobile-screens.test.ts` pin the text color per tone — both surfaces, one task, per rule 17. No schema change, no `openapi.json` change, no orval regeneration. | - | todo | [T55](.agents/specs/T55.md) |
+| T55 | Progress bar value text color follows the bar fill tone, both surfaces: `MacroBar` at `app/(app)/today/_components/macro-bar.tsx` and `MacroSummary` at `mobile/app/tabs/index.tsx` color the value text from the same `barTone` result as the fill (`text-success` / `text-warning` / `text-destructive` on web, `Colors.success` / `Colors.warning` / `Colors.destructive` on mobile), and keep the current fallback when `barTone` returns null; the mobile calorie number follows `calTone` for parity with the web calorie value text; tests in `app/(app)/today/_components/macro-bar.test.tsx` and `lib/nutrition.mobile-screens.test.ts` pin the text color per tone — both surfaces, one task, per rule 17. No schema change, no `openapi.json` change, no orval regeneration. | - | done | [T55](.agents/specs/T55.md) |
 
 ### Order
 
@@ -1652,10 +1652,10 @@ turn. Do not close the issue.
 
 | Gate | Command | Result |
 | --- | --- | --- |
-| G1 | `npx vitest run` | pending |
-| G2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | pending |
-| G3 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | pending |
-| G4 | `cd mobile && npx tsc --noEmit` | pending |
-| R1 | rendered web check | pending |
-| M1 | manual mobile check | pending |
-| PR | one PR to `main` | pending |
+| G1 | `npx vitest run` | 71 files / 1865 tests passed |
+| G2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the 2 pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors (after a local `npx prisma generate` cleared the stale client) |
+| G3 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | exit 0 |
+| G4 | `cd mobile && npx tsc --noEmit` | exit 0 |
+| R1 | rendered web check | not opened: no browser opened the Today page; checks are unit/jsdom/source-text only |
+| M1 | manual mobile check | not run: no device or emulator was opened |
+| PR | one PR to `main` | open; the owner merges |
