@@ -84,7 +84,9 @@ function MacroSummary({ totals, targets }: { totals: MacroTotals; targets: Summa
   return (
     <>
       <View style={styles.calRow}>
-        <Text style={styles.calNumber}>{totals.cal}</Text>
+        <Text style={[styles.calNumber, { color: calTone ? TONE_COLOR[calTone] : Colors.primary }]}>
+          {totals.cal}
+        </Text>
         <Text style={styles.calLabel}> / {targets.calorieMax} kcal</Text>
       </View>
       <View style={styles.calBarWrap}>
@@ -126,7 +128,7 @@ function MacroSummary({ totals, targets }: { totals: MacroTotals; targets: Summa
               <Text
                 style={[
                   styles.macroValue,
-                  { color: state === 'below-min' ? Colors.dark.mutedForeground : m.color },
+                  { color: tone ? TONE_COLOR[tone] : (state === 'below-min' ? Colors.dark.mutedForeground : m.color) },
                 ]}
               >
                 {value}g
@@ -585,7 +587,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.8 },
   calRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: Spacing.sm },
-  calNumber: { fontSize: 36, fontFamily: Fonts.monoBold, color: Colors.primary },
+  calNumber: { fontSize: 36, fontFamily: Fonts.monoBold },
   calLabel: { fontSize: 16, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground },
   calBarWrap: { width: '100%' },
   progressBarContainer: {

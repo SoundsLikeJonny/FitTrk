@@ -1561,6 +1561,7 @@ turn. Do not close the issue.
 | --- | --- | --- | --- | --- |
 | T53 | Per-person weight and reps on a live co-op session, both surfaces: a new `PUT /api/sessions/[id]/partner/sets` route at app/api/sessions/[id]/partner/sets/route.ts writes the accepted partner's SetLog weight and reps and mirrors them to the caller's twin set, the partner panel in app/session/[id]/_components/session-view.tsx and mobile/app/session/[id]/index.tsx gains weight and reps inputs, and openapi.json and the regenerated mobile client follow — both surfaces, one task, per rule 17 | - | done | `.agents/specs/T53.md` |
 | T54 | Shared co-op workout preset on both surfaces: additive `CoopWorkoutPreset` and `CoopPresetEntry` models plus a nullable `WorkoutSession.coopPresetId`, `POST /api/coop-presets` saves a finished co-op session as a preset with one entry per exercise per side, `GET /api/coop-presets` lists the pair's presets, `DELETE /api/coop-presets/[id]` removes one, `POST /api/sessions` with `coopPresetId` starts both sessions twinned and seeds each side from its own entries, the web session and workouts views and the mobile session and workouts screens gain the save and start controls, and openapi.json and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T53 | done | `.agents/specs/T54.md` |
+| T55 | Progress bar value text color follows the bar fill tone, both surfaces: `MacroBar` at `app/(app)/today/_components/macro-bar.tsx` and `MacroSummary` at `mobile/app/tabs/index.tsx` color the value text from the same `barTone` result as the fill (`text-success` / `text-warning` / `text-destructive` on web, `Colors.success` / `Colors.warning` / `Colors.destructive` on mobile), and keep the current fallback when `barTone` returns null; the mobile calorie number follows `calTone` for parity with the web calorie value text; tests in `app/(app)/today/_components/macro-bar.test.tsx` and `lib/nutrition.mobile-screens.test.ts` pin the text color per tone — both surfaces, one task, per rule 17. No schema change, no `openapi.json` change, no orval regeneration. | - | done | [T55](.agents/specs/T55.md) |
 
 ### Order
 
@@ -1605,3 +1606,56 @@ Branch `feat/t54-coop-shared-preset`.
 | AC22-23 | manual browser and device check | not run |
 
 Review wave: `review` 1 blocking fixed (mobile Workouts tab now refetches presets on focus and pull-to-refresh) plus a whitespace-only preset name now returns 400; `rule-auditor` 0 AGENTS.md violations; `security-reviewer` 0 Critical/High/Medium and 4 Low (partner open-session race, delete after revoke, unbounded name, twin back-link hardening).
+
+## Run 20270101-184034-t53-progress-bar-text-colors
+
+Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/89.
+
+### Order
+
+- **One wave, one task.** `T55` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T55.md`. Then `tdd` implements the
+  change on both surfaces. Then `testing` and `review` run in the same wave. A blocking finding
+  starts a new `tdd` pass. The cap is 5 iterations.
+- **Branch** `feat/t53-progress-bar-text-colors`. The task opens one PR to `main`. The owner
+  merges. Do not push to `main`.
+
+### Build steps carried by this row
+
+- **No schema change.** `T55` does not touch `prisma/schema.prisma`. It does not run
+  `prisma generate` and does not run `prisma db push`.
+- **No contract change.** `T55` does not change `openapi.json`. It does not run orval.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **The four gates.** Run these commands on the branch:
+  1. `npx vitest run`
+  2. `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`
+  3. `npx eslint -c eslint.ssr.config.mjs <touched files>`
+  4. `cd mobile && npx tsc --noEmit`
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is
+  not modified.
+- **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
+- **One task per branch and PR.** `T55` opens one PR and stops. It does not push to `main`.
+
+### Issue #89 comment checkpoints
+
+Post a comment on issue #89 at each checkpoint. Write the body to a file and post it with
+`gh issue comment 89 --body-file <path>`. Fill every number from a tool result observed in that
+turn. Do not close the issue.
+
+1. Task row opened.
+2. Implementation done.
+3. Gates run.
+4. PR open.
+
+### Evidence
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| G1 | `npx vitest run` | 71 files / 1865 tests passed |
+| G2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the 2 pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` errors (after a local `npx prisma generate` cleared the stale client) |
+| G3 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | exit 0 |
+| G4 | `cd mobile && npx tsc --noEmit` | exit 0 |
+| R1 | rendered web check | not opened: no browser opened the Today page; checks are unit/jsdom/source-text only |
+| M1 | manual mobile check | not run: no device or emulator was opened |
+| PR | one PR to `main` | open; the owner merges |
