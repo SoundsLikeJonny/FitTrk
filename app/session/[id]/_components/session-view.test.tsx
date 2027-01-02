@@ -105,6 +105,11 @@ function makePartner(overrides: Record<string, unknown> = {}) {
 
 let serverSession: ReturnType<typeof makeSession>
 
+// The preset save answers 201 unless a case asks for a failure, and every request body is kept so
+// a case can assert the exact payload.
+let presetStatus = 201
+const presetPosts: unknown[] = []
+
 function jsonResponse(body: unknown, ok = true, status = 200) {
   return { ok, status, json: async () => body }
 }
@@ -112,6 +117,12 @@ function jsonResponse(body: unknown, ok = true, status = 200) {
 function dispatcher() {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    if (url === '/api/coop-presets' && init?.method === 'POST') {
+      presetPosts.push(JSON.parse(String(init.body)))
+      return presetStatus === 201
+        ? jsonResponse({ id: 'cp1' }, true, 201)
+        : jsonResponse({ error: 'boom' }, false, presetStatus)
+    }
     if (url === '/api/sessions/s1' && (!init?.method || init.method === 'GET')) {
       return jsonResponse(serverSession)
     }
@@ -218,6 +229,8 @@ beforeEach(() => {
   back.mockReset()
   vi.mocked(toast.error).mockReset()
   vi.mocked(toast.success).mockReset()
+  presetStatus = 201
+  presetPosts.length = 0
   serverSession = makeSession()
   fetchMock.mockImplementation(dispatcher())
   vi.stubGlobal('fetch', fetchMock)
@@ -1325,5 +1338,140 @@ describe('SessionView — co-op E2E wait budget', () => {
     // A wait budget equal to the per-test timeout can never be spent: the test times out first.
     expect(timeout, 'E9_TEST_TIMEOUT_MS is declared in e2e/coop.spec.ts').toBeGreaterThan(budget)
     expect(coopSpecSource).toContain('test.setTimeout(E9_TEST_TIMEOUT_MS)')
+  })
+})
+
+describe('SessionView — save shared preset', () => {
+  const completedSession = (overrides: Record<string, unknown> = {}) =>
+    makeSession({
+      setLogs: makeSession().setLogs.map((set) => ({ ...set, completed: true })),
+      ...overrides,
+    })
+
+  const finishButton = () => screen.getByRole('button', { name: /Finish Workout/ })
+  const saveButton = () => screen.getByRole('button', { name: 'Save' })
+  const nameField = () => screen.getByDisplayValue('Bench Press')
+
+  it('opens the preset prompt on Finish for a co-op session', async () => {
+    serverSession = completedSession()
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(finishButton())
+    await flush()
+
+    expect(screen.getByText('Save shared preset')).toBeTruthy()
+    expect(sessionPuts()).toHaveLength(0)
+  })
+
+  it('defaults the name field to the session name', async () => {
+    serverSession = completedSession()
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(finishButton())
+    await flush()
+
+    expect((nameField() as HTMLInputElement).value).toBe('Bench Press')
+  })
+
+  it('posts the preset and finishes on Save', async () => {
+    serverSession = completedSession()
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(finishButton())
+    await flush()
+    fireEvent.change(nameField(), { target: { value: 'Push Day' } })
+    fireEvent.click(saveButton())
+    await flush()
+
+    expect(presetPosts).toEqual([{ sessionId: 's1', name: 'Push Day' }])
+    expect(sessionPuts()).toHaveLength(1)
+    expect(putBody(0)).toHaveProperty('finishedAt')
+    expect(push).toHaveBeenCalledWith('/history')
+  })
+
+  it('keeps the prompt open when the preset save fails', async () => {
+    presetStatus = 500
+    serverSession = completedSession()
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(finishButton())
+    await flush()
+    fireEvent.click(saveButton())
+    await flush()
+
+    expect(toast.error).toHaveBeenCalled()
+    expect(screen.getByText('Save shared preset')).toBeTruthy()
+    expect(sessionPuts()).toHaveLength(0)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('finishes without saving on Skip', async () => {
+    serverSession = completedSession()
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(finishButton())
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    await flush()
+
+    expect(presetPosts).toHaveLength(0)
+    expect(sessionPuts()).toHaveLength(1)
+    expect(push).toHaveBeenCalledWith('/history')
+  })
+
+  it('disables Save on an empty name', async () => {
+    serverSession = completedSession()
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(finishButton())
+    await flush()
+    fireEvent.change(nameField(), { target: { value: '' } })
+    await flush()
+
+    expect((saveButton() as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('opens no prompt for a solo session', async () => {
+    serverSession = completedSession({ coopSessionId: null })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(finishButton())
+    await flush()
+
+    expect(screen.queryByText('Save shared preset')).toBeNull()
+    expect(presetPosts).toHaveLength(0)
+    expect(sessionPuts()).toHaveLength(1)
+    expect(push).toHaveBeenCalledWith('/history')
+  })
+
+  it('keeps the template prompt after the preset prompt', async () => {
+    serverSession = completedSession({ templateId: 't1' })
+    render(<SessionView sessionId="s1" />)
+    await flush()
+
+    fireEvent.click(finishButton())
+    await flush()
+    expect(screen.getByText('Save shared preset')).toBeTruthy()
+    expect(screen.queryByText('Update Template?')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    await flush()
+
+    expect(screen.getByText('Update Template?')).toBeTruthy()
+    expect(sessionPuts()).toHaveLength(0)
+  })
+
+  it('carries the mobile hook and the preset prompt in the mobile source', () => {
+    expect(mobileSessionSource).toContain('useCreateCoopPreset')
+    expect(mobileSessionSource).toContain('Save shared preset')
+    expect(mobileSessionSource).toContain('Skip')
+    expect(mobileSessionSource).toContain('coopSessionId')
   })
 })

@@ -1560,7 +1560,7 @@ turn. Do not close the issue.
 | id | title | depends on | status | spec |
 | --- | --- | --- | --- | --- |
 | T53 | Per-person weight and reps on a live co-op session, both surfaces: a new `PUT /api/sessions/[id]/partner/sets` route at app/api/sessions/[id]/partner/sets/route.ts writes the accepted partner's SetLog weight and reps and mirrors them to the caller's twin set, the partner panel in app/session/[id]/_components/session-view.tsx and mobile/app/session/[id]/index.tsx gains weight and reps inputs, and openapi.json and the regenerated mobile client follow — both surfaces, one task, per rule 17 | - | done | `.agents/specs/T53.md` |
-| T54 | Shared co-op workout preset on both surfaces: additive `CoopWorkoutPreset` and `CoopPresetEntry` models plus a nullable `WorkoutSession.coopPresetId`, `POST /api/coop-presets` saves a finished co-op session as a preset with one entry per exercise per side, `GET /api/coop-presets` lists the pair's presets, `DELETE /api/coop-presets/[id]` removes one, `POST /api/sessions` with `coopPresetId` starts both sessions twinned and seeds each side from its own entries, the web session and workouts views and the mobile session and workouts screens gain the save and start controls, and openapi.json and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T53 | todo | `.agents/specs/T54.md` |
+| T54 | Shared co-op workout preset on both surfaces: additive `CoopWorkoutPreset` and `CoopPresetEntry` models plus a nullable `WorkoutSession.coopPresetId`, `POST /api/coop-presets` saves a finished co-op session as a preset with one entry per exercise per side, `GET /api/coop-presets` lists the pair's presets, `DELETE /api/coop-presets/[id]` removes one, `POST /api/sessions` with `coopPresetId` starts both sessions twinned and seeds each side from its own entries, the web session and workouts views and the mobile session and workouts screens gain the save and start controls, and openapi.json and the regenerated mobile client follow — both surfaces, one task, per rule 17 | T53 | done | `.agents/specs/T54.md` |
 
 ### Order
 
@@ -1588,3 +1588,20 @@ The task ids moved while the PR was open: `main` took T52 for the macro bar thre
 (PR #92), so this task is T53 with spec `.agents/specs/T53.md`, and the shared co-op workout preset
 task moved from T53 to T54 with spec `.agents/specs/T54.md`. The rebase onto `main` (`eaea358`)
 keeps main's `.agents/specs/T52.md` and main's T52 row unchanged.
+
+### T54 evidence
+
+Branch `feat/t54-coop-shared-preset`.
+
+| AC | command | result |
+| --- | --- | --- |
+| AC1 | `npx vitest run` | exit 0, 71 files / 1843 tests passed |
+| AC2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | only the pre-existing `app/api/scan-label/route.ts(45,27)` and `(47,32)` |
+| AC3 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | exit 0 |
+| AC4 | `cd mobile && npx tsc --noEmit` | exit 0 |
+| AC5 | `python3 -c "import json;json.load(open('openapi.json'))"` | exit 0 |
+| AC6 | `npx prisma validate` and `npx prisma generate` | exit 0 |
+| AC21 | `e2e/coop.spec.ts` | not run: the throwaway cluster started on port 55433 and `prisma db push` succeeded, but the dev server failed with `TurbopackInternalError: Too many open files` |
+| AC22-23 | manual browser and device check | not run |
+
+Review wave: `review` 1 blocking fixed (mobile Workouts tab now refetches presets on focus and pull-to-refresh) plus a whitespace-only preset name now returns 400; `rule-auditor` 0 AGENTS.md violations; `security-reviewer` 0 Critical/High/Medium and 4 Low (partner open-session race, delete after revoke, unbounded name, twin back-link hardening).

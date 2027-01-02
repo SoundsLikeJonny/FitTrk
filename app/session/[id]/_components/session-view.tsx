@@ -16,6 +16,8 @@ export function SessionView({ sessionId }: { sessionId: string }) {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [showExercisePicker, setShowExercisePicker] = useState(false)
   const [showTemplatePrompt, setShowTemplatePrompt] = useState(false)
+  const [showPresetPrompt, setShowPresetPrompt] = useState(false)
+  const [presetName, setPresetName] = useState('')
   const [allExercises, setAllExercises] = useState<any[]>([])
   const [exerciseSearch, setExerciseSearch] = useState('')
   const [templateChanged, setTemplateChanged] = useState(false)
@@ -281,6 +283,16 @@ export function SessionView({ sessionId }: { sessionId: string }) {
       toast.error('Cannot finish an empty workout. Complete at least one set first.')
       return
     }
+    // A co-op session offers the shared preset first; the template prompt runs after it.
+    if (session?.coopSessionId) {
+      setPresetName(session?.name ?? '')
+      setShowPresetPrompt(true)
+      return
+    }
+    await continueFinish()
+  }
+
+  const continueFinish = async () => {
     if (!session?.templateId) {
       await completeSession()
       return
@@ -301,6 +313,25 @@ export function SessionView({ sessionId }: { sessionId: string }) {
     }
     setTemplateChanged(true)
     setShowTemplatePrompt(true)
+  }
+
+  const savePresetAndFinish = async () => {
+    const res = await fetch('/api/coop-presets', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, name: presetName }),
+    })
+    // A failed save keeps the prompt open: the session is not finished, so the user can retry.
+    if (!res.ok) {
+      toast.error('Could not save the shared preset')
+      return
+    }
+    setShowPresetPrompt(false)
+    await continueFinish()
+  }
+
+  const skipPresetSave = async () => {
+    setShowPresetPrompt(false)
+    await continueFinish()
   }
 
   const updateTemplateAndFinish = async () => {
@@ -521,6 +552,26 @@ export function SessionView({ sessionId }: { sessionId: string }) {
                 </div>
               ))}
               {filteredExercises.length === 0 && <p className="text-center text-muted-foreground text-sm py-8">No exercises found</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPresetPrompt && (
+        <div className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center" onClick={skipPresetSave}>
+          <div className="bg-card w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-6" onClick={e => e.stopPropagation()} style={{ boxShadow: 'var(--shadow-lg)' }}>
+            <h3 className="font-display font-bold text-lg mb-2">Save shared preset</h3>
+            <p className="text-sm text-muted-foreground mb-4">Save this workout so either of you can start it again with your own weights and reps.</p>
+            <input
+              type="text"
+              value={presetName}
+              onChange={e => setPresetName(e.target.value)}
+              placeholder="Preset name"
+              className="w-full mb-6 rounded-xl border border-input bg-background px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <div className="flex gap-2">
+              <button onClick={skipPresetSave} className="flex-1 rounded-xl border border-border py-3 font-medium hover:bg-accent">Skip</button>
+              <button onClick={savePresetAndFinish} disabled={!presetName.trim()} className="flex-1 rounded-xl bg-primary text-primary-foreground py-3 font-medium hover:bg-primary/90 disabled:opacity-50">Save</button>
             </div>
           </div>
         </div>

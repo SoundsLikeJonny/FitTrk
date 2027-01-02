@@ -25,6 +25,8 @@ import type {
   AddSessionSetBody,
   AnalyseDescriptionBody,
   CheckCredentialsBody,
+  CoopWorkoutPreset,
+  CreateCoopPresetBody,
   CreateExerciseBody,
   CreateFoodBody,
   CreatePresignedUpload200,
@@ -33,6 +35,7 @@ import type {
   DailyLog,
   DeclinePartnerInvite200,
   DeclinePartnerInviteBody,
+  DeleteCoopPreset200,
   Error,
   Exercise,
   Food,
@@ -4531,4 +4534,250 @@ export function useGetMobileAuthMe<TData = Awaited<ReturnType<typeof getMobileAu
 
 
 
+
+export const getListCoopPresetsUrl = () => {
+
+
+
+
+  return `/api/coop-presets`
+}
+
+/**
+ * @summary List the accepted pair's shared co-op workout presets
+ */
+export const listCoopPresets = async ( options?: Parameters<typeof customFetch>[1]): Promise<CoopWorkoutPreset[]> => {
+
+  return customFetch<CoopWorkoutPreset[]>(getListCoopPresetsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCoopPresetsQueryKey = () => {
+    const queryKey = [
+    `/api/coop-presets`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listCoopPresets>>, ErrorType<Error>>;
+    }
+
+
+export const getListCoopPresetsQueryOptions = <TData = Awaited<ReturnType<typeof listCoopPresets>>, TError = ErrorType<Error>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCoopPresets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCoopPresetsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCoopPresets>>> = ({ signal }) => listCoopPresets({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCoopPresets>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCoopPresets>>, TError> }
+}
+
+export type ListCoopPresetsQueryResult = NonNullable<Awaited<ReturnType<typeof listCoopPresets>>>
+export type ListCoopPresetsQueryError = ErrorType<Error>
+
+
+/** @summary List the accepted pair's shared co-op workout presets */
+export function useListCoopPresets<TData = Awaited<ReturnType<typeof listCoopPresets>>, TError = ErrorType<Error>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCoopPresets>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCoopPresets>>,
+          TError,
+          Awaited<ReturnType<typeof listCoopPresets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCoopPresets>>, TError> }
+/** @summary List the accepted pair's shared co-op workout presets */
+export function useListCoopPresets<TData = Awaited<ReturnType<typeof listCoopPresets>>, TError = ErrorType<Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCoopPresets>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCoopPresets>>,
+          TError,
+          Awaited<ReturnType<typeof listCoopPresets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCoopPresets>>, TError> }
+/** @summary List the accepted pair's shared co-op workout presets */
+export function useListCoopPresets<TData = Awaited<ReturnType<typeof listCoopPresets>>, TError = ErrorType<Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCoopPresets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCoopPresets>>, TError> }
+/** @summary List the accepted pair's shared co-op workout presets */
+export function useListCoopPresets<TData = Awaited<ReturnType<typeof listCoopPresets>>, TError = ErrorType<Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCoopPresets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCoopPresets>>, TError> } {
+
+  const queryOptions = getListCoopPresetsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCoopPresets>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateCoopPresetUrl = () => {
+
+
+
+
+  return `/api/coop-presets`
+}
+
+/**
+ * @summary Save a finished co-op session as a shared preset
+ */
+export const createCoopPreset = async (createCoopPresetBody: CreateCoopPresetBody, options?: Parameters<typeof customFetch>[1]): Promise<CoopWorkoutPreset> => {
+
+  return customFetch<CoopWorkoutPreset>(getCreateCoopPresetUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createCoopPresetBody)
+  }
+);}
+
+
+
+
+
+export const getCreateCoopPresetMutationKey = () => ['createCoopPreset'] as const;
+
+export const getCreateCoopPresetMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCoopPreset>>, TError,CreateCoopPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCoopPreset>>, TError,CreateCoopPresetMutationVariables, TContext> => {
+
+const mutationKey = getCreateCoopPresetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCoopPreset>>, CreateCoopPresetMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCoopPreset(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCoopPresetMutationResult = NonNullable<Awaited<ReturnType<typeof createCoopPreset>>>
+    export type CreateCoopPresetMutationBody = BodyType<CreateCoopPresetBody>
+    export type CreateCoopPresetMutationError = ErrorType<Error>
+    export type CreateCoopPresetMutationVariables = {data: BodyType<CreateCoopPresetBody>}
+
+    /** @summary Save a finished co-op session as a shared preset */
+export const useCreateCoopPreset = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCoopPreset>>, TError,CreateCoopPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createCoopPreset>>,
+        TError,
+        CreateCoopPresetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCoopPresetMutationOptions(options), queryClient);
+    }
+
+export const getDeleteCoopPresetUrl = (id: string,) => {
+
+
+
+
+  return `/api/coop-presets/${id}`
+}
+
+/**
+ * @summary Delete one shared co-op workout preset
+ */
+export const deleteCoopPreset = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<DeleteCoopPreset200> => {
+
+  return customFetch<DeleteCoopPreset200>(getDeleteCoopPresetUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteCoopPresetMutationKey = () => ['deleteCoopPreset'] as const;
+
+export const getDeleteCoopPresetMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCoopPreset>>, TError,DeleteCoopPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteCoopPreset>>, TError,DeleteCoopPresetMutationVariables, TContext> => {
+
+const mutationKey = getDeleteCoopPresetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteCoopPreset>>, DeleteCoopPresetMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteCoopPreset(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteCoopPresetMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCoopPreset>>>
+
+    export type DeleteCoopPresetMutationError = ErrorType<Error>
+    export type DeleteCoopPresetMutationVariables = {id: string}
+
+    /** @summary Delete one shared co-op workout preset */
+export const useDeleteCoopPreset = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCoopPreset>>, TError,DeleteCoopPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteCoopPreset>>,
+        TError,
+        DeleteCoopPresetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteCoopPresetMutationOptions(options), queryClient);
+    }
 

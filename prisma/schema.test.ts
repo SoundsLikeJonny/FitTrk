@@ -174,6 +174,10 @@ describe('model User', () => {
       'scanRateLimits',
       'partnershipsAsA',
       'partnershipsAsB',
+      'coopPresetsAsA',
+      'coopPresetsAsB',
+      'createdCoopPresets',
+      'coopPresetEntries',
     ])
   })
 })
@@ -200,6 +204,7 @@ const OTHER_MODEL_BASELINE: Record<string, { fields: string[]; attributes: strin
     fields: [
       'id', 'name', 'bodyPart', 'category', 'weightType', 'isCustom', 'userId', 'user',
       'restSeconds', 'defaultSets', 'defaultReps', 'templateExercises', 'setLogs',
+      'coopPresetEntries',
     ],
     attributes: ['@@index([userId])', '@@index([bodyPart])'],
   },
@@ -305,6 +310,8 @@ describe('model WorkoutSession', () => {
       'coopSessionId',
       'coopSession',
       'twinSessions',
+      'coopPresetId',
+      'coopPreset',
     ])
   })
 
@@ -324,7 +331,20 @@ describe('model WorkoutSession', () => {
       '@@index([userId])',
       '@@index([templateId])',
       '@@index([coopSessionId])',
+      '@@index([coopPresetId])',
     ])
+  })
+
+  // T54 links a session to the shared preset it started from. Nullable and additive, so
+  // `prisma db push` accepts the column without --accept-data-loss.
+  it('stores the preset link as a nullable String', () => {
+    expect(fieldLine('WorkoutSession', 'coopPresetId')).toBe('coopPresetId String?')
+  })
+
+  it('links the preset with SetNull, never Cascade', () => {
+    const line = fieldLine('WorkoutSession', 'coopPreset')
+    expect(line).toContain('onDelete: SetNull')
+    expect(line).not.toContain('onDelete: Cascade')
   })
 
   it('stores the twin link as a nullable String', () => {
@@ -412,6 +432,91 @@ describe('model SetLog', () => {
         expect(attributed.map((cell) => cell.attrCol)).toEqual(attributed.map(() => attrCol))
       }
     }
+  })
+})
+
+describe('model CoopWorkoutPreset', () => {
+  it('declares exactly the twelve expected fields', () => {
+    expect(fieldNames('CoopWorkoutPreset')).toEqual([
+      'id',
+      'name',
+      'userAId',
+      'userBId',
+      'createdByUserId',
+      'createdAt',
+      'updatedAt',
+      'userA',
+      'userB',
+      'createdBy',
+      'entries',
+      'sessions',
+    ])
+  })
+
+  it('uses a cuid primary key and timestamps creation and updates', () => {
+    expect(fieldLine('CoopWorkoutPreset', 'id')).toBe('id String @id @default(cuid())')
+    expect(fieldLine('CoopWorkoutPreset', 'createdAt')).toBe('createdAt DateTime @default(now())')
+    expect(fieldLine('CoopWorkoutPreset', 'updatedAt')).toBe('updatedAt DateTime @updatedAt')
+  })
+
+  it('cascades all three user relations', () => {
+    for (const [field, relation] of [
+      ['userA', 'CoopPresetUserA'],
+      ['userB', 'CoopPresetUserB'],
+      ['createdBy', 'CoopPresetCreatedBy'],
+    ]) {
+      const line = fieldLine('CoopWorkoutPreset', field)
+      expect(line).toContain(`@relation("${relation}"`)
+      expect(line).toContain('onDelete: Cascade')
+    }
+  })
+
+  it('indexes each side of the pair', () => {
+    expect(attributeLines('CoopWorkoutPreset')).toEqual([
+      '@@index([userAId])',
+      '@@index([userBId])',
+    ])
+  })
+})
+
+describe('model CoopPresetEntry', () => {
+  it('declares exactly the eleven expected fields', () => {
+    expect(fieldNames('CoopPresetEntry')).toEqual([
+      'id',
+      'presetId',
+      'exerciseId',
+      'order',
+      'userId',
+      'sets',
+      'reps',
+      'weight',
+      'preset',
+      'exercise',
+      'user',
+    ])
+  })
+
+  it('stores the per-side numbers as Int and Float', () => {
+    expect(fieldLine('CoopPresetEntry', 'sets')).toBe('sets Int')
+    expect(fieldLine('CoopPresetEntry', 'reps')).toBe('reps Int')
+    expect(fieldLine('CoopPresetEntry', 'weight')).toBe('weight Float')
+    expect(fieldLine('CoopPresetEntry', 'order')).toBe('order Int')
+  })
+
+  it('cascades the preset and the user, and leaves the exercise restricted', () => {
+    expect(fieldLine('CoopPresetEntry', 'preset')).toContain('onDelete: Cascade')
+    expect(fieldLine('CoopPresetEntry', 'user')).toContain('onDelete: Cascade')
+    // A preset entry makes an exercise undeletable: the delete reaches Prisma and throws P2003,
+    // which app/api/exercises/[id]/route.ts answers with a 409.
+    expect(fieldLine('CoopPresetEntry', 'exercise')).not.toContain('onDelete')
+  })
+
+  it('makes one entry per exercise per side unique and indexes both lookups', () => {
+    expect(attributeLines('CoopPresetEntry')).toEqual([
+      '@@unique([presetId, exerciseId, userId])',
+      '@@index([presetId])',
+      '@@index([exerciseId])',
+    ])
   })
 })
 

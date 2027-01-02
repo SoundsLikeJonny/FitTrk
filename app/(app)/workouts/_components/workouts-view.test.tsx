@@ -34,13 +34,18 @@ function accepted(overrides: Record<string, unknown> = {}) {
 
 function stubFetch(
   partner: unknown,
-  sessions: { status: number; body: unknown } = { status: 200, body: { id: 's1' } }
+  sessions: { status: number; body: unknown } = { status: 200, body: { id: 's1' } },
+  presets: unknown[] = []
 ) {
-  fetchMock.mockImplementation(async (url: string) => {
+  fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
     if (url === '/api/workouts') return jsonResponse([TEMPLATE])
     if (url === '/api/exercises') return jsonResponse([])
     if (url === '/api/partner') return jsonResponse(partner)
     if (url === '/api/sessions') return jsonResponse(sessions.body, sessions.status)
+    if (url === '/api/coop-presets') return jsonResponse(presets)
+    if (url.startsWith('/api/coop-presets/') && init?.method === 'DELETE') {
+      return jsonResponse({ success: true })
+    }
     if (url.startsWith('/api/workouts/')) {
       return jsonResponse({ id: TEMPLATE.id, name: TEMPLATE.name, exercises: [] })
     }
@@ -344,5 +349,157 @@ describe('WorkoutsView co-op start control', () => {
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/session/s9'))
     expect(toastError).toHaveBeenCalledWith('You already have an active workout')
+  })
+})
+
+describe('WorkoutsView shared presets', () => {
+  const PRESET = {
+    id: 'cp1',
+    name: 'Push Day',
+    userAId: 'u1',
+    userBId: 'u2',
+    createdByUserId: 'u1',
+    entries: [
+      { id: 'pe1', exerciseId: 'e1', order: 0, userId: 'u1', sets: 2, reps: 5, weight: 100 },
+      { id: 'pe2', exerciseId: 'e1', order: 0, userId: 'u2', sets: 2, reps: 8, weight: 80 },
+    ],
+  }
+  const acceptedPartner = { partnership: accepted(), partnerActiveSessionId: null }
+
+  const sessionPosts = () =>
+    fetchMock.mock.calls
+      .filter(([url]) => url === '/api/sessions')
+      .map(([, init]) => (init as { body?: string } | undefined)?.body)
+
+  const presetDeletes = () =>
+    fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        String(url).startsWith('/api/coop-presets/') &&
+        (init as { method?: string } | undefined)?.method === 'DELETE'
+    )
+
+  it('renders the shared presets section when the list is non-empty', async () => {
+    stubFetch(acceptedPartner, undefined, [PRESET])
+
+    render(<WorkoutsView />)
+
+    expect(await screen.findByText('Shared presets')).toBeInTheDocument()
+    expect(screen.getByText('Push Day')).toBeInTheDocument()
+  })
+
+  it('renders no section when the list is empty', async () => {
+    stubFetch(acceptedPartner, undefined, [])
+
+    render(<WorkoutsView />)
+
+    await screen.findByText('Legs')
+    expect(screen.queryByText('Shared presets')).toBeNull()
+  })
+
+  it('keeps the template list when the preset read rejects', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/workouts') return jsonResponse([TEMPLATE])
+      if (url === '/api/exercises') return jsonResponse([])
+      if (url === '/api/partner') return jsonResponse(acceptedPartner)
+      if (url === '/api/coop-presets') throw new Error('network down')
+      throw new Error(`unexpected fetch ${url}`)
+    })
+
+    render(<WorkoutsView />)
+
+    expect(await screen.findByText('Legs')).toBeInTheDocument()
+    expect(screen.queryByText('Shared presets')).toBeNull()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('posts coopPresetId from Start and pushes the session', async () => {
+    stubFetch(acceptedPartner, undefined, [PRESET])
+
+    render(<WorkoutsView />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start Push Day' }))
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/session/s1'))
+    expect(sessionPosts()).toEqual([JSON.stringify({ coopPresetId: 'cp1' })])
+  })
+
+  it('pushes the caller own session on a 409 that names it', async () => {
+    stubFetch(
+      acceptedPartner,
+      {
+        status: 409,
+        body: { error: 'You already have an active workout', sessionId: 's9', name: 'Legs' },
+      },
+      [PRESET]
+    )
+
+    render(<WorkoutsView />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start Push Day' }))
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/session/s9'))
+    expect(toastError).toHaveBeenCalledWith('You already have an active workout')
+  })
+
+  it('toasts the server error on a 409 with no session id', async () => {
+    stubFetch(
+      acceptedPartner,
+      { status: 409, body: { error: 'Your partner already has an active workout' } },
+      [PRESET]
+    )
+
+    render(<WorkoutsView />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start Push Day' }))
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('Your partner already has an active workout')
+    )
+    expect(pushMock).not.toHaveBeenCalled()
+  })
+
+  it('posts the preset start once when Start is tapped twice', async () => {
+    let release: (value: unknown) => void = () => {}
+    const pending = new Promise((resolve) => {
+      release = resolve
+    })
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/workouts') return jsonResponse([TEMPLATE])
+      if (url === '/api/exercises') return jsonResponse([])
+      if (url === '/api/partner') return jsonResponse(acceptedPartner)
+      if (url === '/api/coop-presets') return jsonResponse([PRESET])
+      if (url === '/api/sessions') return pending
+      throw new Error(`unexpected fetch ${url}`)
+    })
+
+    render(<WorkoutsView />)
+    const control = await screen.findByRole('button', { name: 'Start Push Day' })
+    fireEvent.click(control)
+    fireEvent.click(control)
+
+    expect(sessionPosts()).toHaveLength(1)
+
+    release(jsonResponse({ id: 's1' }))
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/session/s1'))
+  })
+
+  it('confirms and removes the row on Delete', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    stubFetch(acceptedPartner, undefined, [PRESET])
+
+    render(<WorkoutsView />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Push Day' }))
+
+    await waitFor(() => expect(presetDeletes()).toHaveLength(1))
+    expect(String(presetDeletes()[0][0])).toBe('/api/coop-presets/cp1')
+    await waitFor(() => expect(screen.queryByText('Push Day')).toBeNull())
+  })
+
+  it('sends no delete when the confirmation is cancelled', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => false))
+    stubFetch(acceptedPartner, undefined, [PRESET])
+
+    render(<WorkoutsView />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Push Day' }))
+
+    await waitFor(() => expect(screen.getByText('Push Day')).toBeInTheDocument())
+    expect(presetDeletes()).toHaveLength(0)
   })
 })

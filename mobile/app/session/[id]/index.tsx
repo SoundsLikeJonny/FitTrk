@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Pressable,
+  View, Text, StyleSheet, ScrollView, Pressable, Modal,
   ActivityIndicator, Alert, Platform, TextInput as RNTextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,7 +8,7 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useGetSession, useAddSessionSet, useUpdateSessionSet, useUpdatePartnerSessionSet,
-  useUpdateSession, useGetSettings, useDeleteSession,
+  useUpdateSession, useGetSettings, useDeleteSession, useCreateCoopPreset,
   getGetActiveSessionQueryKey, getListSessionsQueryKey,
 } from '@/src/api/generated/api';
 import { useQueryClient } from '@tanstack/react-query';
@@ -35,7 +35,12 @@ export default function ActiveSessionScreen() {
   const updatePartnerSetMutation = useUpdatePartnerSessionSet();
   const updateSessionMutation = useUpdateSession();
   const deleteSessionMutation = useDeleteSession();
+  const createPresetMutation = useCreateCoopPreset();
   const queryClient = useQueryClient();
+
+  // The shared preset prompt. The name field starts from the session name, as the web prompt does.
+  const [showPresetPrompt, setShowPresetPrompt] = useState(false);
+  const [presetName, setPresetName] = useState('');
 
   const isFinished = !!session?.finishedAt;
 
@@ -223,31 +228,57 @@ export default function ActiveSessionScreen() {
     }
   };
 
+  const finishSession = async () => {
+    try {
+      await updateSessionMutation.mutateAsync({
+        id,
+        data: {
+          finishedAt: new Date().toISOString(),
+          durationSec: elapsed,
+        },
+      });
+      router.back();
+    } catch (e) {
+      const msg = getErrorMessage(e, 'Failed to finish workout');
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Error', msg);
+    }
+  };
+
   const handleFinish = async () => {
-    const doFinish = async () => {
-      try {
-        await updateSessionMutation.mutateAsync({
-          id,
-          data: {
-            finishedAt: new Date().toISOString(),
-            durationSec: elapsed,
-          },
-        });
-        router.back();
-      } catch (e) {
-        const msg = getErrorMessage(e, 'Failed to finish workout');
-        if (Platform.OS === 'web') alert(msg);
-        else Alert.alert('Error', msg);
-      }
-    };
+    // A co-op session offers the shared preset first, as the web session view does.
+    if (session?.coopSessionId) {
+      setPresetName(session?.name ?? '');
+      setShowPresetPrompt(true);
+      return;
+    }
     if (Platform.OS === 'web') {
-      if (confirm('Finish this workout?')) doFinish();
+      if (confirm('Finish this workout?')) finishSession();
     } else {
       Alert.alert('Finish Workout', 'Are you sure you want to finish?', [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Finish', onPress: doFinish },
+        { text: 'Finish', onPress: finishSession },
       ]);
     }
+  };
+
+  const savePresetAndFinish = async () => {
+    try {
+      await createPresetMutation.mutateAsync({ data: { sessionId: id, name: presetName } });
+    } catch (e) {
+      // The session is not finished, so the prompt stays open for a retry.
+      const msg = getErrorMessage(e, 'Could not save the shared preset');
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Error', msg);
+      return;
+    }
+    setShowPresetPrompt(false);
+    await finishSession();
+  };
+
+  const skipPresetSave = async () => {
+    setShowPresetPrompt(false);
+    await finishSession();
   };
 
   const handleCancel = async () => {
@@ -465,6 +496,49 @@ export default function ActiveSessionScreen() {
           </View>
         </View>
       )}
+
+      <Modal
+        visible={showPresetPrompt}
+        transparent
+        animationType="slide"
+        onRequestClose={skipPresetSave}
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable style={[StyleSheet.absoluteFill, styles.scrim]} onPress={skipPresetSave} />
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Save shared preset</Text>
+            <Text style={styles.modalBody}>
+              Save this workout so either of you can start it again with your own weights and reps.
+            </Text>
+            <RNTextInput
+              style={styles.modalInput}
+              value={presetName}
+              onChangeText={setPresetName}
+              placeholder="Preset name"
+              placeholderTextColor={Colors.dark.mutedForeground}
+            />
+            <View style={styles.modalRow}>
+              <Pressable style={styles.modalSkip} onPress={skipPresetSave}>
+                <Text style={styles.modalSkipText}>Skip</Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.modalSave,
+                  (!presetName.trim() || createPresetMutation.isPending) && styles.disabledButton,
+                ]}
+                onPress={savePresetAndFinish}
+                disabled={!presetName.trim() || createPresetMutation.isPending}
+              >
+                {createPresetMutation.isPending ? (
+                  <ActivityIndicator color={Colors.onPrimary} />
+                ) : (
+                  <Text style={styles.modalSaveText}>Save</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -695,4 +769,44 @@ const styles = StyleSheet.create({
   },
   disabledButton: { opacity: 0.6 },
   finishButtonText: { color: '#fff', fontSize: 18, fontFamily: Fonts.bodySemiBold, fontWeight: '600' },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: Colors.dark.background },
+  scrim: { backgroundColor: Colors.dark.background, opacity: 0.8 },
+  modalContent: {
+    backgroundColor: Colors.dark.card,
+    borderTopLeftRadius: Radius.lg,
+    borderTopRightRadius: Radius.lg,
+    padding: Spacing.lg,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+  },
+  modalTitle: { fontSize: 18, fontFamily: Fonts.display, color: Colors.dark.foreground, marginBottom: Spacing.xs },
+  modalBody: { fontSize: 13, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginBottom: Spacing.md },
+  modalInput: {
+    backgroundColor: Colors.dark.muted,
+    borderRadius: Radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: Spacing.md,
+    color: Colors.dark.foreground,
+    fontSize: 15,
+    fontFamily: Fonts.body,
+    marginBottom: Spacing.md,
+  },
+  modalRow: { flexDirection: 'row', gap: Spacing.sm },
+  modalSkip: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    paddingVertical: 14,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+  },
+  modalSkipText: { fontSize: 16, fontFamily: Fonts.bodySemiBold, color: Colors.dark.foreground },
+  modalSave: {
+    flex: 1,
+    backgroundColor: Colors.primary,
+    paddingVertical: 14,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+  },
+  modalSaveText: { fontSize: 16, fontFamily: Fonts.bodySemiBold, color: Colors.onPrimary },
 });

@@ -35,7 +35,9 @@ export function WorkoutsView() {
   const [partnerActiveSessionId, setPartnerActiveSessionId] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
   const [startWith, setStartWith] = useState<StartWith>('me')
+  const [presets, setPresets] = useState<any[]>([])
   const startRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const presetStartRef = useRef(false)
   const router = useRouter()
 
   const onStartKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -69,6 +71,14 @@ export function WorkoutsView() {
       .catch(() => {})
   }, [])
 
+  useEffect(() => {
+    // A failed read leaves the list empty, so the template list still renders and no section shows.
+    fetch('/api/coop-presets')
+      .then(async (r) => (r.ok ? r.json() : []))
+      .then((body) => setPresets(Array.isArray(body) ? body : []))
+      .catch(() => {})
+  }, [])
+
   const startSession = async (body: Record<string, unknown>) => {
     const res = await fetch('/api/sessions', {
       method: 'POST',
@@ -89,6 +99,27 @@ export function WorkoutsView() {
 
   const withCoop = (body: Record<string, unknown>) =>
     startWith === 'coop' ? { ...body, coop: true } : body
+
+  const startPreset = async (presetId: string) => {
+    // A second tap while the first POST is in flight would create a second pair of sessions.
+    if (presetStartRef.current) return
+    presetStartRef.current = true
+    try {
+      await startSession({ coopPresetId: presetId })
+    } finally {
+      presetStartRef.current = false
+    }
+  }
+
+  const deletePreset = async (presetId: string, presetName: string) => {
+    if (!window.confirm(`Delete the shared preset "${presetName}"?`)) return
+    const res = await fetch(`/api/coop-presets/${presetId}`, { method: 'DELETE' })
+    if (!res.ok) {
+      toast.error('Could not delete the shared preset')
+      return
+    }
+    setPresets((prev) => prev.filter((preset) => preset?.id !== presetId))
+  }
 
   const joinPartnerWorkout = async (sessionId: string) => {
     // A second tap while the first POST is in flight would create a second twin session and orphan
@@ -190,6 +221,23 @@ export function WorkoutsView() {
       ))}
       {!loading && templates.length === 0 && (
         <div className="text-center py-12 text-muted-foreground"><Dumbbell className="w-12 h-12 mx-auto mb-3 opacity-30" /><p>No workout templates yet</p></div>
+      )}
+      {presets.length > 0 && (
+        <div className="mt-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">Shared presets</p>
+          {presets.map((preset: any) => (
+            <div key={preset?.id} className="bg-card rounded-xl p-4 mb-3 flex items-center justify-between border border-border">
+              <div className="flex-1 min-w-0">
+                <p className="font-medium truncate">{preset?.name}</p>
+                <p className="text-xs text-muted-foreground">{preset?.entries?.length ?? 0} entries</p>
+              </div>
+              <div className="flex gap-1">
+                <button onClick={() => startPreset(preset?.id)} aria-label={`Start ${preset?.name}`} className="p-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20"><Play className="w-4 h-4" /></button>
+                <button onClick={() => deletePreset(preset?.id, preset?.name)} aria-label={`Delete ${preset?.name}`} className="p-2 rounded-lg text-muted-foreground hover:text-destructive"><Trash2 className="w-4 h-4" /></button>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
       <button onClick={() => startSession(withCoop({ name: 'Quick Workout' }))} className="w-full mt-4 rounded-xl border border-border py-3 font-medium text-center hover:bg-accent flex items-center justify-center gap-2"><Play className="w-4 h-4" /> Start Empty Workout</button>
 
