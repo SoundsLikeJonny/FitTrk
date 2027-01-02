@@ -74,6 +74,7 @@ import type {
   UpdateFoodEntryBody,
   UpdatePartnerPermissions200,
   UpdatePartnerPermissionsBody,
+  UpdatePartnerSessionSetBody,
   UpdateSessionBody,
   UpdateSessionSetBody,
   UpdateSettingsBody,
@@ -3859,6 +3860,79 @@ export const useUpdateSessionSet = <TError = ErrorType<Error>,
         TContext
       > => {
       return useMutation(getUpdateSessionSetMutationOptions(options), queryClient);
+    }
+
+export const getUpdatePartnerSessionSetUrl = (id: string,) => {
+
+
+
+
+  return `/api/sessions/${id}/partner/sets`
+}
+
+/**
+ * @summary Update the accepted partner's set weight and reps and mirror them to the caller twin
+ */
+export const updatePartnerSessionSet = async (id: string,
+    updatePartnerSessionSetBody: UpdatePartnerSessionSetBody, options?: Parameters<typeof customFetch>[1]): Promise<SetLog> => {
+
+  return customFetch<SetLog>(getUpdatePartnerSessionSetUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updatePartnerSessionSetBody)
+  }
+);}
+
+
+
+
+
+export const getUpdatePartnerSessionSetMutationKey = () => ['updatePartnerSessionSet'] as const;
+
+export const getUpdatePartnerSessionSetMutationOptions = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePartnerSessionSet>>, TError,UpdatePartnerSessionSetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePartnerSessionSet>>, TError,UpdatePartnerSessionSetMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePartnerSessionSetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePartnerSessionSet>>, UpdatePartnerSessionSetMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updatePartnerSessionSet(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePartnerSessionSetMutationResult = NonNullable<Awaited<ReturnType<typeof updatePartnerSessionSet>>>
+    export type UpdatePartnerSessionSetMutationBody = BodyType<UpdatePartnerSessionSetBody>
+    export type UpdatePartnerSessionSetMutationError = ErrorType<Error>
+    export type UpdatePartnerSessionSetMutationVariables = {id: string;data: BodyType<UpdatePartnerSessionSetBody>}
+
+    /** @summary Update the accepted partner's set weight and reps and mirror them to the caller twin */
+export const useUpdatePartnerSessionSet = <TError = ErrorType<Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePartnerSessionSet>>, TError,UpdatePartnerSessionSetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updatePartnerSessionSet>>,
+        TError,
+        UpdatePartnerSessionSetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePartnerSessionSetMutationOptions(options), queryClient);
     }
 
 export const getScanLabelUrl = () => {

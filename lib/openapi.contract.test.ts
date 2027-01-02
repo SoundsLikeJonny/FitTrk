@@ -264,7 +264,8 @@ describe('T50 session start contract', () => {
   })
 
   it('T50-29 adds no path key', () => {
-    expect(Object.keys(doc.paths)).toHaveLength(30)
+    // T53 adds the partner sets path, so the pinned count is 31.
+    expect(Object.keys(doc.paths)).toHaveLength(31)
   })
 })
 
@@ -322,8 +323,8 @@ describe('document-wide invariants', () => {
     expect(offenders).toEqual([])
   })
 
-  it('holds 30 path keys', () => {
-    expect(Object.keys(doc.paths)).toHaveLength(30)
+  it('holds 31 path keys', () => {
+    expect(Object.keys(doc.paths)).toHaveLength(31)
   })
 
   it('holds a headers key only on the 429 entry of the two rate-limited paths', () => {

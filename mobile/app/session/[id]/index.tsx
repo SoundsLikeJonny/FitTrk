@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  useGetSession, useAddSessionSet, useUpdateSessionSet,
+  useGetSession, useAddSessionSet, useUpdateSessionSet, useUpdatePartnerSessionSet,
   useUpdateSession, useGetSettings, useDeleteSession,
   getGetActiveSessionQueryKey, getListSessionsQueryKey,
 } from '@/src/api/generated/api';
@@ -32,6 +32,7 @@ export default function ActiveSessionScreen() {
   const { data: settings } = useGetSettings();
   const addSetMutation = useAddSessionSet();
   const updateSetMutation = useUpdateSessionSet();
+  const updatePartnerSetMutation = useUpdatePartnerSessionSet();
   const updateSessionMutation = useUpdateSession();
   const deleteSessionMutation = useDeleteSession();
   const queryClient = useQueryClient();
@@ -65,6 +66,17 @@ export default function ActiveSessionScreen() {
       clearInterval(interval);
     };
   }, []);
+
+  // The partner set fields keep their own text while the user types and send on blur, as SetRow
+  // does. The server row is the fallback, so a refresh shows what the partner's row holds.
+  const [partnerDraft, setPartnerDraft] = useState<Record<string, { weight: string; reps: string }>>({});
+  const partnerDraftFor = (s: SetLog) =>
+    partnerDraft[s.id] ?? { weight: String(s?.weight ?? 0), reps: String(s?.reps ?? 0) };
+  const setPartnerDraftField = (s: SetLog, field: 'weight' | 'reps', text: string) =>
+    setPartnerDraft((prev) => ({
+      ...prev,
+      [s.id]: { ...(prev[s.id] ?? partnerDraftFor(s)), [field]: text },
+    }));
 
   // Rest timer. The start instant and the duration are persisted on the session row, so a refresh
   // and the partner's screen both read the same countdown and no per-second write is needed.
@@ -170,6 +182,25 @@ export default function ActiveSessionScreen() {
     } catch (e) {
       // silently fail
     }
+  };
+
+  // The partner's set lives on the partner's session, so the write goes to the partner route and
+  // the route mirrors it onto the caller's twin set.
+  const handlePartnerSetUpdate = async (setId: string, weight: number, reps: number) => {
+    try {
+      await updatePartnerSetMutation.mutateAsync({ id, data: { setId, weight, reps } });
+    } catch (e) {
+      // silently fail
+    }
+    await refetch();
+    // The draft outranks the server row, so a polled value from the partner stays hidden behind the
+    // old text. Drop the draft entry once the row is re-read.
+    setPartnerDraft((prev) => {
+      if (!(setId in prev)) return prev;
+      const next = { ...prev };
+      delete next[setId];
+      return next;
+    });
   };
 
   const handleAddSet = async (exerciseId: string) => {
@@ -310,21 +341,48 @@ export default function ActiveSessionScreen() {
               <View key={exId}>
                 <Text style={styles.partnerGroupName}>{group.name}</Text>
                 {group.sets.map((s) => (
-                  <Pressable
-                    key={s.id}
-                    onPress={() => handleTogglePartnerSet(s)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: !!s?.completed }}
-                    style={styles.partnerSetRow}
-                  >
+                  <View key={s.id} style={styles.partnerSetRow}>
                     <Text style={styles.partnerSetNumber}>{s?.setNumber ?? 0}</Text>
-                    <Text style={styles.partnerSetValue}>{s?.weight ?? 0}</Text>
+                    <RNTextInput
+                      style={styles.partnerSetInput}
+                      value={partnerDraftFor(s).weight}
+                      onChangeText={(text) => setPartnerDraftField(s, 'weight', text)}
+                      onBlur={() =>
+                        handlePartnerSetUpdate(
+                          s.id,
+                          parseFloat(partnerDraftFor(s).weight) || 0,
+                          parseInt(partnerDraftFor(s).reps, 10) || 0,
+                        )
+                      }
+                      keyboardType="numeric"
+                      placeholderTextColor={Colors.dark.mutedForeground}
+                    />
                     <Text style={styles.partnerSetUnit}>lb ×</Text>
-                    <Text style={styles.partnerSetValue}>{s?.reps ?? 0}</Text>
-                    <View style={[styles.partnerCheck, s?.completed && styles.partnerCheckDone]}>
-                      {s?.completed && <Ionicons name="checkmark" size={14} color={Colors.onPrimary} />}
-                    </View>
-                  </Pressable>
+                    <RNTextInput
+                      style={styles.partnerSetInput}
+                      value={partnerDraftFor(s).reps}
+                      onChangeText={(text) => setPartnerDraftField(s, 'reps', text)}
+                      onBlur={() =>
+                        handlePartnerSetUpdate(
+                          s.id,
+                          parseFloat(partnerDraftFor(s).weight) || 0,
+                          parseInt(partnerDraftFor(s).reps, 10) || 0,
+                        )
+                      }
+                      keyboardType="numeric"
+                      placeholderTextColor={Colors.dark.mutedForeground}
+                    />
+                    <Pressable
+                      onPress={() => handleTogglePartnerSet(s)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: !!s?.completed }}
+                      hitSlop={8}
+                    >
+                      <View style={[styles.partnerCheck, s?.completed && styles.partnerCheckDone]}>
+                        {s?.completed && <Ionicons name="checkmark" size={14} color={Colors.onPrimary} />}
+                      </View>
+                    </Pressable>
+                  </View>
                 ))}
               </View>
             ))}
@@ -524,7 +582,17 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   partnerSetNumber: { width: 24, fontSize: 12, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground },
-  partnerSetValue: { fontSize: 14, fontFamily: Fonts.mono, color: Colors.dark.foreground },
+  partnerSetInput: {
+    flex: 1,
+    backgroundColor: Colors.dark.muted,
+    borderRadius: Radius.sm,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    color: Colors.dark.foreground,
+    fontSize: 14,
+    fontFamily: Fonts.mono,
+    textAlign: 'center',
+  },
   partnerSetUnit: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground },
   partnerCheck: {
     width: 24,

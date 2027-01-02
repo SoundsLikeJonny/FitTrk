@@ -390,8 +390,8 @@ test('E9: the partner panel shows the other account set and rest countdown', asy
   await expect(panel.getByText(exerciseName)).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
   await expect(panel).toBeVisible({ timeout: COLD_ROUTE_TIMEOUT_MS })
   await expect(panel).toContainText('Coop Workout')
-  await expect(panel).toContainText('135')
-  await expect(panel).toContainText('5')
+  await expect(panel.getByRole('spinbutton').nth(0)).toHaveValue('135')
+  await expect(panel.getByRole('spinbutton').nth(1)).toHaveValue('5')
   await expect(panel).toContainText('0/1 sets')
 
   // A starts a rest on its own row. The countdown is asserted as a shape, never as a wall-clock
