@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SEX, SEXES, SEX_FACTORS, calcEntryNutrition, calcTargets, isSex } from './nutrition'
-import type { SettingsData } from './nutrition'
+import {
+  DEFAULT_SEX,
+  SEXES,
+  SEX_FACTORS,
+  barTone,
+  calcEntryNutrition,
+  calcTargets,
+  isSex,
+} from './nutrition'
+import type { BarKind, BarTone, BarToneOpts, SettingsData } from './nutrition'
 
 // Schema defaults from prisma/schema.prisma model UserSettings.
 const defaults: SettingsData = {
@@ -63,7 +71,7 @@ describe('calcTargets — male unchanged', () => {
     expect(male.carbTarget).toBe(legacy.carbTarget)
   })
 
-  it('keeps the same six keys in the same order', () => {
+  it('keeps the same seven keys in the same order', () => {
     expect(Object.keys(calcTargets(defaults))).toEqual([
       'maintenance',
       'calorieMax',
@@ -71,7 +79,13 @@ describe('calcTargets — male unchanged', () => {
       'proteinMin',
       'fatMin',
       'carbTarget',
+      'cutDeficit',
     ])
+  })
+
+  it('returns the input cutDeficit as the seventh key', () => {
+    expect(calcTargets(defaults).cutDeficit).toBe(250)
+    expect(calcTargets({ ...defaults, cutDeficit: 400 }).cutDeficit).toBe(400)
   })
 })
 
@@ -132,5 +146,90 @@ describe('calcEntryNutrition', () => {
 
     expect(e.cal).toBe(10000)
     expect(e.proteinG).toBe(750)
+  })
+})
+
+// Every boundary value and one value on each side of it, for the four threshold rules.
+const BOUNDARY_TABLE: {
+  kind: BarKind
+  value: number
+  target: number
+  opts?: BarToneOpts
+  expected: BarTone | null
+}[] = [
+  // cal: target 1730, cutDeficit 250
+  { kind: 'cal', value: 0, target: 1730, opts: { cutDeficit: 250 }, expected: 'success' },
+  { kind: 'cal', value: 1729, target: 1730, opts: { cutDeficit: 250 }, expected: 'success' },
+  { kind: 'cal', value: 1730, target: 1730, opts: { cutDeficit: 250 }, expected: 'success' },
+  { kind: 'cal', value: 1730.01, target: 1730, opts: { cutDeficit: 250 }, expected: 'warning' },
+  { kind: 'cal', value: 1980, target: 1730, opts: { cutDeficit: 250 }, expected: 'warning' },
+  { kind: 'cal', value: 1980.01, target: 1730, opts: { cutDeficit: 250 }, expected: 'destructive' },
+  { kind: 'cal', value: 2500, target: 1730, opts: { cutDeficit: 250 }, expected: 'destructive' },
+  { kind: 'cal', value: 1730, target: 1730, expected: 'success' },
+  { kind: 'cal', value: 1730.01, target: 1730, expected: 'destructive' },
+  // protein: target 165, proteinMin 115.5
+  { kind: 'protein', value: 0, target: 165, opts: { proteinMin: 115.5 }, expected: 'destructive' },
+  { kind: 'protein', value: 115.49, target: 165, opts: { proteinMin: 115.5 }, expected: 'destructive' },
+  { kind: 'protein', value: 115.5, target: 165, opts: { proteinMin: 115.5 }, expected: 'success' },
+  { kind: 'protein', value: 165, target: 165, opts: { proteinMin: 115.5 }, expected: 'success' },
+  { kind: 'protein', value: 180, target: 165, opts: { proteinMin: 115.5 }, expected: 'success' },
+  { kind: 'protein', value: 164.99, target: 165, expected: 'destructive' },
+  { kind: 'protein', value: 165, target: 165, expected: 'success' },
+  // carbs: target 156.125
+  { kind: 'carbs', value: 0, target: 156.125, expected: 'warning' },
+  { kind: 'carbs', value: 78.0625, target: 156.125, expected: 'warning' },
+  { kind: 'carbs', value: 78.0626, target: 156.125, expected: 'success' },
+  { kind: 'carbs', value: 156.125, target: 156.125, expected: 'success' },
+  { kind: 'carbs', value: 156.126, target: 156.125, expected: 'destructive' },
+  // fat: target 49.5
+  { kind: 'fat', value: 0, target: 49.5, expected: 'warning' },
+  { kind: 'fat', value: 49.5, target: 49.5, expected: 'warning' },
+  { kind: 'fat', value: 49.51, target: 49.5, expected: 'success' },
+  { kind: 'fat', value: 79.5, target: 49.5, expected: 'success' },
+  { kind: 'fat', value: 79.51, target: 49.5, expected: 'destructive' },
+]
+
+const KINDS: BarKind[] = ['cal', 'protein', 'carbs', 'fat']
+const NULL_TARGETS = [0, -1, Number.NaN, Number.POSITIVE_INFINITY]
+
+describe('barTone', () => {
+  it.each(BOUNDARY_TABLE)(
+    '$kind at $value against $target is $expected',
+    ({ kind, value, target, opts, expected }) => {
+      expect(barTone(kind, value, target, opts)).toBe(expected)
+    },
+  )
+
+  it.each(KINDS.flatMap((kind) => NULL_TARGETS.map((target) => ({ kind, target }))))(
+    '$kind returns null for target $target',
+    ({ kind, target }) => {
+      expect(barTone(kind, 10, target)).toBeNull()
+    },
+  )
+
+  it('treats a non-finite value as 0', () => {
+    expect(barTone('cal', Number.NaN, 1730, { cutDeficit: 250 })).toBe('success')
+    expect(barTone('protein', Number.NaN, 165, { proteinMin: 115.5 })).toBe('destructive')
+    expect(barTone('carbs', Number.POSITIVE_INFINITY, 156.125)).toBe('warning')
+    expect(barTone('carbs', 200, 156.125)).toBe('destructive')
+  })
+
+  it('treats a missing or non-finite cutDeficit as 0', () => {
+    expect(barTone('cal', 1730.01, 1730)).toBe('destructive')
+    expect(barTone('cal', 1730.01, 1730, { cutDeficit: Number.NaN })).toBe('destructive')
+    expect(barTone('cal', 1730.01, 1730, { cutDeficit: Number.POSITIVE_INFINITY })).toBe(
+      'destructive',
+    )
+  })
+
+  it('treats a missing or non-finite proteinMin as the target', () => {
+    expect(barTone('protein', 164.99, 165)).toBe('destructive')
+    expect(barTone('protein', 165, 165)).toBe('success')
+    expect(barTone('protein', 164.99, 165, { proteinMin: Number.NaN })).toBe('destructive')
+    expect(barTone('protein', 165, 165, { proteinMin: Number.NaN })).toBe('success')
+  })
+
+  it('returns null for an unknown kind', () => {
+    expect(barTone('fibre' as never, 10, 100)).toBeNull()
   })
 })

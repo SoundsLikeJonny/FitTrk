@@ -73,6 +73,7 @@ function withoutMaintenance(targets: ReturnType<typeof calcTargets>) {
     proteinMin: targets.proteinMin,
     fatMin: targets.fatMin,
     carbTarget: targets.carbTarget,
+    cutDeficit: targets.cutDeficit,
   }
 }
 
@@ -262,10 +263,19 @@ describe('GET /api/daily-log/partner — the partner targets', () => {
     expect(Object.keys(body.targets).sort()).toEqual([
       'calorieMax',
       'carbTarget',
+      'cutDeficit',
       'fatMin',
       'proteinMin',
       'proteinTarget',
     ])
+  })
+
+  it('carries the partner cutDeficit in the targets body', async () => {
+    findUniqueSettings.mockResolvedValue(partnerSettings as never)
+
+    const body = await (await GET(getRequest())).json()
+
+    expect(body.targets.cutDeficit).toBe(250)
   })
 
   it('reads the settings row keyed on the partner id, never the caller id', async () => {

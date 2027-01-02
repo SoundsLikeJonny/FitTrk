@@ -3,14 +3,17 @@ import {
   SEXES,
   DEFAULT_SEX,
   SEX_FACTORS,
+  barTone as webBarTone,
   calcTargets as webCalcTargets,
   calcEntryNutrition,
 } from './nutrition'
+import type { BarKind, BarTone, BarToneOpts } from './nutrition'
 import {
   SEXES as mSEXES,
   DEFAULT_SEX as mDEFAULT_SEX,
   SEX_FACTORS as mSEX_FACTORS,
   isSex as mIsSex,
+  barTone as mobileBarTone,
   calcTargets as mobileCalcTargets,
   FALLBACK_TARGETS,
   calcEntryMacros,
@@ -69,7 +72,7 @@ const fixture = {
 }
 
 describe('calcTargets shape', () => {
-  it('returns the six web keys in order, unrounded', () => {
+  it('returns the seven web keys in order, unrounded', () => {
     expect(Object.keys(mobileCalcTargets(fixture))).toEqual([
       'maintenance',
       'calorieMax',
@@ -77,8 +80,10 @@ describe('calcTargets shape', () => {
       'proteinMin',
       'fatMin',
       'carbTarget',
+      'cutDeficit',
     ])
     expect(mobileCalcTargets(fixture).carbTarget).toBe(156.125)
+    expect(mobileCalcTargets(fixture).cutDeficit).toBe(250)
   })
 })
 
@@ -152,6 +157,7 @@ describe('calcTargets parity — unknown sex', () => {
       'proteinMin',
       'fatMin',
       'carbTarget',
+      'cutDeficit',
     ])
     expect(unknown.calorieMax).toBe(1730)
   })
@@ -165,6 +171,7 @@ describe('calcTargets parity — absent settings', () => {
     expect(FALLBACK_TARGETS.proteinTarget).toBe(150)
     expect(FALLBACK_TARGETS.carbTarget).toBe(250)
     expect(FALLBACK_TARGETS.fatMin).toBe(65)
+    expect(FALLBACK_TARGETS.cutDeficit).toBe(250)
   })
 
   it('treats a settings row with no sex key as male', () => {
@@ -319,5 +326,87 @@ describe('entry and day totals unchanged', () => {
         food: { ...ENTRY_FIXTURES[0].food, cal: undefined },
       }),
     ).toEqual({ cal: 0, protein: 37, carbs: 0, fat: 4 })
+  })
+})
+
+// Every boundary value and one value on each side of it, for the four threshold rules.
+const BOUNDARY_TABLE: {
+  kind: BarKind
+  value: number
+  target: number
+  opts?: BarToneOpts
+  expected: BarTone | null
+}[] = [
+  // cal: target 1730, cutDeficit 250
+  { kind: 'cal', value: 0, target: 1730, opts: { cutDeficit: 250 }, expected: 'success' },
+  { kind: 'cal', value: 1729, target: 1730, opts: { cutDeficit: 250 }, expected: 'success' },
+  { kind: 'cal', value: 1730, target: 1730, opts: { cutDeficit: 250 }, expected: 'success' },
+  { kind: 'cal', value: 1730.01, target: 1730, opts: { cutDeficit: 250 }, expected: 'warning' },
+  { kind: 'cal', value: 1980, target: 1730, opts: { cutDeficit: 250 }, expected: 'warning' },
+  { kind: 'cal', value: 1980.01, target: 1730, opts: { cutDeficit: 250 }, expected: 'destructive' },
+  { kind: 'cal', value: 2500, target: 1730, opts: { cutDeficit: 250 }, expected: 'destructive' },
+  { kind: 'cal', value: 1730, target: 1730, expected: 'success' },
+  { kind: 'cal', value: 1730.01, target: 1730, expected: 'destructive' },
+  // protein: target 165, proteinMin 115.5
+  { kind: 'protein', value: 0, target: 165, opts: { proteinMin: 115.5 }, expected: 'destructive' },
+  { kind: 'protein', value: 115.49, target: 165, opts: { proteinMin: 115.5 }, expected: 'destructive' },
+  { kind: 'protein', value: 115.5, target: 165, opts: { proteinMin: 115.5 }, expected: 'success' },
+  { kind: 'protein', value: 165, target: 165, opts: { proteinMin: 115.5 }, expected: 'success' },
+  { kind: 'protein', value: 180, target: 165, opts: { proteinMin: 115.5 }, expected: 'success' },
+  { kind: 'protein', value: 164.99, target: 165, expected: 'destructive' },
+  { kind: 'protein', value: 165, target: 165, expected: 'success' },
+  // carbs: target 156.125
+  { kind: 'carbs', value: 0, target: 156.125, expected: 'warning' },
+  { kind: 'carbs', value: 78.0625, target: 156.125, expected: 'warning' },
+  { kind: 'carbs', value: 78.0626, target: 156.125, expected: 'success' },
+  { kind: 'carbs', value: 156.125, target: 156.125, expected: 'success' },
+  { kind: 'carbs', value: 156.126, target: 156.125, expected: 'destructive' },
+  // fat: target 49.5
+  { kind: 'fat', value: 0, target: 49.5, expected: 'warning' },
+  { kind: 'fat', value: 49.5, target: 49.5, expected: 'warning' },
+  { kind: 'fat', value: 49.51, target: 49.5, expected: 'success' },
+  { kind: 'fat', value: 79.5, target: 49.5, expected: 'success' },
+  { kind: 'fat', value: 79.51, target: 49.5, expected: 'destructive' },
+]
+
+const KINDS: BarKind[] = ['cal', 'protein', 'carbs', 'fat']
+const NULL_TARGETS = [0, -1, Number.NaN, Number.POSITIVE_INFINITY]
+
+describe('barTone parity', () => {
+  it.each(BOUNDARY_TABLE)(
+    'both copies agree on $kind at $value against $target',
+    ({ kind, value, target, opts, expected }) => {
+      expect(mobileBarTone(kind, value, target, opts)).toBe(webBarTone(kind, value, target, opts))
+      expect(webBarTone(kind, value, target, opts)).toBe(expected)
+    },
+  )
+
+  it.each(KINDS.flatMap((kind) => NULL_TARGETS.map((target) => ({ kind, target }))))(
+    'both copies return null for $kind with target $target',
+    ({ kind, target }) => {
+      expect(mobileBarTone(kind, 10, target)).toBe(webBarTone(kind, 10, target))
+      expect(webBarTone(kind, 10, target)).toBeNull()
+    },
+  )
+
+  it('both copies agree on a non-finite value and on the default options', () => {
+    const cases: [BarKind, number, number, BarToneOpts | undefined][] = [
+      ['cal', Number.NaN, 1730, { cutDeficit: 250 }],
+      ['cal', 1730.01, 1730, undefined],
+      ['cal', 1730.01, 1730, { cutDeficit: Number.NaN }],
+      ['protein', Number.NaN, 165, { proteinMin: 115.5 }],
+      ['protein', 164.99, 165, undefined],
+      ['protein', 165, 165, { proteinMin: Number.NaN }],
+      ['carbs', Number.POSITIVE_INFINITY, 156.125, undefined],
+      ['fat', 79.51, 49.5, undefined],
+    ]
+    for (const [kind, value, target, opts] of cases) {
+      expect(mobileBarTone(kind, value, target, opts)).toBe(webBarTone(kind, value, target, opts))
+    }
+  })
+
+  it('both copies return null for an unknown kind', () => {
+    expect(mobileBarTone('fibre' as never, 10, 100)).toBeNull()
+    expect(webBarTone('fibre' as never, 10, 100)).toBeNull()
   })
 })

@@ -113,6 +113,68 @@ describe('Today screen partner macro bars', () => {
   })
 })
 
+// The one summary renderer runs from its declaration to the screen component that follows it.
+const macroSummaryRegion = (() => {
+  const start = todayScreen.indexOf('function MacroSummary(')
+  const end = todayScreen.indexOf('export default function TodayScreen')
+  return start >= 0 && end > start ? todayScreen.slice(start, end) : ''
+})()
+
+describe('Today screen macro bar tones', () => {
+  it('imports barTone from the shared macros module', () => {
+    expect(todayScreen).toMatch(
+      /import \{[^}]*\bbarTone\b[^}]*\} from '@\/src\/utils\/macros'/,
+    )
+  })
+
+  it('calls barTone for the calorie bar and for each macro row', () => {
+    expect(macroSummaryRegion).toMatch(
+      /barTone\(\s*'cal',\s*totals\.cal,\s*targets\.calorieMax,\s*\{\s*cutDeficit:\s*targets\.cutDeficit,?\s*\}\s*\)/,
+    )
+    expect(macroSummaryRegion).toMatch(
+      /barTone\(\s*m\.key,\s*value,\s*target,\s*\{\s*proteinMin:\s*min > 0 \? min : undefined\s*\}\s*\)/,
+    )
+  })
+
+  it('maps each tone to a theme color and keeps the macro color on a null tone', () => {
+    expect(todayScreen).toMatch(/const TONE_COLOR: Record<BarTone, string> = \{/)
+    expect(todayScreen).toContain('success: Colors.success,')
+    expect(todayScreen).toContain('warning: Colors.warning,')
+    expect(todayScreen).toContain('destructive: Colors.destructive,')
+    expect(macroSummaryRegion).toContain('calTone ? TONE_COLOR[calTone] : Colors.primary')
+    expect(macroSummaryRegion).toContain('tone ? TONE_COLOR[tone] : m.color')
+  })
+
+  it('renders the calorie ideal marker at the clamped ideal position', () => {
+    expect(macroSummaryRegion).toContain(
+      'clampPct(targets.calorieMax - targets.cutDeficit, targets.calorieMax)',
+    )
+    const idealMarker =
+      macroSummaryRegion.match(/<View\s+testID="cal-ideal-marker"[\s\S]*?\/>/)?.[0] ?? ''
+    expect(idealMarker).toContain('accessible={false}')
+    expect(idealMarker).toContain('pointerEvents="none"')
+  })
+
+  it('guards the calorie ideal marker on a positive calorieMax', () => {
+    expect(macroSummaryRegion).toMatch(
+      /\{targets\.calorieMax > 0 && \([\s\S]*?testID="cal-ideal-marker"/,
+    )
+  })
+
+  it('holds no hex color literal in the MacroSummary region', () => {
+    expect(macroSummaryRegion).not.toBe('')
+    expect(macroSummaryRegion).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+
+  it('feeds the partner card the partner own targets', () => {
+    const partnerCard =
+      todayScreen.match(/testID="partner-totals"[\s\S]*?<\/View>\n\s*\) : \(/)?.[0] ?? ''
+    expect(partnerCard).toContain('<MacroSummary totals={partnerTotals} targets={partnerTargets} />')
+    expect(partnerCard).not.toContain('targets={targets}')
+    expect(todayScreen).toContain('const partnerTargets = partnerDay?.targets ?? null')
+  })
+})
+
 const todayView = readFileSync(
   new URL('../app/(app)/today/_components/today-view.tsx', import.meta.url),
   'utf8',
