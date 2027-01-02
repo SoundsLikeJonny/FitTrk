@@ -1221,6 +1221,7 @@ decisions:
 - A second task row. `T47` is the only row this run adds.
 - A mobile test runner, a mobile CI job and a new Playwright suite.
 - Any other row in `TASKS.md`. No row changes status in this run.
+- `AGENTS.md`. This run does not edit it.
 
 ## Run 20270101-212402-coop-set-value-independence
 
@@ -1348,14 +1349,15 @@ finish. That negative result is itself a finding of this plan: the mirrors detac
   rest-timer columns stay exactly as they are.
 - Removing POST pairing, DELETE twin removal, twin finish, the join copy or the co-op-start
   pairing. The bound interpretation keeps all five.
-- Any change to `openapi.json` or `mobile/src/api/generated/**` unless a shape change is
-  discovered in implementation.
+- A request or response shape change in `openapi.json` or `mobile/src/api/generated/**`. This run
+  corrects the `openapi.json:2801` summary string, and orval regenerates the two JSDoc lines in
+  `mobile/src/api/generated/api.ts`. No shape changes.
 - Any change to `vercel.json`, `--accept-data-loss` or the deploy command.
-- Any edit to the system-managed files listed in AGENTS.md.
+- Any hand edit to the system-managed files listed in AGENTS.md. The orval regeneration of
+  `mobile/src/api/generated/api.ts` is the sanctioned path.
 - A mobile test runner, a mobile CI job or a new Playwright suite beyond the one divergence test
   in `e2e/coop.spec.ts`.
 - Any other row in `TASKS.md`. No row changes status in this run.
-- `AGENTS.md`. This run does not edit it.
 
 ## Run 20261231-190320-today-add-food-visible
 
