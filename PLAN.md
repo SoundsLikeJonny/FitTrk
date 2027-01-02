@@ -1221,6 +1221,140 @@ decisions:
 - A second task row. `T47` is the only row this run adds.
 - A mobile test runner, a mobile CI job and a new Playwright suite.
 - Any other row in `TASKS.md`. No row changes status in this run.
+
+## Run 20270101-212402-coop-set-value-independence
+
+### 1. Request
+
+In a co-op workout session, the set VALUES must be independent per partner. Each partner still
+sees the other's sets (shared session visibility stays), but editing weight, reps or completed on
+my side must change only my set, not my partner's twin. Use case: partners lift different weights
+in the same shared session and each records their own numbers.
+
+**Bound interpretation, settled by the orchestrator.** The owner asked only for
+value-independence: weight, reps and completed stop mirroring through `coopSetId`. Structural
+mirroring stays: adding an exercise or set in a co-op session still creates the twin set so both
+partners see it, and finishing one side still finishes the twin. `SetLog.createdByUserId`
+(shipped in `T45`) is the attribution column; no new column is invented. A point where
+value-independence would force a change to structural mirroring or twin finish is escalated, not
+decided. Scope is confirmed, and this run does not re-open it.
+
+### 2. Current state
+
+Measured on the working tree of `main` on 2027-01-02.
+
+**The three value mirrors this request removes:**
+
+- `app/api/sessions/[id]/sets/route.ts:223-229` — PUT, own-set path (`setId` body): updates the
+  caller's set, then `updateMany` mirrors `weight` / `reps` / `completed` / `rpe` onto the twin
+  through `owned.coopSetId` inside one array transaction. This is the core removal.
+- `app/api/sessions/[id]/sets/route.ts:193-199` — PUT, partner-set path (`partnerSetId` body, the
+  `T51` toggle): updates the partner's set, then mirrors the same data onto the caller's twin.
+- `app/api/sessions/[id]/partner/sets/route.ts:70-83` — the `T53` route: updates the partner's
+  set, then `updateMany` mirrors onto the caller's twin set. `app/api/sessions/[id]/route.ts:129-144`
+  needs no edit: the finish-path bulk `sets` update already writes only rows scoped to the caller's
+  own session and never mirrored.
+
+**Structural mirroring that stays, untouched:**
+
+- POST pairing at `app/api/sessions/[id]/sets/route.ts:80-104` — the caller's row and the twin
+  are created in one interactive transaction and linked by `coopSetId` in both directions.
+- DELETE at `app/api/sessions/[id]/sets/route.ts:137-141` — the caller's sets and their twins go
+  together.
+- Twin finish at `app/api/sessions/[id]/route.ts:177-186` — gated on the caller's `finishedAt`,
+  with the `finishedAt: null` where-clause that closes rather than overwrites a finished twin.
+- Join copy at `app/api/sessions/route.ts:240-260` and co-op-start pairing at `:325-349` — twin
+  creation with identical seed values. `app/api/coop-presets/route.ts` seeds per-side preset
+  entries and holds no mirror.
+
+**Visibility needs no new read path.** `GET /api/sessions/[id]` at
+`app/api/sessions/[id]/route.ts:39-69` returns the caller's row plus `partner.setLogs` scoped to
+the resolved partner, with the `createdByUserId` fallback at `:54` and `:65`. Both screens poll
+this route at 3s (web `T14`, mobile `T15`), so after the change the partner's own values remain
+visible in the partner panel while my own list keeps my values.
+
+**Screens hold no control that this change adds or removes.** Web
+`app/session/[id]/_components/session-view.tsx` — own toggle at `:172-177` sends
+`{ setId, completed, weight, reps }`; `updateSet` at `:196-201` sends one own field; the partner
+toggle at `:186-192` sends `partnerSetId`; `updatePartnerSet` at `:206-210` calls the `T53`
+route; the comment at `:204-205` claims the mirror and goes stale. Mobile
+`mobile/app/session/[id]/index.tsx` — `handleToggleSet` at `:157`, `handleTogglePartnerSet` at
+`:177-190` (`partnerSetId` at `:184`), `handlePartnerSetUpdate` at `:194-211` with the same stale
+comment at `:192-193`. Both surfaces need the comment corrected and nothing else.
+
+**Tests pinning the mirrors.** `app/api/sessions/[id]/sets/route.test.ts` — N19 at `:565`
+("mirrors the update onto the twin"), N19b at `:588`, N20 at `:605` ("mirrors exactly weight,
+reps, completed and rpe"), T51-10 at `:771` and T51-14 at `:835` (the partner-path mirrors),
+T51-11 at `:788` and T51-12 at `:801` (single-row paths whose condition changes meaning).
+`app/api/sessions/[id]/partner/sets/route.test.ts` — the mirror case at `:348` and the
+both-writes-in-one-transaction case at `:359`. E2E: `E4` pins structural visibility and `E12`
+pins the deliberate partner write; both stay valid. No E2E asserts the value mirror today.
+
+**Contract.** `openapi.json` carries `partnerSetId` at `:2775` and `coopSetId` / `createdByUserId`
+at `:4120` / `:4124`. Removing the twin write changes no request body and no response row, so
+`openapi.json` and `mobile/src/api/generated/**` stay untouched.
+
+### 3. Approach
+
+One row, `T56`, with `Deps` `T45, T50, T51, T53`, status `todo`, spec `.agents/specs/T56.md`.
+The three mirror writes are removed and each transaction collapses to a single scoped update.
+Every guard stays: the own-set path keeps its `{ id, sessionId, session: { userId } }` scope; the
+partner paths keep the `acceptedPartnerId` resolution and the twin-session scoping, because the
+deliberate partner write is a cross-user write that rule 2 must keep bounding. The mirror tests are
+rewritten RED-first into independence tests: A's PUT changes A's row and names no twin; the
+partner routes write the named partner row and no other. A new coop E2E pins the divergence: A
+edits A's own set weight, A's row changes, B's twin row keeps its value, and B's partner panel
+still shows A's new value. Both surfaces are named in the row: the comment corrections, the web
+E2E and the mobile manual check.
+
+Rejected: removing the `T51` / `T53` partner-write controls. The request removes the automatic
+mirror; deleting a shipped feature is a product decision, recorded as open question 1 in the row
+rather than made here. Rejected: removing the twin on create or the twin finish — the bound
+interpretation keeps both. Rejected: a second row for the screens. No screen gains a control; the
+two stale comments ride in the same PR. Rejected: blank-seeding twins at create. That is a
+structural change to POST, join and co-op start, outside the request, recorded as open question 2.
+
+No place was found where value-independence forces a change to structural mirroring or twin
+finish. That negative result is itself a finding of this plan: the mirrors detach cleanly.
+
+### 4. Risks
+
+- **E4 and E12 are the regression tripwires.** E4 pins visibility (the twin still appears), E12
+  pins the deliberate partner write. A failure in either after this change means a behaviour that
+  stays was broken. Mitigation: the row requires the full coop suite green, with the recorded
+  fresh-server and reset-database conditions, plus the new divergence test.
+- **The mobile screen has no test runner.** Mitigation: the row names the manual check — one
+  co-op session on two accounts, A edits, B's own list keeps B's value, B's partner panel shows
+  A's new value.
+- **A rendered surface stays unverified without a human.** Mitigation: the row states that no
+  surface was opened unless someone opened it.
+- **The tsc baseline can carry stale-client noise.** The `T39` and `T52` evidence recorded 9 to
+  12 spurious errors from a stale generated Prisma client in the sessions routes. Mitigation: run
+  `npx prisma generate` before reading the gate result, as the `T55` evidence did.
+- **The E2E environment is condition-laden.** Turbopack `Too many open files`, a stale
+  `next-server` on port 3000 and a non-reset database each produced false failures in earlier
+  runs. Mitigation: the row carries the fresh-server rule and the `next dev --webpack` fallback
+  with `WATCHPACK_POLLING=true`.
+- **Open questions 1 and 2 are owner decisions.** The partner-write controls' fate and the twin
+  seed values are recorded in the row, not decided. If the owner answers either, only `T56`
+  changes.
+- **A discovered contract change would widen the row.** None is expected, but if the
+  implementation finds a shape change, the same task carries `openapi.json` and the orval
+  regeneration, per AGENTS.md section 2.2.
+
+### 5. Out of scope
+
+- Any change to `prisma/schema.prisma`. `coopSetId`, `createdByUserId`, `coopSessionId` and the
+  rest-timer columns stay exactly as they are.
+- Removing POST pairing, DELETE twin removal, twin finish, the join copy or the co-op-start
+  pairing. The bound interpretation keeps all five.
+- Any change to `openapi.json` or `mobile/src/api/generated/**` unless a shape change is
+  discovered in implementation.
+- Any change to `vercel.json`, `--accept-data-loss` or the deploy command.
+- Any edit to the system-managed files listed in AGENTS.md.
+- A mobile test runner, a mobile CI job or a new Playwright suite beyond the one divergence test
+  in `e2e/coop.spec.ts`.
+- Any other row in `TASKS.md`. No row changes status in this run.
 - `AGENTS.md`. This run does not edit it.
 
 ## Run 20261231-190320-today-add-food-visible

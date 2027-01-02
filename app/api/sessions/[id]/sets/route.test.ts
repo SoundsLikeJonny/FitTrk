@@ -555,7 +555,7 @@ describe('PUT /api/sessions/[id]/sets — twin propagation', () => {
     expect(updateSetLog).toHaveBeenCalledTimes(1)
     expect(updateSetLog).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'sl1' },
+        where: { id: 'sl1', sessionId: 's1' },
         data: { weight: 110, reps: 4, completed: true, rpe: undefined },
       })
     )

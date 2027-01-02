@@ -584,8 +584,7 @@ test('E13: an edit to one partner set leaves the twin value and reaches the part
 
   await linkPartners(ctxA, ctxB, b.email)
 
-  // The account email carries the per-run stamp, so the name is unique per run without reading
-  // the wall clock (rule 13).
+  // The account email carries the per-run stamp, so the name is unique per run.
   const exerciseName = `Coop Press ${b.email}`
   const exerciseRes = await ctxA.request.post('/api/exercises', {
     data: { name: exerciseName, bodyPart: 'Chest', category: 'Compound' },

@@ -194,7 +194,7 @@ export async function PUT(
 
   // The set the body names is the only row this write changes; the twin keeps its own values.
   const updated = await prisma.setLog.update({
-    where: { id: setId },
+    where: { id: setId, sessionId: id },
     data,
     include: { exercise: true },
   })
