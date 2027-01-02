@@ -1553,4 +1553,4 @@ turn. Do not close the issue.
 | G5 | `npx --yes orval@8.57.0` | only `mobile/src/api/generated/schemas/macroTargets.ts` changed |
 | M1 | manual mobile check | not run: no device or emulator was opened |
 | R1 | rendered web check | not opened: no browser opened the Today page; checks are unit/jsdom/source-text only |
-| PR | [#92](https://github.com/SoundsLikeJonny/FitTrk/pull/92) to `main` | open; the owner asked for the merge when done |
+| PR | [#92](https://github.com/SoundsLikeJonny/FitTrk/pull/92) to `main` | merged by the owner's request as `84dad77`; `Build check` and `Vercel` passed before the merge |
