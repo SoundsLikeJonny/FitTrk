@@ -28,6 +28,11 @@ model User {
 
   partnershipsAsA Partnership[] @relation("PartnershipUserA")
   partnershipsAsB Partnership[] @relation("PartnershipUserB")
+
+  coopPresetsAsA      CoopWorkoutPreset[] @relation("CoopPresetUserA")
+  coopPresetsAsB      CoopWorkoutPreset[] @relation("CoopPresetUserB")
+  createdCoopPresets  CoopWorkoutPreset[] @relation("CoopPresetCreatedBy")
+  coopPresetEntries   CoopPresetEntry[]
 }
 
 model Account {
@@ -83,6 +88,7 @@ model Exercise {
 
   templateExercises TemplateExercise[]
   setLogs           SetLog[]
+  coopPresetEntries CoopPresetEntry[]
 
   @@index([userId])
   @@index([bodyPart])
@@ -138,9 +144,56 @@ model WorkoutSession {
   coopSession   WorkoutSession?  @relation("SessionTwin", fields: [coopSessionId], references: [id], onDelete: SetNull)
   twinSessions  WorkoutSession[] @relation("SessionTwin")
 
+  coopPresetId String?
+  coopPreset   CoopWorkoutPreset? @relation(fields: [coopPresetId], references: [id], onDelete: SetNull)
+
   @@index([userId])
   @@index([templateId])
   @@index([coopSessionId])
+  @@index([coopPresetId])
+}
+
+// A shared workout preset for one canonical pair. Both partners can start a session from it, and
+// each side seeds from its own CoopPresetEntry rows.
+model CoopWorkoutPreset {
+  id              String   @id @default(cuid())
+  name            String
+  userAId         String
+  userBId         String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  userA     User @relation("CoopPresetUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB     User @relation("CoopPresetUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  createdBy User @relation("CoopPresetCreatedBy", fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  entries  CoopPresetEntry[]
+  sessions WorkoutSession[]
+
+  @@index([userAId])
+  @@index([userBId])
+}
+
+// One row per exercise per side. `sets`, `reps` and `weight` are that side's own numbers, so the
+// two partners start the next session with the values each of them lifted.
+model CoopPresetEntry {
+  id         String  @id @default(cuid())
+  presetId   String
+  exerciseId String
+  order      Int
+  userId     String
+  sets       Int
+  reps       Int
+  weight     Float
+
+  preset   CoopWorkoutPreset @relation(fields: [presetId], references: [id], onDelete: Cascade)
+  exercise Exercise          @relation(fields: [exerciseId], references: [id])
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([presetId, exerciseId, userId])
+  @@index([presetId])
+  @@index([exerciseId])
 }
 
 model SetLog {

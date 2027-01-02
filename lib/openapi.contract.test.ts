@@ -264,8 +264,8 @@ describe('T50 session start contract', () => {
   })
 
   it('T50-29 adds no path key', () => {
-    // T53 adds the partner sets path, so the pinned count is 31.
-    expect(Object.keys(doc.paths)).toHaveLength(31)
+    // T54 adds the two coop preset paths, so the pinned count is 33.
+    expect(Object.keys(doc.paths)).toHaveLength(33)
   })
 })
 
@@ -306,6 +306,85 @@ describe('T52 macro targets contract', () => {
   })
 })
 
+describe('T54 coop preset contract', () => {
+  const schemas = doc.components.schemas
+  const presetsPath = doc.paths['/api/coop-presets']
+  const presetPath = doc.paths['/api/coop-presets/{id}']
+  const jsonSchema = (entry: { content: Record<string, { schema: unknown }> }) =>
+    entry.content['application/json'].schema as Record<string, any>
+
+  it('T54-1 documents the list and create operations', () => {
+    expect(presetsPath.get.operationId).toBe('listCoopPresets')
+    expect(presetsPath.post.operationId).toBe('createCoopPreset')
+    expect(presetsPath.get.security).toEqual([{ bearerAuth: [] }])
+    expect(presetsPath.post.security).toEqual([{ bearerAuth: [] }])
+  })
+
+  it('T54-2 documents the delete operation with an id path parameter', () => {
+    expect(presetPath.delete.operationId).toBe('deleteCoopPreset')
+    expect(presetPath.delete.parameters).toEqual([
+      { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+    ])
+    expect(presetPath.delete.security).toEqual([{ bearerAuth: [] }])
+  })
+
+  it('T54-3 references the CoopWorkoutPreset schema from the 200 and 201 responses', () => {
+    expect(jsonSchema(presetsPath.get.responses['200']).items.$ref).toBe(
+      '#/components/schemas/CoopWorkoutPreset'
+    )
+    expect(jsonSchema(presetsPath.post.responses['201']).$ref).toBe(
+      '#/components/schemas/CoopWorkoutPreset'
+    )
+  })
+
+  it('T54-4 declares the two new schemas with their required arrays', () => {
+    expect(schemas.CoopWorkoutPreset.required).toEqual([
+      'id',
+      'name',
+      'userAId',
+      'userBId',
+      'createdByUserId',
+      'createdAt',
+      'updatedAt',
+      'entries',
+    ])
+    expect(schemas.CoopPresetEntry.required).toEqual([
+      'id',
+      'presetId',
+      'exerciseId',
+      'order',
+      'userId',
+      'sets',
+      'reps',
+      'weight',
+    ])
+    expect(Object.keys(schemas.CoopPresetEntry.properties).sort()).toEqual([
+      'exerciseId',
+      'id',
+      'order',
+      'presetId',
+      'reps',
+      'sets',
+      'userId',
+      'weight',
+    ])
+  })
+
+  it('T54-5 declares coopPresetId as a string on the sessions POST body', () => {
+    const body = jsonSchema(doc.paths['/api/sessions'].post.requestBody)
+    expect(body.properties.coopPresetId).toEqual({ type: 'string' })
+  })
+
+  it('T54-6 keeps the sessions POST body free of a required array', () => {
+    const body = jsonSchema(doc.paths['/api/sessions'].post.requestBody)
+    expect(body.required).toBeUndefined()
+  })
+
+  it('T54-7 holds 33 path keys', () => {
+    expect(Object.keys(doc.paths)).toHaveLength(33)
+  })
+})
+
 describe('document-wide invariants', () => {
   it('adds no 413, 415 or 429 response to any other path', () => {
     const offenders: string[] = []
@@ -323,8 +402,8 @@ describe('document-wide invariants', () => {
     expect(offenders).toEqual([])
   })
 
-  it('holds 31 path keys', () => {
-    expect(Object.keys(doc.paths)).toHaveLength(31)
+  it('holds 33 path keys', () => {
+    expect(Object.keys(doc.paths)).toHaveLength(33)
   })
 
   it('holds a headers key only on the 429 entry of the two rate-limited paths', () => {

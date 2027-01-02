@@ -6,7 +6,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useGetPartner, useListWorkouts, useStartSession } from '@/src/api/generated/api';
+import {
+  useGetPartner, useListWorkouts, useStartSession,
+  useListCoopPresets, useDeleteCoopPreset,
+} from '@/src/api/generated/api';
 import { ApiError, getErrorMessage } from '@/src/api/customFetch';
 import type { WorkoutTemplate } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
@@ -16,6 +19,8 @@ export default function WorkoutsScreen() {
   const { data: workouts, isLoading, refetch, error } = useListWorkouts();
   const { data: partner } = useGetPartner();
   const startMutation = useStartSession();
+  const { data: presets, refetch: refetchPresets } = useListCoopPresets();
+  const deletePresetMutation = useDeleteCoopPreset();
   const [refreshing, setRefreshing] = useState(false);
 
   const partnerActiveSessionId = partner?.partnerActiveSessionId ?? null;
@@ -25,12 +30,13 @@ export default function WorkoutsScreen() {
   useFocusEffect(
     useCallback(() => {
       refetch();
-    }, [refetch]),
+      refetchPresets();
+    }, [refetch, refetchPresets]),
   );
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([refetch(), refetchPresets()]);
     setRefreshing(false);
   };
 
@@ -54,6 +60,48 @@ export default function WorkoutsScreen() {
       const msg = getErrorMessage(e, 'Failed to join workout');
       if (Platform.OS === 'web') alert(msg);
       else Alert.alert('Error', msg);
+    }
+  };
+
+  const startPreset = async (presetId: string) => {
+    try {
+      const session = await startMutation.mutateAsync({ data: { coopPresetId: presetId } });
+      if (session?.id) router.push(`/session/${session.id}`);
+    } catch (e) {
+      // A 409 that names the caller's own open session sends the caller into it, as the join path
+      // does. Any other 409 carries the server's reason.
+      if (e instanceof ApiError && e.status === 409) {
+        const conflictId = (e.body as { sessionId?: unknown } | undefined)?.sessionId;
+        if (typeof conflictId === 'string' && conflictId) {
+          router.push(`/session/${conflictId}`);
+          return;
+        }
+      }
+      const msg = getErrorMessage(e, 'Failed to start the shared preset');
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Error', msg);
+    }
+  };
+
+  const deletePreset = (presetId: string, presetName: string) => {
+    const doDelete = async () => {
+      try {
+        await deletePresetMutation.mutateAsync({ id: presetId });
+        await refetchPresets();
+      } catch (e) {
+        const msg = getErrorMessage(e, 'Failed to delete the shared preset');
+        if (Platform.OS === 'web') alert(msg);
+        else Alert.alert('Error', msg);
+      }
+    };
+    const body = `Delete the shared preset "${presetName}"?`;
+    if (Platform.OS === 'web') {
+      if (confirm(body)) doDelete();
+    } else {
+      Alert.alert('Delete Preset', body, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: doDelete },
+      ]);
     }
   };
 
@@ -110,6 +158,41 @@ export default function WorkoutsScreen() {
           <Text style={styles.joinText}>Join partner's workout</Text>
         </Pressable>
       )}
+      {(presets ?? []).length > 0 && (
+        <View style={styles.presetsSection}>
+          <Text style={styles.presetsTitle}>Shared presets</Text>
+          {(presets ?? []).map((preset) => (
+            <View key={preset?.id} style={styles.presetRow}>
+              <View style={styles.presetInfo}>
+                <Text style={styles.presetName} numberOfLines={1}>
+                  {preset?.name ?? 'Preset'}
+                </Text>
+                <Text style={styles.presetCount}>
+                  {preset?.entries?.length ?? 0} entries
+                </Text>
+              </View>
+              <Pressable
+                style={({ pressed }) => [styles.presetAction, pressed && styles.cardPressed]}
+                onPress={() => startPreset(preset?.id ?? '')}
+                disabled={startMutation.isPending}
+                accessibilityRole="button"
+                accessibilityLabel={`Start ${preset?.name ?? 'preset'}`}
+              >
+                <Ionicons name="play" size={18} color={Colors.primary} />
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.presetAction, pressed && styles.cardPressed]}
+                onPress={() => deletePreset(preset?.id ?? '', preset?.name ?? 'preset')}
+                disabled={deletePresetMutation.isPending}
+                accessibilityRole="button"
+                accessibilityLabel={`Delete ${preset?.name ?? 'preset'}`}
+              >
+                <Ionicons name="trash" size={18} color={Colors.dark.mutedForeground} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
       <FlatList
         data={workouts ?? []}
         keyExtractor={(item) => item?.id ?? Math.random().toString()}
@@ -159,6 +242,37 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.dark.card,
   },
   joinText: { fontSize: 15, fontFamily: Fonts.bodySemiBold, color: Colors.dark.foreground },
+  presetsSection: { paddingHorizontal: Spacing.md, marginBottom: Spacing.sm },
+  presetsTitle: {
+    fontSize: 12,
+    fontFamily: Fonts.bodyMedium,
+    color: Colors.dark.mutedForeground,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: Spacing.xs,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.dark.card,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.xs,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+  },
+  presetInfo: { flex: 1, minWidth: 0 },
+  presetName: { fontSize: 15, fontFamily: Fonts.bodyMedium, color: Colors.dark.foreground },
+  presetCount: { fontSize: 12, fontFamily: Fonts.body, color: Colors.dark.mutedForeground, marginTop: 2 },
+  presetAction: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.dark.muted,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   listContent: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.xxl },
   card: {
     backgroundColor: Colors.dark.card,

@@ -5,4 +5,5 @@ export type StartSessionBody = {
   name?: string;
   sessionId?: string;
   coop?: boolean;
+  coopPresetId?: string;
 };

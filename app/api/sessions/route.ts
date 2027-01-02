@@ -86,6 +86,8 @@ export async function POST(request: NextRequest) {
   const { templateId, name, sessionId } = body ?? {}
   // Honoured only as a non-empty string; anything else takes the pre-existing path.
   const joinId = typeof sessionId === 'string' && sessionId.length > 0 ? sessionId : null
+  const presetId =
+    typeof body?.coopPresetId === 'string' && body.coopPresetId.length > 0 ? body.coopPresetId : null
 
   const existing = await prisma.workoutSession.findFirst({
     where: { userId: session.user.id, finishedAt: null },
@@ -107,6 +109,106 @@ export async function POST(request: NextRequest) {
       { error: 'You already have an active workout', sessionId: existing.id, name: existing.name },
       { status: 409 }
     )
+  }
+
+  if (presetId) {
+    // The preset path wins over a named sessionId: a preset start is always a fresh pair.
+    const preset = await prisma.coopWorkoutPreset.findFirst({
+      where: { id: presetId, OR: [{ userAId: session.user.id }, { userBId: session.user.id }] },
+      include: { entries: true },
+    })
+    if (!preset) return NextResponse.json({ error: 'Preset not found' }, { status: 404 })
+
+    const partnerId = await acceptedPartnerId(session.user.id)
+    if (!partnerId) return NextResponse.json({ error: 'Preset not found' }, { status: 404 })
+    // A preset belongs to one canonical pair. A preset from a revoked pair is not startable.
+    const otherId = preset.userAId === session.user.id ? preset.userBId : preset.userAId
+    if (otherId !== partnerId) {
+      return NextResponse.json({ error: 'Preset not found' }, { status: 404 })
+    }
+
+    const partnerOpen = await prisma.workoutSession.findFirst({
+      where: { userId: partnerId, finishedAt: null },
+      select: { id: true },
+    })
+    if (partnerOpen) {
+      return NextResponse.json(
+        { error: 'Your partner already has an active workout' },
+        { status: 409 }
+      )
+    }
+
+    // Interactive callback, not the array form: each new set id must be written back onto its
+    // partner. 3 + S + 2P statements, so the 5s default is raised.
+    const created = await prisma.$transaction(
+      async (tx) => {
+        const caller = await tx.workoutSession.create({
+          data: {
+            userId: session.user.id,
+            templateId: null,
+            name: preset.name,
+            coopPresetId: preset.id,
+          },
+        })
+        const twin = await tx.workoutSession.create({
+          data: {
+            userId: partnerId,
+            templateId: null,
+            name: preset.name,
+            coopPresetId: preset.id,
+            coopSessionId: caller.id,
+          },
+        })
+        await tx.workoutSession.updateMany({
+          where: { id: caller.id, userId: session.user.id },
+          data: { coopSessionId: twin.id },
+        })
+
+        const mine = new Map<string, string>()
+        const theirs = new Map<string, string>()
+        for (const entry of preset.entries) {
+          const target = entry.userId === session.user.id ? mine : entry.userId === partnerId ? theirs : null
+          if (!target) continue
+          for (let setNumber = 1; setNumber <= entry.sets; setNumber++) {
+            const row = await tx.setLog.create({
+              data: {
+                sessionId: entry.userId === session.user.id ? caller.id : twin.id,
+                exerciseId: entry.exerciseId,
+                order: entry.order,
+                setNumber,
+                weight: entry.weight,
+                reps: entry.reps,
+                completed: false,
+                createdByUserId: session.user.id,
+              },
+            })
+            target.set(`${entry.exerciseId}:${setNumber}`, row.id)
+          }
+        }
+
+        // A set with no counterpart on the other side keeps coopSetId null.
+        for (const [key, callerSetId] of mine) {
+          const twinSetId = theirs.get(key)
+          if (!twinSetId) continue
+          await tx.setLog.updateMany({
+            where: { id: callerSetId, sessionId: caller.id, session: { userId: session.user.id } },
+            data: { coopSetId: twinSetId },
+          })
+          await tx.setLog.updateMany({
+            where: { id: twinSetId, sessionId: twin.id, session: { userId: partnerId } },
+            data: { coopSetId: callerSetId },
+          })
+        }
+        return caller
+      },
+      { timeout: 15000 }
+    )
+
+    const started = await prisma.workoutSession.findFirst({
+      where: { id: created.id, userId: session.user.id },
+      include: sessionInclude,
+    })
+    return NextResponse.json(started)
   }
 
   if (joinId) {

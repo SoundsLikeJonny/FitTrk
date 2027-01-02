@@ -11,6 +11,7 @@ vi.mock('@/lib/db', () => ({
     workoutSession: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
     workoutTemplate: { findFirst: vi.fn() },
     setLog: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
+    coopWorkoutPreset: { findFirst: vi.fn() },
     $transaction: vi.fn(),
   },
 }))
@@ -29,6 +30,7 @@ const findFirstTemplate = vi.mocked(prisma.workoutTemplate.findFirst)
 const findFirstSetLog = vi.mocked(prisma.setLog.findFirst)
 const createSetLog = vi.mocked(prisma.setLog.create)
 const updateManySetLogs = vi.mocked(prisma.setLog.updateMany)
+const findFirstPreset = vi.mocked(prisma.coopWorkoutPreset.findFirst)
 const $transaction = prisma.$transaction as unknown as Mock
 
 const CALLER = 'u1'
@@ -118,6 +120,7 @@ beforeEach(() => {
   findFirstSession.mockResolvedValue(null)
   findFirstTemplate.mockResolvedValue(null)
   findFirstSetLog.mockResolvedValue(null)
+  findFirstPreset.mockResolvedValue(null)
   createSession.mockResolvedValue({ id: 's2', coopSessionId: null, setLogs: [] } as never)
   updateManySessions.mockResolvedValue({ count: 1 } as never)
   createSetLog.mockResolvedValue({ id: 'c1' } as never)
@@ -988,4 +991,337 @@ describe('openapi.json /api/sessions', () => {
     expect(body.properties.sessionId).toEqual({ type: 'string' })
     expect(body.required).toBeUndefined()
   })
+})
+
+describe('POST /api/sessions — the coop preset start', () => {
+  const STARTED = {
+    id: 's1',
+    userId: CALLER,
+    name: 'Push Day',
+    coopSessionId: 'twin1',
+    setLogs: [],
+  }
+
+  const PRESET = {
+    id: 'cp1',
+    name: 'Push Day',
+    userAId: CALLER,
+    userBId: PARTNER,
+    createdByUserId: CALLER,
+    entries: [
+      { id: 'pe1', presetId: 'cp1', exerciseId: 'e1', order: 0, userId: CALLER, sets: 2, reps: 5, weight: 100 },
+      { id: 'pe2', presetId: 'cp1', exerciseId: 'e1', order: 0, userId: PARTNER, sets: 3, reps: 8, weight: 80 },
+    ],
+  }
+
+  /** The three findFirst calls of a preset start, in handler order. */
+  function mockPresetLookups(started: unknown = STARTED) {
+    findFirstSession
+      .mockResolvedValueOnce(null as never)
+      .mockResolvedValueOnce(null as never)
+      .mockResolvedValueOnce(started as never)
+    createSession
+      .mockResolvedValueOnce({ id: 's1' } as never)
+      .mockResolvedValueOnce({ id: 'twin1' } as never)
+  }
+
+  const setPayloads = () => createSetLog.mock.calls.map(([arg]) => (arg as any).data)
+
+  it('404s a preset the caller cannot read and starts no transaction', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(null)
+
+    const res = await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(res.status).toBe(404)
+    await expect(res.json()).resolves.toEqual({ error: 'Preset not found' })
+    expect($transaction).not.toHaveBeenCalled()
+    expect(createSession).not.toHaveBeenCalled()
+  })
+
+  it('reads the preset scoped to the caller on either side', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+
+    await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(findFirstPreset).toHaveBeenCalledWith({
+      where: { id: 'cp1', OR: [{ userAId: CALLER }, { userBId: CALLER }] },
+      include: { entries: true },
+    })
+  })
+
+  it('404s a preset with no accepted partner', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(null)
+
+    const res = await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(res.status).toBe(404)
+    await expect(res.json()).resolves.toEqual({ error: 'Preset not found' })
+    expect($transaction).not.toHaveBeenCalled()
+  })
+
+  it('404s a preset whose other id is not the accepted partner', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue({ ...PRESET, userBId: 'u9' } as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+
+    const res = await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(res.status).toBe(404)
+    await expect(res.json()).resolves.toEqual({ error: 'Preset not found' })
+    expect($transaction).not.toHaveBeenCalled()
+  })
+
+  it('409s when the partner already has an active workout', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstSession
+      .mockResolvedValueOnce(null as never)
+      .mockResolvedValueOnce({ id: 'ps1' } as never)
+
+    const res = await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(res.status).toBe(409)
+    await expect(res.json()).resolves.toEqual({ error: 'Your partner already has an active workout' })
+    expect($transaction).not.toHaveBeenCalled()
+    expect(createSession).not.toHaveBeenCalled()
+  })
+
+  it('reads the partner open session scoped to the accepted partner', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    findFirstSession
+      .mockResolvedValueOnce(null as never)
+      .mockResolvedValueOnce({ id: 'ps1' } as never)
+
+    await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(findFirstSession).toHaveBeenNthCalledWith(2, {
+      where: { userId: PARTNER, finishedAt: null },
+      select: { id: true },
+    })
+  })
+
+  it('creates both sessions in one interactive transaction with a raised timeout', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+
+    await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect($transaction).toHaveBeenCalledTimes(1)
+    expect($transaction.mock.calls[0][0]).toBeInstanceOf(Function)
+    expect($transaction.mock.calls[0][1]).toEqual({ timeout: 15000 })
+  })
+
+  it('creates the caller session and the twin with the preset name and link', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+
+    await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(createSession).toHaveBeenCalledTimes(2)
+    expect(createSession).toHaveBeenNthCalledWith(1, {
+      data: { userId: CALLER, templateId: null, name: 'Push Day', coopPresetId: 'cp1' },
+    })
+    expect(createSession).toHaveBeenNthCalledWith(2, {
+      data: {
+        userId: PARTNER,
+        templateId: null,
+        name: 'Push Day',
+        coopPresetId: 'cp1',
+        coopSessionId: 's1',
+      },
+    })
+  })
+
+  it('links the caller session back to the twin', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+
+    await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(updateManySessions).toHaveBeenCalledTimes(1)
+    expect(updateManySessions).toHaveBeenCalledWith({
+      where: { id: 's1', userId: CALLER },
+      data: { coopSessionId: 'twin1' },
+    })
+  })
+
+  it('seeds each side from its own entry', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+    createSetLog
+      .mockResolvedValueOnce({ id: 'c1' } as never)
+      .mockResolvedValueOnce({ id: 'c2' } as never)
+      .mockResolvedValueOnce({ id: 't1' } as never)
+      .mockResolvedValueOnce({ id: 't2' } as never)
+      .mockResolvedValueOnce({ id: 't3' } as never)
+
+    await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    const mine = setPayloads().filter((data) => data.sessionId === 's1')
+    const theirs = setPayloads().filter((data) => data.sessionId === 'twin1')
+    expect(mine).toHaveLength(2)
+    expect(theirs).toHaveLength(3)
+    for (const data of mine) expect(data).toMatchObject({ weight: 100, reps: 5 })
+    for (const data of theirs) expect(data).toMatchObject({ weight: 80, reps: 8 })
+  })
+
+  it('stamps each seeded set with the entry order and the caller author', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue({
+      ...PRESET,
+      entries: [
+        { ...PRESET.entries[0], order: 2, sets: 1 },
+        { ...PRESET.entries[1], order: 2, sets: 1 },
+      ],
+    } as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+    createSetLog
+      .mockResolvedValueOnce({ id: 'c1' } as never)
+      .mockResolvedValueOnce({ id: 't1' } as never)
+
+    await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(setPayloads()).toHaveLength(2)
+    for (const data of setPayloads()) {
+      expect(data).toMatchObject({ order: 2, completed: false, createdByUserId: CALLER })
+    }
+  })
+
+  it('pairs each set by exerciseId and setNumber through coopSetId', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue({
+      ...PRESET,
+      entries: [
+        { ...PRESET.entries[0], sets: 2 },
+        { ...PRESET.entries[1], sets: 2 },
+      ],
+    } as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+    createSetLog
+      .mockResolvedValueOnce({ id: 'c1' } as never)
+      .mockResolvedValueOnce({ id: 'c2' } as never)
+      .mockResolvedValueOnce({ id: 't1' } as never)
+      .mockResolvedValueOnce({ id: 't2' } as never)
+
+    await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(updateManySetLogs).toHaveBeenCalledTimes(4)
+    expect(updateManySetLogs).toHaveBeenNthCalledWith(1, {
+      where: { id: 'c1', sessionId: 's1', session: { userId: CALLER } },
+      data: { coopSetId: 't1' },
+    })
+    expect(updateManySetLogs).toHaveBeenNthCalledWith(2, {
+      where: { id: 't1', sessionId: 'twin1', session: { userId: PARTNER } },
+      data: { coopSetId: 'c1' },
+    })
+    expect(updateManySetLogs).toHaveBeenNthCalledWith(3, {
+      where: { id: 'c2', sessionId: 's1', session: { userId: CALLER } },
+      data: { coopSetId: 't2' },
+    })
+    expect(updateManySetLogs).toHaveBeenNthCalledWith(4, {
+      where: { id: 't2', sessionId: 'twin1', session: { userId: PARTNER } },
+      data: { coopSetId: 'c2' },
+    })
+  })
+
+  it('leaves an unpaired set with a null coopSetId', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue({
+      ...PRESET,
+      entries: [
+        { ...PRESET.entries[0], sets: 2 },
+        { ...PRESET.entries[1], sets: 1 },
+      ],
+    } as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+    createSetLog
+      .mockResolvedValueOnce({ id: 'c1' } as never)
+      .mockResolvedValueOnce({ id: 'c2' } as never)
+      .mockResolvedValueOnce({ id: 't1' } as never)
+
+    await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    const unpaired = setPayloads().find((data) => data.setNumber === 2 && data.sessionId === 's1')
+    expect(unpaired?.coopSetId).toBeUndefined()
+    expect(updateManySetLogs).toHaveBeenCalledTimes(2)
+    for (const [arg] of updateManySetLogs.mock.calls) {
+      expect((arg as any).where.id).not.toBe('c2')
+    }
+  })
+
+  it('200s the caller session re-read scoped to the caller', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+
+    const res = await POST(postRequest({ coopPresetId: 'cp1' }))
+
+    expect(res.status).toBe(200)
+    await expect(res.json()).resolves.toEqual(STARTED)
+    expect(findFirstSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { id: 's1', userId: CALLER } })
+    )
+  })
+
+  it('ignores a body partnerId and twins the accepted partner', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+
+    await POST(postRequest({ coopPresetId: 'cp1', partnerId: 'u9' }))
+
+    expect(createSession).toHaveBeenNthCalledWith(2, {
+      data: expect.objectContaining({ userId: PARTNER }),
+    })
+  })
+
+  it('takes the preset path when the body also carries a sessionId', async () => {
+    signedIn()
+    findFirstPreset.mockResolvedValue(PRESET as never)
+    findFirstPartnership.mockResolvedValue(partnership())
+    mockPresetLookups()
+
+    const res = await POST(postRequest({ coopPresetId: 'cp1', sessionId: 'ps1' }))
+
+    expect(res.status).toBe(200)
+    expect(findFirstPreset).toHaveBeenCalled()
+    expect(createSession).toHaveBeenNthCalledWith(1, {
+      data: expect.objectContaining({ coopPresetId: 'cp1' }),
+    })
+  })
+
+  it.each([[''], [5], [null], [true]])(
+    'treats coopPresetId %s as absent and takes the plain path',
+    async (coopPresetId) => {
+      signedIn()
+
+      const res = await POST(postRequest({ coopPresetId }))
+
+      expect(res.status).toBe(200)
+      expect(findFirstPreset).not.toHaveBeenCalled()
+      expect($transaction).not.toHaveBeenCalled()
+    }
+  )
 })
