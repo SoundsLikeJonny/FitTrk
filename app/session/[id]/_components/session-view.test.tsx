@@ -683,7 +683,7 @@ describe('SessionView — partner set weight and reps', () => {
   it('sends an integer reps value from the mobile partner row', () => {
     const panel = mobileSessionSource.match(/testID="partner-panel"([\s\S]*?)\{exerciseGroups\.map/)
 
-    // SetLog.reps is Int, so a float from the field makes Prisma throw and the twin mirror is lost.
+    // SetLog.reps is Int, so a float from the field makes Prisma throw and the write is lost.
     expect(panel?.[1]).toContain('parseInt(partnerDraftFor(s).reps, 10) || 0')
     expect(panel?.[1]).not.toContain('parseFloat(partnerDraftFor(s).reps)')
   })

@@ -3874,7 +3874,7 @@ export const getUpdatePartnerSessionSetUrl = (id: string,) => {
 }
 
 /**
- * @summary Update the accepted partner's set weight and reps and mirror them to the caller twin
+ * @summary Update the accepted partner's set weight and reps
  */
 export const updatePartnerSessionSet = async (id: string,
     updatePartnerSessionSetBody: UpdatePartnerSessionSetBody, options?: Parameters<typeof customFetch>[1]): Promise<SetLog> => {
@@ -3926,7 +3926,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdatePartnerSessionSetMutationError = ErrorType<Error>
     export type UpdatePartnerSessionSetMutationVariables = {id: string;data: BodyType<UpdatePartnerSessionSetBody>}
 
-    /** @summary Update the accepted partner's set weight and reps and mirror them to the caller twin */
+    /** @summary Update the accepted partner's set weight and reps */
 export const useUpdatePartnerSessionSet = <TError = ErrorType<Error>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePartnerSessionSet>>, TError,UpdatePartnerSessionSetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<

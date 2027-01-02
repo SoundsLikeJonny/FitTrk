@@ -478,8 +478,8 @@ describe('POST /api/sessions/[id]/sets — set attribution', () => {
 
     expect(res.status).toBe(200)
     expect(createSetLog).toHaveBeenCalledTimes(2)
-    // The caller performed the set, so the mirrored row carries the caller's id. That is what lets
-    // the partner's screen label the mirror as the caller's set.
+    // The caller performed the set, so the twin row carries the caller's id. That is what lets
+    // the partner's screen label the twin as the caller's set.
     for (const call of createSetLog.mock.calls) {
       expect((call[0] as any).data.createdByUserId).toBe(CALLER)
     }
@@ -531,14 +531,14 @@ describe('PUT /api/sessions/[id]/sets — twin propagation', () => {
     expect(updateSetLog).not.toHaveBeenCalled()
   })
 
-  it('N17 reads the owned set with its twin link and the session twin link', async () => {
+  it('N17 reads the owned set scoped to the caller with no twin link', async () => {
     signedIn()
 
     await PUT(putRequest({ setId: 'sl1', weight: 110 }), params)
 
     expect(findFirstSetLog).toHaveBeenCalledWith({
       where: { id: 'sl1', sessionId: 's1', session: { userId: CALLER } },
-      select: { id: true, coopSetId: true, session: { select: { coopSessionId: true } } },
+      select: { id: true },
     })
   })
 
@@ -562,7 +562,7 @@ describe('PUT /api/sessions/[id]/sets — twin propagation', () => {
     expect($transaction).not.toHaveBeenCalled()
   })
 
-  it('N19 mirrors the update onto the twin inside one array transaction', async () => {
+  it('N19 updates only the caller set and opens no transaction', async () => {
     signedIn()
     findFirstSetLog.mockResolvedValue({
       id: 'sl1',
@@ -577,15 +577,12 @@ describe('PUT /api/sessions/[id]/sets — twin propagation', () => {
     )
 
     expect(res.status).toBe(200)
-    expect($transaction).toHaveBeenCalledTimes(1)
-    expect($transaction.mock.calls[0][0]).toHaveLength(2)
-    expect(updateManySetLog).toHaveBeenCalledWith({
-      where: { id: 'sl2', sessionId: 's2' },
-      data: { weight: 110, reps: 4, completed: true, rpe: undefined },
-    })
+    expect(updateSetLog).toHaveBeenCalledTimes(1)
+    expect(updateManySetLog).not.toHaveBeenCalled()
+    expect($transaction).not.toHaveBeenCalled()
   })
 
-  it('N19b skips the twin write when the body carries no changes', async () => {
+  it('N19b writes one row and resolves no partner when the body carries no field change', async () => {
     signedIn()
     findFirstSetLog.mockResolvedValue({
       id: 'sl1',
@@ -597,12 +594,13 @@ describe('PUT /api/sessions/[id]/sets — twin propagation', () => {
     const res = await PUT(putRequest({ setId: 'sl1' }), params)
 
     expect(res.status).toBe(200)
-    // An all-undefined data object would reach the twin as updateMany({ data: {} }).
-    expect($transaction).not.toHaveBeenCalled()
+    expect(updateSetLog).toHaveBeenCalledTimes(1)
     expect(updateManySetLog).not.toHaveBeenCalled()
+    expect($transaction).not.toHaveBeenCalled()
+    expect(findFirstPartnership).not.toHaveBeenCalled()
   })
 
-  it('N20 mirrors exactly weight, reps, completed and rpe', async () => {
+  it('N20 writes exactly weight, reps, completed and rpe to the caller set', async () => {
     signedIn()
     findFirstSetLog.mockResolvedValue({
       id: 'sl1',
@@ -611,13 +609,18 @@ describe('PUT /api/sessions/[id]/sets — twin propagation', () => {
     } as never)
     findFirstPartnership.mockResolvedValue(partnership())
 
-    await PUT(putRequest({ setId: 'sl1', weight: 110, reps: 4, completed: true, rpe: 8 }), params)
+    const res = await PUT(
+      putRequest({ setId: 'sl1', weight: 110, reps: 4, completed: true, rpe: 8 }),
+      params
+    )
 
-    const twinData = (updateManySetLog.mock.calls[0][0] as any).data
-    expect(Object.keys(twinData).sort()).toEqual(['completed', 'reps', 'rpe', 'weight'])
+    expect(res.status).toBe(200)
+    const data = (updateSetLog.mock.calls[0][0] as any).data
+    expect(Object.keys(data).sort()).toEqual(['completed', 'reps', 'rpe', 'weight'])
+    expect(updateManySetLog).not.toHaveBeenCalled()
   })
 
-  it('N21 updates only the caller set when there is no accepted partner', async () => {
+  it('N21 resolves no partner on the own-set path', async () => {
     signedIn()
     findFirstSetLog.mockResolvedValue({
       id: 'sl1',
@@ -630,10 +633,10 @@ describe('PUT /api/sessions/[id]/sets — twin propagation', () => {
 
     expect(res.status).toBe(200)
     expect(updateSetLog).toHaveBeenCalledTimes(1)
-    expect($transaction).not.toHaveBeenCalled()
+    expect(findFirstPartnership).not.toHaveBeenCalled()
   })
 
-  it('N22 updates only the caller set when the twin session does not resolve', async () => {
+  it('N22 resolves no twin session on the own-set path', async () => {
     signedIn()
     findFirstSetLog.mockResolvedValue({
       id: 'sl1',
@@ -647,7 +650,7 @@ describe('PUT /api/sessions/[id]/sets — twin propagation', () => {
 
     expect(res.status).toBe(200)
     expect(updateSetLog).toHaveBeenCalledTimes(1)
-    expect($transaction).not.toHaveBeenCalled()
+    expect(findFirstSession).not.toHaveBeenCalled()
   })
 })
 
@@ -722,7 +725,7 @@ describe('PUT /api/sessions/[id]/sets — partner set toggle', () => {
     expect(findFirstSetLog).not.toHaveBeenCalled()
   })
 
-  it('T51-7 reads the partner set scoped to the twin session', async () => {
+  it('T51-7 reads the partner set scoped to the twin session with no twin link', async () => {
     signedIn()
     coopSession()
     findFirstPartnership.mockResolvedValue(partnership())
@@ -731,7 +734,7 @@ describe('PUT /api/sessions/[id]/sets — partner set toggle', () => {
 
     expect(findFirstSetLog).toHaveBeenCalledWith({
       where: { id: 'pl1', sessionId: 's2' },
-      select: { id: true, coopSetId: true },
+      select: { id: true },
     })
   })
 
@@ -747,7 +750,7 @@ describe('PUT /api/sessions/[id]/sets — partner set toggle', () => {
     await expect(res.json()).resolves.toEqual({ error: 'Not found' })
     expect(findFirstSetLog).toHaveBeenCalledWith({
       where: { id: 'pl1', sessionId: 's2' },
-      select: { id: true, coopSetId: true },
+      select: { id: true },
     })
     expect(updateSetLog).not.toHaveBeenCalled()
   })
@@ -768,7 +771,7 @@ describe('PUT /api/sessions/[id]/sets — partner set toggle', () => {
     })
   })
 
-  it('T51-10 mirrors the write onto the caller row inside one array transaction', async () => {
+  it('T51-10 updates only the partner set and opens no transaction', async () => {
     signedIn()
     coopSession()
     findFirstPartnership.mockResolvedValue(partnership())
@@ -777,15 +780,12 @@ describe('PUT /api/sessions/[id]/sets — partner set toggle', () => {
     const res = await PUT(putRequest({ partnerSetId: 'pl1', completed: true }), params)
 
     expect(res.status).toBe(200)
-    expect($transaction).toHaveBeenCalledTimes(1)
-    expect($transaction.mock.calls[0][0]).toHaveLength(2)
-    expect(updateManySetLog).toHaveBeenCalledWith({
-      where: { id: 'sl1', sessionId: 's1' },
-      data: { weight: undefined, reps: undefined, completed: true, rpe: undefined },
-    })
+    expect(updateSetLog).toHaveBeenCalledTimes(1)
+    expect(updateManySetLog).not.toHaveBeenCalled()
+    expect($transaction).not.toHaveBeenCalled()
   })
 
-  it('T51-11 takes the single-row path when the partner set has no twin link', async () => {
+  it('T51-11 writes a partner set with no twin link and reads no twin link', async () => {
     signedIn()
     coopSession()
     findFirstPartnership.mockResolvedValue(partnership())
@@ -794,11 +794,16 @@ describe('PUT /api/sessions/[id]/sets — partner set toggle', () => {
     const res = await PUT(putRequest({ partnerSetId: 'pl1', completed: true }), params)
 
     expect(res.status).toBe(200)
-    expect($transaction).not.toHaveBeenCalled()
+    expect(updateSetLog).toHaveBeenCalledTimes(1)
     expect(updateManySetLog).not.toHaveBeenCalled()
+    expect($transaction).not.toHaveBeenCalled()
+    expect(findFirstSetLog).toHaveBeenCalledWith({
+      where: { id: 'pl1', sessionId: 's2' },
+      select: { id: true },
+    })
   })
 
-  it('T51-12 takes the single-row path when the body carries no field change', async () => {
+  it('T51-12 writes one row and reads no twin link when the body carries no field change', async () => {
     signedIn()
     coopSession()
     findFirstPartnership.mockResolvedValue(partnership())
@@ -807,8 +812,13 @@ describe('PUT /api/sessions/[id]/sets — partner set toggle', () => {
     const res = await PUT(putRequest({ partnerSetId: 'pl1' }), params)
 
     expect(res.status).toBe(200)
+    expect(updateSetLog).toHaveBeenCalledTimes(1)
     expect($transaction).not.toHaveBeenCalled()
     expect(updateManySetLog).not.toHaveBeenCalled()
+    expect(findFirstSetLog).toHaveBeenCalledWith({
+      where: { id: 'pl1', sessionId: 's2' },
+      select: { id: true },
+    })
   })
 
   it('T51-13 returns the updated partner set with its exercise', async () => {
@@ -832,7 +842,7 @@ describe('PUT /api/sessions/[id]/sets — partner set toggle', () => {
     })
   })
 
-  it('T51-14 mirrors exactly weight, reps, completed and rpe', async () => {
+  it('T51-14 writes exactly weight, reps, completed and rpe to the partner set', async () => {
     signedIn()
     coopSession()
     findFirstPartnership.mockResolvedValue(partnership())
@@ -846,9 +856,8 @@ describe('PUT /api/sessions/[id]/sets — partner set toggle', () => {
 
     expect(res.status).toBe(200)
     const updateData = (updateSetLog.mock.calls[0][0] as any).data
-    const mirrorData = (updateManySetLog.mock.calls[0][0] as any).data
     expect(Object.keys(updateData).sort()).toEqual(['completed', 'reps', 'rpe', 'weight'])
-    expect(Object.keys(mirrorData).sort()).toEqual(['completed', 'reps', 'rpe', 'weight'])
+    expect(updateManySetLog).not.toHaveBeenCalled()
   })
 })
 
@@ -999,18 +1008,13 @@ describe('set writes — scoping and partner resolution', () => {
     expect(findFirstPartnership).toHaveBeenCalledTimes(1)
     findFirstPartnership.mockClear()
 
-    findFirstSetLog.mockResolvedValue({ id: 'sl1', coopSetId: null, session: {} } as never)
-    await PUT(putRequest({ setId: 'sl1', weight: 110 }), params)
-    expect(findFirstPartnership).not.toHaveBeenCalled()
-    findFirstPartnership.mockClear()
-
     findFirstSetLog.mockResolvedValue({
       id: 'sl1',
       coopSetId: 'sl2',
       session: { coopSessionId: 's2' },
     } as never)
     await PUT(putRequest({ setId: 'sl1', weight: 110 }), params)
-    expect(findFirstPartnership).toHaveBeenCalledTimes(1)
+    expect(findFirstPartnership).not.toHaveBeenCalled()
     findFirstPartnership.mockClear()
 
     findManySetLog.mockResolvedValue([{ id: 'sl1', coopSetId: null }] as never)

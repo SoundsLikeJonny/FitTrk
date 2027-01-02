@@ -27,7 +27,7 @@ export async function PUT(
     return NextResponse.json({ error: 'weight or reps required' }, { status: 400 })
   }
   // SetLog.weight is Float and SetLog.reps is Int. A value of the wrong type reaches Prisma and
-  // throws, so the caller gets a 500 instead of a 400 and the twin mirror is lost with it.
+  // throws, so the caller gets a 500 instead of a 400.
   if (weight !== undefined && !Number.isFinite(weight)) {
     return NextResponse.json({ error: 'weight must be a finite number' }, { status: 400 })
   }
@@ -55,31 +55,20 @@ export async function PUT(
 
   const partnerSet = await prisma.setLog.findFirst({
     where: { id: setId, sessionId: twin.id, session: { userId: partnerId } },
-    select: { id: true, coopSetId: true },
+    select: { id: true },
   })
-  // A set with no coopSetId has no caller twin to mirror to, so the write has no pair to keep in
-  // step and the route refuses it.
-  if (!partnerSet || !partnerSet.coopSetId) return notFound()
+  if (!partnerSet) return notFound()
 
   const data = {
     weight: weight !== undefined ? weight : undefined,
     reps: reps !== undefined ? reps : undefined,
   }
 
-  // One transaction, so a partner write without its twin mirror cannot commit.
-  const [updated] = await prisma.$transaction(
-    [
-      prisma.setLog.update({
-        where: { id: setId, sessionId: twin.id },
-        data,
-        include: { exercise: true },
-      }),
-      prisma.setLog.updateMany({
-        where: { id: partnerSet.coopSetId, sessionId: id, session: { userId: session.user.id } },
-        data,
-      }),
-    ],
-    { timeout: 15000 }
-  )
+  // The partner's set is the only row this write changes; the caller's twin keeps its own values.
+  const updated = await prisma.setLog.update({
+    where: { id: setId, sessionId: twin.id },
+    data,
+    include: { exercise: true },
+  })
   return NextResponse.json(updated)
 }
