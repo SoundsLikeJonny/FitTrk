@@ -1658,4 +1658,4 @@ turn. Do not close the issue.
 | G4 | `cd mobile && npx tsc --noEmit` | exit 0 |
 | R1 | rendered web check | not opened: no browser opened the Today page; checks are unit/jsdom/source-text only |
 | M1 | manual mobile check | not run: no device or emulator was opened |
-| PR | one PR to `main` | open; the owner merges |
+| PR | one PR to `main` | [#95](https://github.com/SoundsLikeJonny/FitTrk/pull/95) merged by the owner's request as `23df6db`; `Build check` and `Vercel` passed before the merge |
