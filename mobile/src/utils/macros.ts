@@ -65,6 +65,7 @@ export type Targets = {
   proteinMin: number;
   fatMin: number;
   carbTarget: number;
+  cutDeficit: number;
 };
 
 // Shown only while settings have not loaded, so the Today screen keeps its current numbers.
@@ -75,6 +76,7 @@ export const FALLBACK_TARGETS: Targets = {
   proteinMin: 150,
   fatMin: 65,
   carbTarget: 250,
+  cutDeficit: 250,
 };
 
 export function calcTargets(settings?: UserSettings | null): Targets {
@@ -102,5 +104,64 @@ export function calcTargets(settings?: UserSettings | null): Targets {
   const fatMin = settings.weightLb * settings.fatMinMultiplier;
   const carbTarget = (calorieMax - (proteinTarget * 4 + fatMin * 9)) / 4;
 
-  return { maintenance, calorieMax, proteinTarget, proteinMin, fatMin, carbTarget };
+  return {
+    maintenance,
+    calorieMax,
+    proteinTarget,
+    proteinMin,
+    fatMin,
+    carbTarget,
+    cutDeficit: settings.cutDeficit,
+  };
+}
+
+export type BarKind = 'cal' | 'protein' | 'carbs' | 'fat';
+export type BarTone = 'success' | 'warning' | 'destructive';
+
+export interface BarToneOpts {
+  cutDeficit?: number;
+  proteinMin?: number;
+}
+
+// The fat band above fatMin, in grams. Both copies must keep the same value.
+const FAT_TONE_BAND = 30;
+
+// The fill color for a food progress bar. "Until X" keeps the earlier tone at value == X; the
+// new tone starts above X. Protein is the exception: green starts at value == proteinMin.
+export function barTone(
+  kind: BarKind,
+  value: number,
+  target: number,
+  opts?: BarToneOpts,
+): BarTone | null {
+  if (!Number.isFinite(target) || target <= 0) return null;
+  const v = Number.isFinite(value) ? value : 0;
+
+  if (kind === 'cal') {
+    const rawDeficit = opts?.cutDeficit;
+    const deficit = typeof rawDeficit === 'number' && Number.isFinite(rawDeficit) ? rawDeficit : 0;
+    if (v <= target) return 'success';
+    if (v <= target + deficit) return 'warning';
+    return 'destructive';
+  }
+
+  if (kind === 'protein') {
+    const rawMin = opts?.proteinMin;
+    const min = typeof rawMin === 'number' && Number.isFinite(rawMin) ? rawMin : target;
+    return v < min ? 'destructive' : 'success';
+  }
+
+  if (kind === 'carbs') {
+    if (v <= target / 2) return 'warning';
+    if (v <= target) return 'success';
+    return 'destructive';
+  }
+
+  if (kind === 'fat') {
+    if (v <= target) return 'warning';
+    if (v <= target + FAT_TONE_BAND) return 'success';
+    return 'destructive';
+  }
+
+  return null;
 }

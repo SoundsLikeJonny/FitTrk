@@ -1,25 +1,59 @@
+import { barTone, type BarKind, type BarTone } from '@/lib/nutrition'
 import { cn } from '@/lib/utils'
 
 export interface MacroBarProps {
+  kind: BarKind
   value: number
   target: number
   label: string
   color: string
   min?: number
   unit?: string
+  cutDeficit?: number
+  ideal?: number
+}
+
+const TONE_CLASS: Record<BarTone, string> = {
+  success: 'bg-success',
+  warning: 'bg-warning',
+  destructive: 'bg-destructive',
 }
 
 const round4 = (x: number) => Math.round(x * 10000) / 10000
 const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi)
 const pctOf = (v: number, t: number) => (t > 0 ? clamp(round4((v / t) * 100), 0, 100) : 0)
 
-export function MacroBar({ value, target, label, color, min, unit }: MacroBarProps) {
+function Marker({ pct, role }: { pct: number; role: 'min' | 'ideal' }) {
+  return (
+    <div
+      aria-hidden="true"
+      data-min-marker={role === 'min' ? 'true' : undefined}
+      data-ideal-marker={role === 'ideal' ? 'true' : undefined}
+      className={cn(
+        'absolute -top-1 -bottom-1 w-0.5 rounded-full bg-foreground',
+        pct >= 100 ? '-translate-x-full' : '-translate-x-1/2',
+      )}
+      style={{ left: `${pct}%` }}
+    />
+  )
+}
+
+export function MacroBar({ kind, value, target, label, color, min, unit, cutDeficit, ideal }: MacroBarProps) {
   const safeTarget = Number.isFinite(target) ? target : 0
   const safeValue = Number.isFinite(value) ? value : 0
   const safeMin = typeof min === 'number' && Number.isFinite(min) && min > 0 ? min : 0
 
+  const tone = barTone(kind, safeValue, safeTarget, {
+    cutDeficit,
+    proteinMin: safeMin > 0 ? safeMin : undefined,
+  })
+
   const pct = pctOf(safeValue, safeTarget)
   const minPct = safeTarget > 0 && safeMin > 0 ? Math.min(pctOf(safeMin, safeTarget), 100) : null
+  const idealPct =
+    typeof ideal === 'number' && Number.isFinite(ideal) && safeTarget > 0
+      ? pctOf(ideal, safeTarget)
+      : null
   const over = safeTarget > 0 && safeValue > safeTarget
 
   const state =
@@ -78,23 +112,14 @@ export function MacroBar({ value, target, label, color, min, unit }: MacroBarPro
           <div
             className={cn(
               'h-full rounded-full transition-all',
-              over ? 'bg-destructive' : color,
+              tone ? TONE_CLASS[tone] : color,
               state === 'below-min' && 'opacity-60',
             )}
             style={{ width: `${pct}%` }}
           />
         </div>
-        {minPct !== null && (
-          <div
-            aria-hidden="true"
-            data-min-marker="true"
-            className={cn(
-              'absolute -top-1 -bottom-1 w-0.5 rounded-full bg-foreground',
-              minPct >= 100 ? '-translate-x-full' : '-translate-x-1/2',
-            )}
-            style={{ left: `${minPct}%` }}
-          />
-        )}
+        {minPct !== null && <Marker pct={minPct} role="min" />}
+        {idealPct !== null && <Marker pct={idealPct} role="ideal" />}
       </div>
     </div>
   )

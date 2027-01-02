@@ -56,6 +56,7 @@ function withoutMaintenance(targets: ReturnType<typeof calcTargets>) {
     proteinMin: targets.proteinMin,
     fatMin: targets.fatMin,
     carbTarget: targets.carbTarget,
+    cutDeficit: targets.cutDeficit,
   }
 }
 
@@ -102,10 +103,21 @@ describe('partnerTargetsFor — accepted partnership', () => {
     expect(Object.keys(targets ?? {}).sort()).toEqual([
       'calorieMax',
       'carbTarget',
+      'cutDeficit',
       'fatMin',
       'proteinMin',
       'proteinTarget',
     ])
+  })
+
+  it('carries the partner cutDeficit so the calorie bar can place its ideal marker', async () => {
+    findPartnership.mockResolvedValue(row())
+    findSettings.mockResolvedValue(partnerSettings as never)
+
+    const targets = await partnerTargetsFor(CALLER, PARTNER)
+
+    expect(targets?.cutDeficit).toBe(partnerSettings.cutDeficit)
+    expect(targets?.cutDeficit).toBe(250)
   })
 
   it('reads the settings row keyed on the partner id, never the caller id', async () => {

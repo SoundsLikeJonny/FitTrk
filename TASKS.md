@@ -1446,6 +1446,7 @@ No `npx orval`, no `npx prisma generate` and no `npx prisma db push` ran.
 | --- | --- | --- | --- | --- |
 | T50 | Start a co-op workout directly on both surfaces: `POST /api/sessions` reads `coop: true` and creates the caller's `WorkoutSession` and the partner's twin in one transaction, with the template's planned sets expanded into both rows and paired by `coopSetId` in both directions, `createdByUserId` set to the caller on both rows, `409 { error: 'No accepted partner' }` when no accepted partnership exists, and `409 { error: 'Your partner already has an active workout' }` when the partner has an open session; the web `app/(app)/workouts/_components/workouts-view.tsx` gains a `Just me` / `With <partnerName>` control that governs the template play button, the detail sheet Start button and Start Empty Workout, and the mobile `mobile/app/workout/[id]/index.tsx` gains the same control above its Start button; `openapi.json` gains the `coop` body field and the `409` and `404` responses, and the mobile client is regenerated — both surfaces, one task, per rule 17. The web-only `Start Empty Workout` with a partner is recorded here: `mobile/app/tabs/workouts.tsx` has no empty-workout start, so mobile has no such path. No schema change. | T7, T13, T13b, T14, T15, T23, T45 | done | [T50](.agents/specs/T50.md) |
 | T51 | Mark off the partner's sets from one screen, on both surfaces: `PUT /api/sessions/[id]/sets` accepts `partnerSetId` as an alternative to `setId`, resolves the twin session through `coopSessionId` and `acceptedPartnerId`, updates the partner's set scoped to `{ id: partnerSetId, sessionId: twinSessionId }`, and mirrors the write to the caller's own `coopSetId` row in one transaction; the partner panel on web `app/session/[id]/_components/session-view.tsx` and mobile `mobile/app/session/[id]/index.tsx` groups the partner's sets by exercise with the exercise name and makes each partner set row a toggle that writes `completed`; a partner-set toggle starts no rest timer on either side; `openapi.json` gains `partnerSetId` and drops `setId` from `required`, and the mobile client is regenerated — both surfaces, one task, per rule 17. No schema change. | T7, T13, T13b, T14, T15, T45 | done | [T51](.agents/specs/T51.md) |
+| T52 | Threshold colors on the food progress bars, both surfaces: `lib/nutrition.ts` and `mobile/src/utils/macros.ts` each gain `barTone(kind, value, target, opts)` returning `success`, `warning` or `destructive`, pinned together by `lib/nutrition.mobile-parity.test.ts`; the calorie bar gains an ideal marker at `calorieMax - cutDeficit`, so `calcTargets` returns `cutDeficit` on both surfaces; new semantic tokens `--success` and `--warning` in `app/globals.css`, `tailwind.config.ts` and `mobile/src/theme/index.ts`; `MacroBar` at `app/(app)/today/_components/macro-bar.tsx` and `MacroSummary` at `mobile/app/tabs/index.tsx` color the fill from the tone; `partnerTargetsFor` in `lib/ownership.ts` returns `cutDeficit` per the owner's Q2 answer, `openapi.json` `MacroTargets` gains the field, and `mobile/src/api/generated/**` is regenerated with orval — both surfaces, one task, per rule 17. Exposure accepted by the owner on 2027-01-01: `cutDeficit` plus `calorieMax` equals `maintenance` in cut mode, so the partner projection now narrows the partner's body weight | - | todo | `.agents/specs/T52.md` |
 
 ### Order
 
@@ -1497,3 +1498,58 @@ The task ids moved while the PRs were open: `main` took T46 for the partner prog
 (PR #82) and T47 for the describe-food task (PR #82), so the tasks are T50 and T51, their specs are
 `.agents/specs/T50.md` and `.agents/specs/T51.md`, and the E2E tests are E11 and E12. The renumber
 is recorded in the merge commit `1ce8e5e` and the rebased T51 commit `0e66e57`.
+
+## Run 20270101-172316-issue-89-macro-bar-colors
+
+Issue: https://github.com/SoundsLikeJonny/FitTrk/issues/89.
+
+### Order
+
+- **One wave, one task.** `T52` has no dependency and no parallel peer. It runs alone.
+- **Serial inside the task.** `spec` writes `.agents/specs/T52.md`. Then `tdd` implements the
+  change on both surfaces. Then `testing` and `review` run in the same wave. A blocking finding
+  starts a new `tdd` pass. The cap is 5 iterations.
+- **Branch** `feat/t52-macro-bar-threshold-colors`. The task opens one PR to `main`. The owner
+  merges. Do not push to `main`.
+
+### Build steps carried by this row
+
+- **No schema change.** `T52` does not touch `prisma/schema.prisma`. It does not run
+  `prisma generate` and does not run `prisma db push`.
+- **Contract change.** `T52` changes `openapi.json` and `mobile/src/api/generated/**`. Run
+  `mkdir -p mobile/.api && cp openapi.json mobile/.api/openapi.json` then `cd mobile && npx orval`.
+  Never edit `mobile/src/api/generated/**` by hand.
+- **Node on `PATH`.** Every npm command prefixes
+  `export PATH=/home/jonev/.local/node/bin:$PATH`.
+- **The four gates.** Run these commands on the branch:
+  1. `npx vitest run`
+  2. `npx tsc --noEmit 2>&1 | grep -v '^mobile/'`
+  3. `npx eslint -c eslint.ssr.config.mjs <touched files>`
+  4. `cd mobile && npx tsc --noEmit`
+- **Commits.** Every commit uses `git -c user.name=... -c user.email=... commit`. Git config is
+  not modified.
+- **Rendered surfaces.** The row states that no surface was opened unless someone opened it.
+- **One task per branch and PR.** `T52` opens one PR and stops. It does not push to `main`.
+
+### Issue #89 comment checkpoints
+
+Post a comment on issue #89 at each checkpoint. Write the body to a file and post it with
+`gh issue comment 89 --body-file <path>`. Fill every number from a tool result observed in that
+turn. Do not close the issue.
+
+1. Task row opened.
+2. Implementation done.
+3. Gates run.
+4. PR open.
+
+### Evidence
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| G1 | `npx vitest run` | |
+| G2 | `npx tsc --noEmit 2>&1 \| grep -v '^mobile/'` | |
+| G3 | `npx eslint -c eslint.ssr.config.mjs` on the touched files | |
+| G4 | `cd mobile && npx tsc --noEmit` | |
+| G5 | `npx orval` | |
+| M1 | manual mobile check | |
+| PR | | |

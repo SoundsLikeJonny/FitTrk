@@ -7,6 +7,8 @@ export const Colors = {
   onPrimary: '#ffffff',
   destructive: '#ef4444',
   destructiveDark: '#7f1d1d',
+  success: '#22c55e',
+  warning: '#f59e0b',
   light: {
     background: '#ffffff',
     card: '#ffffff',

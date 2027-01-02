@@ -296,5 +296,6 @@ export async function partnerTargetsFor(
     proteinMin: targets.proteinMin,
     fatMin: targets.fatMin,
     carbTarget: targets.carbTarget,
+    cutDeficit: targets.cutDeficit,
   }
 }

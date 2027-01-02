@@ -15,8 +15,8 @@ import type { FoodEntry } from '@/src/api/generated/schemas';
 import { Colors, Fonts, Spacing, Radius } from '@/src/theme';
 import { CoopBadge } from '@/src/components/CoopBadge';
 import { EditEntrySheet } from '@/src/components/EditEntrySheet';
-import { calcEntryMacros, calcDayTotals, calcTargets } from '@/src/utils/macros';
-import type { MacroTotals, Targets } from '@/src/utils/macros';
+import { calcEntryMacros, calcDayTotals, calcTargets, barTone } from '@/src/utils/macros';
+import type { BarTone, MacroTotals, Targets } from '@/src/utils/macros';
 import { formatMacroTarget, todayStr } from '@/src/utils/format';
 import { MACROS } from '@/src/types';
 
@@ -40,6 +40,13 @@ const MACRO_ROWS = MACRO_ROW_ORDER.map((key) => {
   if (!info) throw new Error(`MACROS has no ${key} entry`);
   return { ...info, key };
 });
+
+// The fill color for each tone barTone can return. A null tone keeps the bar's own macro color.
+const TONE_COLOR: Record<BarTone, string> = {
+  success: Colors.success,
+  warning: Colors.warning,
+  destructive: Colors.destructive,
+};
 
 const hasMin = (key: MacroTargetKey): key is keyof typeof MIN_KEY => key in MIN_KEY;
 
@@ -71,16 +78,38 @@ function headerDateLabel() {
 type SummaryTargets = Omit<Targets, 'maintenance'>;
 
 function MacroSummary({ totals, targets }: { totals: MacroTotals; targets: SummaryTargets }) {
+  const calTone = barTone('cal', totals.cal, targets.calorieMax, {
+    cutDeficit: targets.cutDeficit,
+  });
   return (
     <>
       <View style={styles.calRow}>
         <Text style={styles.calNumber}>{totals.cal}</Text>
         <Text style={styles.calLabel}> / {targets.calorieMax} kcal</Text>
       </View>
-      <View style={styles.progressBarContainer}>
-        <View
-          style={[styles.progressBarFill, { width: `${clampPct(totals.cal, targets.calorieMax)}%` }]}
-        />
+      <View style={styles.calBarWrap}>
+        <View style={styles.progressBarContainer}>
+          <View
+            style={[
+              styles.progressBarFill,
+              {
+                backgroundColor: calTone ? TONE_COLOR[calTone] : Colors.primary,
+                width: `${clampPct(totals.cal, targets.calorieMax)}%`,
+              },
+            ]}
+          />
+        </View>
+        {targets.calorieMax > 0 && (
+          <View
+            testID="cal-ideal-marker"
+            accessible={false}
+            pointerEvents="none"
+            style={[
+              styles.calIdealMarker,
+              { left: `${clampPct(targets.calorieMax - targets.cutDeficit, targets.calorieMax)}%` },
+            ]}
+          />
+        )}
       </View>
       <View style={styles.macroRow}>
         {MACRO_ROWS.map((m) => {
@@ -90,6 +119,7 @@ function MacroSummary({ totals, targets }: { totals: MacroTotals; targets: Summa
           const state = macroState(value, target, min);
           const hasTarget = target > 0;
           const minPct = hasTarget && min > 0 ? clampPct(min, target) : null;
+          const tone = barTone(m.key, value, target, { proteinMin: min > 0 ? min : undefined });
           return (
             <View key={m.key} style={styles.macroItem} testID={`macro-${m.key}-${state}`}>
               <Text style={styles.macroLabel}>{m.label}</Text>
@@ -122,7 +152,7 @@ function MacroSummary({ totals, targets }: { totals: MacroTotals; targets: Summa
                     style={[
                       styles.macroBarFill,
                       {
-                        backgroundColor: m.color,
+                        backgroundColor: tone ? TONE_COLOR[tone] : m.color,
                         width: `${clampPct(value, target)}%`,
                         opacity: state === 'below-min' ? 0.6 : 1,
                       },
@@ -557,12 +587,23 @@ const styles = StyleSheet.create({
   calRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: Spacing.sm },
   calNumber: { fontSize: 36, fontFamily: Fonts.monoBold, color: Colors.primary },
   calLabel: { fontSize: 16, fontFamily: Fonts.mono, color: Colors.dark.mutedForeground },
+  calBarWrap: { width: '100%' },
   progressBarContainer: {
     height: 8,
     backgroundColor: Colors.dark.muted,
     borderRadius: Radius.full,
     overflow: 'hidden',
     marginBottom: Spacing.lg,
+  },
+  // Sits outside the clipped track so the tick can extend above and below the 8-point bar. The
+  // fixed height keeps the tick on the bar; the wrapper also holds the 24-point margin below it.
+  calIdealMarker: {
+    position: 'absolute',
+    top: -4,
+    height: 16,
+    width: 2,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.dark.foreground,
   },
   progressBarFill: {
     height: '100%',

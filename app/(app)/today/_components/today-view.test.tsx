@@ -130,6 +130,7 @@ const partnerTargets = {
   proteinMin: 83.3,
   fatMin: 42,
   carbTarget: 239.5,
+  cutDeficit: 250,
 }
 
 const partnerDay = {
@@ -1564,21 +1565,21 @@ function macroFills() {
 }
 
 describe('TodayView — macro bar colors use design tokens', () => {
-  it('gives the caller card four token fills and no palette utility', async () => {
+  it('gives the caller card four threshold tone fills and no palette utility', async () => {
     render(<TodayView />)
 
     await screen.findByRole('progressbar', { name: 'Calories' })
     const fills = macroFills()
 
     expect(fills).toHaveLength(4)
-    expect(fills[0]).toContain('bg-primary')
-    expect(fills[1]).toContain('bg-macro-protein')
-    expect(fills[2]).toContain('bg-macro-fat')
-    expect(fills[3]).toContain('bg-macro-carb')
+    expect(fills[0]).toContain('bg-success')
+    expect(fills[1]).toContain('bg-destructive')
+    expect(fills[2]).toContain('bg-warning')
+    expect(fills[3]).toContain('bg-warning')
     for (const fill of fills) expect(fill).not.toMatch(PALETTE_UTILITY)
   })
 
-  it('gives the partner card the same four token fills', async () => {
+  it('gives the partner card the same four threshold tone fills', async () => {
     mockPartnerDay()
     render(<TodayView />)
     await openPartner()
@@ -1587,11 +1588,24 @@ describe('TodayView — macro bar colors use design tokens', () => {
     const fills = macroFills()
 
     expect(fills).toHaveLength(4)
-    expect(fills[0]).toContain('bg-primary')
-    expect(fills[1]).toContain('bg-macro-protein')
-    expect(fills[2]).toContain('bg-macro-fat')
-    expect(fills[3]).toContain('bg-macro-carb')
+    expect(fills[0]).toContain('bg-success')
+    expect(fills[1]).toContain('bg-destructive')
+    expect(fills[2]).toContain('bg-warning')
+    expect(fills[3]).toContain('bg-warning')
     for (const fill of fills) expect(fill).not.toMatch(PALETTE_UTILITY)
+  })
+
+  it('passes a kind on every MacroBar and an ideal on both calorie bars in the source', () => {
+    const kinds = [...todayViewSource.matchAll(/kind="([^"]+)"/g)].map((m) => m[1])
+
+    expect(kinds).toEqual(['cal', 'protein', 'fat', 'carbs', 'cal', 'protein', 'fat', 'carbs'])
+
+    const ideals = [...todayViewSource.matchAll(/ideal=\{([^}]+)\}/g)].map((m) => m[1])
+
+    expect(ideals).toEqual([
+      'partnerTargets.calorieMax - partnerTargets.cutDeficit',
+      'targets.calorieMax - targets.cutDeficit',
+    ])
   })
 
   it('passes only token classes on every MacroBar color prop in the source', () => {
@@ -1627,6 +1641,39 @@ describe('TodayView — macro bar colors use design tokens', () => {
     for (const token of ['--macro-protein', '--macro-fat', '--macro-carb']) {
       expect(lightBlock).toContain(`${token}:`)
       expect(darkBlock).toContain(`${token}:`)
+    }
+  })
+})
+
+describe('TodayView — calorie ideal marker', () => {
+  it('places the caller calorie ideal marker at 85.5491%', async () => {
+    render(<TodayView />)
+
+    await screen.findByRole('progressbar', { name: 'Calories' })
+    const marker = barRow('Calories').querySelector<HTMLElement>('[data-ideal-marker]')
+
+    // calorieMax 1730 minus cutDeficit 250 is 1480, and 1480 / 1730 * 100 rounds to 85.5491.
+    expect(marker?.style.left).toBe('85.5491%')
+  })
+
+  it('places the partner calorie ideal marker at 86.2031%', async () => {
+    mockPartnerDay()
+    render(<TodayView />)
+    await openPartner()
+
+    await waitFor(() => expect(within(partnerTotals()).getByText('512/1812')).toBeInTheDocument())
+    const marker = partnerBarRow('Calories').querySelector<HTMLElement>('[data-ideal-marker]')
+
+    // calorieMax 1812 minus cutDeficit 250 is 1562, and 1562 / 1812 * 100 rounds to 86.2031.
+    expect(marker?.style.left).toBe('86.2031%')
+  })
+
+  it('draws no ideal marker on the protein, fat or carbs bars', async () => {
+    render(<TodayView />)
+
+    await screen.findByRole('progressbar', { name: 'Calories' })
+    for (const label of ['Protein', 'Fat (g) min', 'Carbs (g)']) {
+      expect(barRow(label).querySelector('[data-ideal-marker]')).toBeNull()
     }
   })
 })

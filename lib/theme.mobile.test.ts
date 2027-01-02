@@ -29,6 +29,11 @@ describe('mobile theme on-primary token', () => {
     expect(theme).toContain("primaryLight: '#4ade80'")
     expect(theme).toContain("primaryDark: '#16a34a'")
   })
+
+  it('declares the success and warning tokens', () => {
+    expect(theme).toContain("success: '#22c55e'")
+    expect(theme).toContain("warning: '#f59e0b'")
+  })
 })
 
 describe('mobile session screen partner checkmark', () => {

@@ -287,6 +287,24 @@ describe('T51 session set contract', () => {
   })
 })
 
+describe('T52 macro targets contract', () => {
+  const macroTargets = doc.components.schemas.MacroTargets
+
+  it('T52-25 declares cutDeficit as a number', () => {
+    expect(macroTargets.properties.cutDeficit.type).toBe('number')
+  })
+
+  it('T52-26 requires cutDeficit', () => {
+    expect(macroTargets.required).toContain('cutDeficit')
+  })
+
+  it('T52-27 states the exposure in the schema description', () => {
+    expect(macroTargets.description).toContain(
+      "cutDeficit plus calorieMax equals maintenance in cut mode, which narrows the user's body weight.",
+    )
+  })
+})
+
 describe('document-wide invariants', () => {
   it('adds no 413, 415 or 429 response to any other path', () => {
     const offenders: string[] = []
