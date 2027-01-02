@@ -19,6 +19,12 @@ const TONE_CLASS: Record<BarTone, string> = {
   destructive: 'bg-destructive',
 }
 
+const TONE_TEXT: Record<BarTone, string> = {
+  success: 'text-success',
+  warning: 'text-warning',
+  destructive: 'text-destructive',
+}
+
 const round4 = (x: number) => Math.round(x * 10000) / 10000
 const clamp = (x: number, lo: number, hi: number) => Math.min(Math.max(x, lo), hi)
 const pctOf = (v: number, t: number) => (t > 0 ? clamp(round4((v / t) * 100), 0, 100) : 0)
@@ -54,8 +60,6 @@ export function MacroBar({ kind, value, target, label, color, min, unit, cutDefi
     typeof ideal === 'number' && Number.isFinite(ideal) && safeTarget > 0
       ? pctOf(ideal, safeTarget)
       : null
-  const over = safeTarget > 0 && safeValue > safeTarget
-
   const state =
     safeTarget <= 0
       ? 'no-target'
@@ -67,8 +71,8 @@ export function MacroBar({ kind, value, target, label, color, min, unit, cutDefi
             ? 'below-min'
             : 'below-target'
 
-  const valueTone = over
-    ? 'text-destructive'
+  const valueTone = tone
+    ? TONE_TEXT[tone]
     : safeMin > 0 && (state === 'at-min' || state === 'at-target')
       ? 'text-foreground'
       : safeMin > 0

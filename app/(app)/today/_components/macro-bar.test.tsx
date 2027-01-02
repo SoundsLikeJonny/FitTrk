@@ -33,6 +33,10 @@ function fill(container: HTMLElement) {
   return container.querySelector<HTMLElement>('.h-2 > div')
 }
 
+function valueText(container: HTMLElement) {
+  return container.querySelector<HTMLElement>('.font-mono.font-medium')
+}
+
 describe('MacroBar — source', () => {
   it('is a plain module with no client directive, hooks or browser globals', () => {
     expect(source).not.toContain("'use client'")
@@ -231,7 +235,7 @@ describe('MacroBar — states', () => {
     )
 
     expect(container.firstElementChild?.getAttribute('data-state')).toBe('at-min')
-    expect(screen.getByText('115 / 165 g (min 115)').className).toContain('text-foreground')
+    expect(screen.getByText('115 / 165 g (min 115)').className).toContain('text-destructive')
   })
 
   it('reports at-target at and above target', () => {
@@ -257,31 +261,31 @@ describe('MacroBar — states', () => {
     expect(container.firstElementChild?.getAttribute('data-state')).toBe('below-target')
   })
 
-  it('dims the fill and mutes the value text below the minimum', () => {
+  it('dims the fill and paints the value text destructive below the minimum', () => {
     const { container } = render(<MacroBar {...proteinProps} value={31} />)
 
     expect(fill(container)?.className).toContain('opacity-60')
-    expect(screen.getByText('31 / 165 g (min 116)').className).toContain('text-muted-foreground')
+    expect(screen.getByText('31 / 165 g (min 116)').className).toContain('text-destructive')
   })
 
-  it('renders the fill at full opacity and the value text in foreground at the minimum', () => {
+  it('renders the fill at full opacity and the value text success at the minimum', () => {
     const { container } = render(<MacroBar {...proteinProps} value={120} />)
 
     expect(fill(container)?.className).not.toContain('opacity-60')
-    expect(screen.getByText('120 / 165 g (min 116)').className).toContain('text-foreground')
+    expect(screen.getByText('120 / 165 g (min 116)').className).toContain('text-success')
   })
 
-  it('keeps the protein fill success above target while the value text turns destructive', () => {
+  it('keeps the protein fill and the value text success at and above target', () => {
     const over = render(<MacroBar {...proteinProps} value={180} />)
     expect(fill(over.container)?.className).toContain('bg-success')
     expect(fill(over.container)?.className).not.toContain('bg-destructive')
-    expect(screen.getByText('180 / 165 g (min 116)').className).toContain('text-destructive')
+    expect(screen.getByText('180 / 165 g (min 116)').className).toContain('text-success')
     over.unmount()
 
     const exact = render(<MacroBar {...proteinProps} value={165} />)
     expect(fill(exact.container)?.className).toContain('bg-success')
     expect(fill(exact.container)?.className).not.toContain('bg-destructive')
-    expect(screen.getByText('165 / 165 g (min 116)').className).toContain('text-foreground')
+    expect(screen.getByText('165 / 165 g (min 116)').className).toContain('text-success')
   })
 
   it('renders a zero-width fill, no marker and muted text when there is no target', () => {
@@ -379,6 +383,24 @@ const TONE_CASES: Array<[string, Partial<MacroBarProps>, string]> = [
   ['fat above minimum', { kind: 'fat', value: 49.51, target: 49.5 }, 'bg-success'],
   ['fat at minimum plus 30', { kind: 'fat', value: 79.5, target: 49.5 }, 'bg-success'],
   ['fat above minimum plus 30', { kind: 'fat', value: 79.51, target: 49.5 }, 'bg-destructive'],
+]
+
+const TONE_TEXT_CASES: Array<[string, Partial<MacroBarProps>, string]> = [
+  ['cal at target', { kind: 'cal', value: 1730, target: 1730, cutDeficit: 250 }, 'text-success'],
+  ['cal just above target', { kind: 'cal', value: 1730.01, target: 1730, cutDeficit: 250 }, 'text-warning'],
+  ['cal at target plus deficit', { kind: 'cal', value: 1980, target: 1730, cutDeficit: 250 }, 'text-warning'],
+  ['cal just above target plus deficit', { kind: 'cal', value: 1980.01, target: 1730, cutDeficit: 250 }, 'text-destructive'],
+  ['protein below minimum', { kind: 'protein', value: 115.49, target: 165, min: 115.5 }, 'text-destructive'],
+  ['protein at minimum', { kind: 'protein', value: 115.5, target: 165, min: 115.5 }, 'text-success'],
+  ['protein above target', { kind: 'protein', value: 180, target: 165, min: 115.5 }, 'text-success'],
+  ['carbs at half target', { kind: 'carbs', value: 78.0625, target: 156.125 }, 'text-warning'],
+  ['carbs just above half target', { kind: 'carbs', value: 78.0626, target: 156.125 }, 'text-success'],
+  ['carbs at target', { kind: 'carbs', value: 156.125, target: 156.125 }, 'text-success'],
+  ['carbs above target', { kind: 'carbs', value: 156.126, target: 156.125 }, 'text-destructive'],
+  ['fat at minimum', { kind: 'fat', value: 49.5, target: 49.5 }, 'text-warning'],
+  ['fat above minimum', { kind: 'fat', value: 49.51, target: 49.5 }, 'text-success'],
+  ['fat at minimum plus 30', { kind: 'fat', value: 79.5, target: 49.5 }, 'text-success'],
+  ['fat above minimum plus 30', { kind: 'fat', value: 79.51, target: 49.5 }, 'text-destructive'],
 ]
 
 describe('MacroBar — ideal marker', () => {
@@ -505,6 +527,54 @@ describe('MacroBar — threshold fill tone', () => {
     )
 
     expect(fill(container)?.className).toContain('bg-primary')
+  })
+})
+
+describe('MacroBar — value text tone', () => {
+  it.each(TONE_TEXT_CASES)('paints the value text for %s', (_name, props, expected) => {
+    const { container } = render(<MacroBar {...toneBase} {...props} />)
+
+    expect(valueText(container)?.className).toContain(expected)
+  })
+
+  it('paints the value text destructive and keeps it at full opacity below the minimum', () => {
+    const { container } = render(
+      <MacroBar kind="protein" value={31} target={165} label="Protein" color="bg-macro-protein" min={115.5} />,
+    )
+
+    expect(valueText(container)?.className).toContain('text-destructive')
+    expect(valueText(container)?.className).not.toContain('opacity-')
+    expect(fill(container)?.className).toContain('bg-destructive')
+    expect(fill(container)?.className).toContain('opacity-60')
+  })
+
+  it('keeps the muted fallback and the color prop when the target is zero', () => {
+    const { container } = render(
+      <MacroBar kind="protein" value={98} target={0} label="Protein" color="bg-blue-500" min={115.5} />,
+    )
+
+    expect(valueText(container)?.className).toContain('text-muted-foreground')
+    expect(fill(container)?.className).toContain('bg-blue-500')
+  })
+
+  it('paints the value text success above the protein target', () => {
+    const { container } = render(
+      <MacroBar kind="protein" value={180} target={165} label="Protein" color="bg-macro-protein" min={115.5} />,
+    )
+
+    expect(fill(container)?.className).toContain('bg-success')
+    expect(valueText(container)?.className).toContain('text-success')
+  })
+
+  it('leaves the value text untoned when the target is zero and no min is supplied', () => {
+    const { container } = render(
+      <MacroBar kind="cal" value={0} target={0} label="Calories" color="bg-primary" />,
+    )
+
+    const className = valueText(container)?.className ?? ''
+    for (const cls of ['text-success', 'text-warning', 'text-destructive', 'text-muted-foreground']) {
+      expect(className).not.toContain(cls)
+    }
   })
 })
 

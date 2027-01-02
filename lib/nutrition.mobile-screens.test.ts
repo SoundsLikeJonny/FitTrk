@@ -173,6 +173,29 @@ describe('Today screen macro bar tones', () => {
     expect(partnerCard).not.toContain('targets={targets}')
     expect(todayScreen).toContain('const partnerTargets = partnerDay?.targets ?? null')
   })
+
+  it('colors the macro value text from the bar tone', () => {
+    // The fill at the macro bar already holds `tone ? TONE_COLOR[tone] : m.color`, so the value
+    // text is pinned by its own style entry, from the opening brace to the closing brace.
+    expect(macroSummaryRegion).toMatch(
+      /styles\.macroValue,\s*\{\s*color:\s*tone\s*\?\s*TONE_COLOR\[tone\]\s*:\s*\(state === 'below-min'\s*\?\s*Colors\.dark\.mutedForeground\s*:\s*m\.color\)\s*,?\s*\}/,
+    )
+    const valueColor =
+      macroSummaryRegion.match(/styles\.macroValue,\s*\{\s*color:\s*([^}]*)\}/)?.[1] ?? ''
+    expect(valueColor).toContain('Colors.dark.mutedForeground')
+  })
+
+  it('colors the calorie number from the calorie tone', () => {
+    expect(macroSummaryRegion).toMatch(
+      /styles\.calNumber,\s*\{\s*color:\s*calTone\s*\?\s*TONE_COLOR\[calTone\]\s*:\s*Colors\.primary\s*,?\s*\}/,
+    )
+  })
+
+  it('keeps no static color on the calNumber style', () => {
+    // A static color on the style would win over nothing and hide the tone, so the tone
+    // expression must be the only source of the calorie number color.
+    expect(todayScreen).not.toMatch(/calNumber:\s*\{[^}]*color:/)
+  })
 })
 
 const todayView = readFileSync(
